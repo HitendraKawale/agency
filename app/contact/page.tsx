@@ -1,20 +1,17 @@
 import type { Metadata } from "next";
 import { RequestForm } from "@/components/contact/request-form";
-import { Footer } from "@/components/sections/footer";
-import { Nav } from "@/components/sections/nav";
 
 export const metadata: Metadata = {
   title: "Request a project · Blank Interfaces",
   description: "Tell us who you are and what you'd like built. We write back within a day.",
 };
 
-// The nav, the one-line-at-a-time request form, the footer. No Contact section: this is it.
+// Only the form: no nav and no footer, so nothing on the page competes with it. The page padding is
+// the same on top as on the sides, so the title sits in the corner.
 export default function ContactPage() {
   return (
-    <div className="page">
-      <Nav />
+    <div className="page pt-[22px] max-[760px]:pt-4">
       <RequestForm />
-      <Footer />
     </div>
   );
 }

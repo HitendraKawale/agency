@@ -105,7 +105,7 @@ function Words({ text }: { text: string }) {
 
 function Key({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
   return (
-    <kbd aria-label={label} className="inline-grid size-[30px] place-items-center rounded-[6px] bg-raised font-sans text-ink-1">
+    <kbd aria-label={label} className="inline-grid size-[26px] place-items-center rounded-[6px] bg-raised font-sans text-ink-1">
       <Icon aria-hidden className="size-4" strokeWidth={2} />
     </kbd>
   );
@@ -337,27 +337,27 @@ export function RequestForm() {
   });
 
   return (
-    <main className="grid-12 mt-[56px] min-h-[calc(100svh-92px)] content-start max-[760px]:mt-10">
-      <h1 className="s-title in row-start-1">{contact.title}</h1>
+    <main className="grid-12 min-h-[calc(100svh-22px)] content-start max-[760px]:min-h-[calc(100svh-16px)]">
+      <h1 className="s-title row-start-1">{contact.title}</h1>
       {status !== "sent" && (
         <button
           type="button"
           onClick={copy}
-          className="col-[8/-1] row-start-1 cursor-pointer self-end justify-self-end text-[20px] leading-[1.25] tracking-[-0.01em] text-ink-3 transition-colors hover:text-ink-1 max-[760px]:col-[1/-1] max-[760px]:row-start-3 max-[760px]:mt-6 max-[760px]:justify-self-start"
+          className="col-[8/-1] row-start-1 cursor-pointer self-end justify-self-end text-[20px] leading-[1.25] tracking-[-0.01em] text-ink-3 transition-colors hover:text-ink-1 max-[760px]:col-[1/-1] max-[760px]:row-start-2 max-[760px]:mt-2.5 max-[760px]:justify-self-start"
         >
           {copied ? contact.handoff.copied : contact.handoff.label}
         </button>
       )}
 
       {status === "sent" ? (
-        <p aria-live="polite" className="big-type col-[1/span_10] row-start-2 mt-[220px] text-ink max-[760px]:col-[1/-1] max-[760px]:mt-[150px]">
+        <p aria-live="polite" className="big-type col-[1/span_10] row-start-2 mt-[290px] text-ink max-[760px]:col-[1/-1] max-[760px]:mt-[150px]">
           <Words text={sentLine} />
         </p>
       ) : (
         <form
           noValidate
           onSubmit={(e) => (e.preventDefault(), submit())}
-          className="relative col-[1/span_10] row-start-2 mt-[220px] [clip-path:inset(-170px_-100vw_-100vw_-100vw)] max-[760px]:col-[1/-1] max-[760px]:mt-[150px] max-[760px]:[clip-path:inset(-110px_-100vw_-100vw_-100vw)]"
+          className="relative col-[1/span_10] row-start-2 mt-[290px] max-[760px]:row-start-3 [clip-path:inset(-170px_-100vw_-100vw_-100vw)] max-[760px]:col-[1/-1] max-[760px]:mt-[150px] max-[760px]:[clip-path:inset(-110px_-100vw_-100vw_-100vw)]"
           style={{ height: h + 140 }}
         >
           {STEPS.map((s, i) => {
@@ -388,7 +388,13 @@ export function RequestForm() {
               >
                 {s.kind === "ask" ? (
                   <>
-                    <label htmlFor={`q-${s.field}`} className="big-type block text-ink-3"><Words text={line} /></label>
+                    {/* the line before shows only its answer: its question, cut off under the title, read as a smudge */}
+                    <label
+                      htmlFor={`q-${s.field}`}
+                      className={cn("big-type block text-ink-3 transition-opacity duration-[450ms]", d === -1 && "opacity-0")}
+                    >
+                      <Words text={line} />
+                    </label>
                     <div style={reveal(!!written[i] && measured)}>
                       {s.long ? (
                         <textarea
@@ -404,7 +410,7 @@ export function RequestForm() {
                           maxLength={2000}
                           onChange={(e) => (setAnswers((a) => ({ ...a, [s.field]: e.target.value })), setMsg(null))}
                           onKeyDown={onKey(i)}
-                          className="mt-[22px] block w-full resize-none overflow-hidden bg-transparent p-0 text-[clamp(28px,2.6vw,38px)] leading-[1.1] font-semibold tracking-[-0.03em] text-ink caret-ink outline-none placeholder:text-ink-4"
+                          className="mt-5 block w-full resize-none overflow-hidden bg-transparent p-0 text-[clamp(28px,2.6vw,38px)] leading-[1.1] font-semibold tracking-[-0.03em] text-ink caret-ink outline-none placeholder:text-ink-4"
                         />
                       ) : (
                         <input
@@ -421,14 +427,14 @@ export function RequestForm() {
                           maxLength={120}
                           onChange={(e) => (setAnswers((a) => ({ ...a, [s.field]: e.target.value })), setMsg(null))}
                           onKeyDown={onKey(i)}
-                          className="mt-[14px] block w-full bg-transparent p-0 text-[clamp(40px,5.28vw,76px)] leading-[0.95] font-semibold tracking-[-0.04em] text-ink caret-ink outline-none placeholder:text-ink-4"
+                          className="mt-5 block h-[1.05em] w-full bg-transparent p-0 text-[clamp(40px,5.28vw,76px)] leading-[0.95] font-semibold tracking-[-0.04em] text-ink caret-ink outline-none placeholder:text-ink-4"
                         />
                       )}
                     </div>
                   </>
                 ) : (
                   <>
-                    <div className="mb-8 flex gap-2.5 max-[760px]:mb-5">
+                    <div className="mb-6 flex gap-2.5 max-[760px]:mb-5">
                       {contact.close.team.map((src) => (
                         <Image key={src} src={src} alt="" width={72} height={72} className="size-[72px] rounded-full object-cover object-[50%_20%] max-[760px]:size-14" />
                       ))}
@@ -445,12 +451,12 @@ export function RequestForm() {
           <div
             ref={hint}
             inert={!showHint}
-            className="absolute top-0 left-0 flex items-center gap-6 text-[20px] leading-[1.25] tracking-[-0.01em] text-ink-3"
+            className="absolute top-0 left-0 flex items-center gap-5 text-[16px] leading-[1.25] tracking-[-0.01em] text-ink-3"
             style={{
               // its place under the line changes at once (the line wraps as it streams, the field
               // grows as it's typed in); only the homepage fade animates. Animating the place made it
               // slide down from the top.
-              transform: `translateY(${h + 32}px)`,
+              transform: `translateY(${h + 40}px)`,
               translate: showHint ? "0 0" : "0 8px",
               filter: showHint ? "none" : "blur(10px)",
               opacity: showHint ? 1 : 0,

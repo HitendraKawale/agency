@@ -51,7 +51,7 @@ export const contact = {
   ] satisfies Step[],
   /** the closing screen: the team's portraits, as Symbol shows who will call, and what happens next */
   close: {
-    team: ["/people/crew/aryan.webp", "/people/crew/hitendra.webp"],
+    team: ["/people/crew/hitendra.webp", "/people/crew/mayank.webp"],
     /** `project` is the Concierge's name for it ("your booking site"), or `fallback` */
     paragraph: (a: Answers, project: string) =>
       `We'll write to ${a.email.trim()} within a day to set up an hour‑long call about ${project}. On it, we show you how we'd build it, then send ${a.company.trim() || "you"} a written proposal.`,

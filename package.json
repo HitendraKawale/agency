@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "eslint",
     "realtime:dev": "pnpm --filter blank-realtime dev",
-    "realtime:deploy": "pnpm --filter blank-realtime deploy"
+    "realtime:deploy": "REQUESTS_TOKEN=$(grep '^REQUESTS_TOKEN=' .env.local | cut -d= -f2) pnpm --filter blank-realtime run deploy",
+    "requests": "node --env-file=.env.local scripts/requests.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
