@@ -24,9 +24,23 @@ const entries = data.entries as LabEntry[];
 
 export const labItems: LabItem[] = entries.filter((e): e is LabItem => e.status === "pass" && !!e.clip?.tile);
 
-/** sections in registry order, Pages first, each with its items; empty groups are dropped */
+/** the registry's group names, shortened for the page's filters and headings */
+const SHORT: Record<string, string> = {
+  "Layout, lists and widgets": "Layouts & widgets",
+  "Preloaders and loaders": "Loaders",
+  "Hero sections": "Heroes",
+  "Galleries and grids": "Galleries & grids",
+  "Sliders and carousels": "Sliders & carousels",
+  "Cards and stacks": "Cards & stacks",
+  "Cursor and hover effects": "Cursor & hover",
+  "Menus and navigation": "Menus & nav",
+  "Scroll sequences": "Scroll",
+  "3D and WebGL scenes": "3D & WebGL",
+};
+
+/** sections in registry order, Pages first, each with its items and short label; empty groups are dropped */
 export const labGroups = data.groups
-  .map((title) => ({ title, items: labItems.filter((i) => i.group === title) }))
+  .map((title) => ({ title, label: SHORT[title] ?? title, items: labItems.filter((i) => i.group === title) }))
   .filter((g) => g.items.length > 0);
 
 export const labItem = (name: string) => labItems.find((i) => i.name === name);
