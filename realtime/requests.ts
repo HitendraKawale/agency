@@ -1,7 +1,6 @@
 // Requests: every project request sent from /contact, in one Durable Object ("all") with SQLite.
-// Nothing is emailed yet; GET /requests on the Worker lists them for whoever has REQUESTS_TOKEN.
-// When email is added, this table is where the outbox status goes (the registry's
-// effect-outbox-replicator pattern: save first, then send, retry on an alarm).
+// GET /requests on the Worker lists them for whoever has REQUESTS_TOKEN, and the daily digest
+// (mail.ts) emails the last 24 hours of them.
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import { Clock, Effect } from "effect";
 
@@ -39,6 +38,16 @@ export default class Requests extends Cloudflare.DurableObject<Requests>()(
             JSON.stringify(request),
           )).toArray();
           return rows[0]?.id ?? 0;
+        }),
+
+        /** The requests saved from `from` (inclusive) to `to` (exclusive), in ms, newest first. */
+        between: Effect.fn("Requests.between")(function* (from: number, to: number) {
+          const rows = yield* (yield* sql.exec<Row>(
+            "SELECT id, at, body FROM request WHERE at >= ? AND at < ? ORDER BY id DESC",
+            from,
+            to,
+          )).toArray();
+          return rows.map((r): Stored => ({ id: r.id, at: new Date(r.at).toISOString(), ...(JSON.parse(r.body) as Request) }));
         }),
 
         /** The newest `limit` requests, newest first. */

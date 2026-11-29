@@ -23,7 +23,7 @@ const sentence = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 const facts = [
   `${site.name} (also "Blank"). ${home.hero.headline} ${home.hero.line}`,
   `Contact: ${site.email}. Offices: ${home.contact.clocks.map((c) => c.city).join(" and ")}.`,
-  `Clients: ${home.trusted.clients.map((c) => ("alt" in c ? c.alt : c.label)).join(", ")}.`,
+  `Clients: ${home.trusted.clients.map((c) => c.name).join(", ")}.`,
   "Featured work:",
   ...home.work.projects.map((p) => `- ${p.name} (${p.year}, ${p.services}): ${p.body}`),
   `Brand systems: ${home.studio.statement} ${home.studio.columns.join(" ")}`,

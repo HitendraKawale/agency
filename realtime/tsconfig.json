@@ -3,11 +3,12 @@
     "target": "esnext",
     "lib": ["esnext"],
     "module": "preserve",
+    "jsx": "react-jsx",
     "moduleResolution": "bundler",
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
     "types": ["@cloudflare/workers-types", "node"]
   },
-  "include": ["alchemy.run.ts", "worker.ts", "room.ts", "ask.ts"]
+  "include": ["alchemy.run.ts", "worker.ts", "room.ts", "ask.ts", "emails"]
 }

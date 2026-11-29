@@ -4,6 +4,7 @@
 //   POST /ask              a question about Blank, answered as streamed plain text (ask.ts)
 //   POST /concierge        a line of the /contact form written for this visitor, streamed (concierge.ts)
 //   POST /contact          a project request from /contact, saved (requests.ts)
+//   cron 03:30 UTC         the day's requests emailed as one digest (mail.ts)
 //   GET  /requests         the saved requests as JSON, with `Authorization: Bearer <REQUESTS_TOKEN>`
 //
 // Only our own pages may use the first four: the Origin must be one of ORIGINS, exact origins or
@@ -33,6 +34,7 @@ import { conciergeBriefs, type ConciergeMoment } from "../content/contact";
 import { Ask } from "./ask";
 import Concierge, { type Answers } from "./concierge";
 import Limiter, { type Rule } from "./limiter";
+import { mailDigest } from "./mail";
 import Requests from "./requests";
 import Room from "./room";
 
@@ -76,6 +78,18 @@ export default class Realtime extends Cloudflare.Worker<Realtime>()(
     const requests = yield* Requests;
     const origins = (yield* Config.String("ORIGINS").pipe(Config.withDefault(ORIGINS))).split(",").map((o) => o.trim());
     const token = yield* Config.String("REQUESTS_TOKEN").pipe(Config.withDefault(""));
+    // unset in alchemy dev, so local runs never send email
+    const resendKey = yield* Config.String("RESEND_API_KEY").pipe(Config.withDefault(""));
+
+    // the daily digest at 03:30 UTC, 09:00 in India: the last 24 hours of requests, none sent on an empty day
+    yield* Cloudflare.Workers.cron("30 3 * * *", (controller) =>
+      Effect.gen(function* () {
+        const until = controller.scheduledTime;
+        const recent = yield* requests.getByName("all").between(until - 24 * 60 * 60 * 1000, until);
+        if (!resendKey || recent.length === 0) return;
+        yield* mailDigest(resendKey, until, recent);
+      }).pipe(Effect.catchCause((cause) => Effect.logError("digest: failed", cause))),
+    );
     const allowed = (origin: string) =>
       origins.some((o) => origin === o || (o.startsWith("*") && origin.endsWith(o.slice(1))));
 
@@ -216,5 +230,5 @@ export default class Realtime extends Cloudflare.Worker<Realtime>()(
         return yield* rooms.getByName("global").fetch(forwarded);
       }),
     };
-  }).pipe(Effect.provide(Ask.layer)),
+  }).pipe(Effect.provide(Ask.layer), Effect.provide(Cloudflare.Workers.CronEventSourceLive)),
 ) {}
