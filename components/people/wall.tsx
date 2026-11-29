@@ -1,6 +1,6 @@
 "use client";
 
-// The CRT wall between the intro and the values, with the services page's scroll-over: the wall
+// The CRT wall after the crew, before Contact, with the services page's scroll-over: the wall
 // (public/people/wall, three.js in the homepage's CarFrame) holds the screen while the rest of the
 // page comes up over it as a sheet (people.module.css .wall and .after).
 //

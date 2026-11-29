@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Contact } from "@/components/sections/contact";
 import { Footer } from "@/components/sections/footer";
 import { Nav } from "@/components/sections/nav";
-import { PeopleCrew, PeopleIntro, PeopleJoin, PeopleValues, PeopleWall } from "@/components/people";
+import { PeopleCrew, PeopleIntro, PeopleWall } from "@/components/people";
 import { people } from "@/content/people";
 import s from "@/components/people/people.module.css";
 
@@ -11,19 +11,18 @@ export const metadata: Metadata = {
   description: people.intro.text[0],
 };
 
-// Two page columns with the CRT wall between them, so the wall can run to both window edges.
+// Two page columns with the CRT wall between them (after the crew), so the wall can run to both
+// window edges.
 export default function PeoplePage() {
   return (
     <>
       <div className="page">
         <Nav current="People" />
         <PeopleIntro />
+        <PeopleCrew />
       </div>
       <PeopleWall />
       <div className={`page ${s.after}`}>
-        <PeopleValues />
-        <PeopleCrew />
-        <PeopleJoin />
         <Contact />
         <Footer />
       </div>

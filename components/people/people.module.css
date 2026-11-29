@@ -1,8 +1,7 @@
 /* basement's People page, measured live at 1440 (2026-11-22): three 461px thirds at 16, 489 and
-   963. "People" 98/88, intro 38/36. Values: label 24, then rows 494 apart, each a 76/68 title, a
-   461 square photo and 20/20 text. The Crew: 76/68 title and count over a six-across grid of
-   149x171 portraits, 8 apart; beside it the list, 13/16 rows under 20/20 group names. Joining:
-   photos 461x624 and 461x750 side by side, 20/20 text. Sections about 200 apart. */
+   963. "People" 98/88, intro 38/36. Their values section is left out. The Crew: 76/68 title and
+   count over a six-across grid of 149x171 portraits, 8 apart; beside it the list, 13/16 rows
+   under 20/20 group names. Their joining section is left out. Sections about 200 apart. */
 
 /* The CRT wall, the services page's scroll-over in the middle of the page: the wall scrolls in,
    holds the screen once its top reaches the top, and the rest of the page comes up over it as a
@@ -28,15 +27,19 @@
 }
 
 /* the page after the wall: the sheet. Its colour runs to both window edges (shadow, clipped at the
-   top so it never covers the wall above the sheet). No nav above it, so no top padding. */
+   top so it never covers the wall above the sheet). 200px of sheet above its first section (Contact),
+   so the title doesn't ride the sheet's top edge. */
 .after {
   position: relative;
   z-index: 1;
   margin-top: -100svh;
-  padding-top: 0;
+  padding-top: 200px;
   background: var(--color-noir);
   box-shadow: 0 0 0 100vmax var(--color-noir);
   clip-path: inset(0 -100vmax -100vmax);
+}
+.after > :first-child {
+  margin-top: 0;
 }
 
 /* a photo, or the empty well that holds its place; basement's photos are black and white with
@@ -63,43 +66,21 @@
   letter-spacing: -0.04em;
   color: var(--color-ink-2);
 }
+/* 24/24, the section-title size: basement's 38/36 read too large beside "People" */
 .intro p {
   grid-column: span 4;
   font-weight: 600;
-  font-size: clamp(24px, 2.64vw, 38px);
-  line-height: 0.947;
-  letter-spacing: -0.04em;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: -0.03em;
   color: var(--color-ink-2);
   text-wrap: pretty;
 }
 
-.values {
-  row-gap: 33px;
-}
-.values > h2 {
-  margin-bottom: 33px;
-}
-.value {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: subgrid;
-  align-items: start;
-}
-.value h3 {
-  grid-column: 1 / 5;
-}
-.valuePic {
-  grid-column: 5 / 9;
-}
-.value p {
-  grid-column: 9 / -1;
-  font: 600 20px/1 var(--font-sans);
-  letter-spacing: -0.02em;
-  color: var(--color-ink-2);
-}
-
-/* the title and count over the pictures; the list in the left third, level with the pictures */
+/* the title and count over the pictures; the list in the left third, level with the pictures. Closer
+   to the intro than the usual 200, now the intro is short. */
 .crew {
+  margin-top: 140px;
   align-items: start;
   row-gap: 12px;
 }
@@ -119,6 +100,9 @@
   grid-column: 1 / 5;
   grid-row: 2;
   margin-top: -25px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
   font: 600 13px/16px var(--font-sans);
   color: var(--color-ink-1);
 }
@@ -126,15 +110,42 @@
   list-style: none;
   padding: 0;
 }
+/* basement's rows: four equal columns 8px apart, a rule under the heading and under every row
+   (rgb(230 230 230 / 0.2), measured). Rules are basement's; the user asked for their list as is. */
 .list li,
 .listHead {
   display: grid;
-  grid-template-columns: 109px 1fr auto;
+  grid-template-columns: repeat(4, 1fr);
   column-gap: 8px;
+  border-bottom: 1px solid rgb(230 230 230 / 0.2);
 }
 .list li {
-  padding: 4px 0;
-  transition: color 0.2s;
+  padding: 3px 0 4px;
+  transition: color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* basement's hover: everyone but the hovered person fades to half, rows and portraits */
+.list[data-active] li:not([data-on]) {
+  color: rgb(230 230 230 / 0.5);
+}
+.faces li {
+  transition: opacity 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.faces[data-active] li:not([data-on]) {
+  opacity: 0.5;
+}
+/* one line, cut with an ellipsis; the full text is in its title */
+.clamp {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.rest {
+  grid-column: 2 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  min-width: 0;
 }
 /* basement's hover: the row and its portrait share a fine diagonal hatch, the row in white */
 .list li[data-on],
@@ -156,11 +167,8 @@
 .faces li[data-on] .pic {
   filter: grayscale(1) brightness(1.25);
 }
-.group + .group {
-  margin-top: 20px;
-}
 .listHead {
-  margin-bottom: 5px;
+  padding-bottom: 4px;
   font: 600 20px/20px var(--font-sans);
   letter-spacing: -0.02em;
   color: var(--color-ink-3);
@@ -169,24 +177,31 @@
   font: inherit;
   grid-column: 2 / -1;
 }
-.az {
-  justify-self: start;
-  font: inherit;
-  letter-spacing: inherit;
-  color: inherit;
-  transition: color 0.2s;
-}
-.az:hover,
-.az[aria-pressed="true"] {
-  color: var(--color-ink-1);
-}
+/* basement's links: right-aligned, 4px apart, grey commas between */
 .links {
   display: flex;
-  gap: 10px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
 }
 .links a {
-  color: var(--color-ink-1);
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  color: inherit;
   text-decoration: none;
+  transition: color 0.2s;
+}
+.links a:hover {
+  color: var(--color-ink);
+}
+.comma {
+  color: var(--color-ink-3);
+}
+/* GitHub and X marks at the words' cap height */
+.mark {
+  width: 11px;
+  height: 11px;
 }
 .faces {
   grid-column: 5 / -1;
@@ -194,10 +209,11 @@
   list-style: none;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(4, 1fr); /* COLS in crew-list.tsx */
   gap: 8px;
 }
 .joinTile {
+  grid-column: span var(--span);
   background: var(--color-tile);
 }
 .joinTile a {
@@ -207,27 +223,6 @@
   min-height: 100px;
   font: 600 13px/16px var(--font-sans);
   color: var(--color-ink-1);
-  text-decoration: none;
-}
-
-/* two pictures in the left and middle thirds, the shorter one first, text on the right */
-.join {
-  align-items: start;
-}
-.joinA {
-  grid-column: 1 / 5;
-}
-.joinB {
-  grid-column: 5 / 9;
-}
-.join p {
-  grid-column: 9 / 12;
-  font: 600 20px/1 var(--font-sans);
-  letter-spacing: -0.02em;
-  color: var(--color-ink-1);
-}
-.join a {
-  color: var(--color-ink);
   text-decoration: none;
 }
 
@@ -241,26 +236,13 @@
   }
   .intro h1,
   .intro p,
-  .value h3,
-  .valuePic,
-  .value p,
   .crewHead,
   .list,
-  .faces,
-  .joinA,
-  .joinB,
-  .join p {
+  .faces {
     grid-column: 1 / -1;
     grid-row: auto;
   }
-  .value {
-    row-gap: 20px;
-  }
-  .values {
-    row-gap: 64px;
-  }
-  .crew,
-  .join {
+  .crew {
     row-gap: 24px;
   }
   .faces {
@@ -268,32 +250,39 @@
     gap: 6px;
   }
   .joinTile {
-    grid-column: 1 / -1 !important;
+    grid-column: span var(--span-phone);
   }
   .list {
     margin-top: 0;
   }
   .intro p {
-    font-size: 24px;
-    line-height: 1;
+    font-size: 20px;
   }
-  .join p {
-    grid-column: 1 / -1;
+  .crew {
+    margin-top: 100px;
   }
+  /* on a phone: the name and links on one line, the role under them in grey */
   .list li {
     grid-template-columns: 1fr auto;
     row-gap: 2px;
+  }
+  .rest {
+    display: contents;
+  }
+  .rest > .clamp {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    color: var(--color-ink-3);
+  }
+  .links {
+    grid-column: 2;
+    grid-row: 1;
   }
   .listHead {
     grid-template-columns: auto 1fr;
     column-gap: 16px;
   }
-  .list li > :nth-child(2) {
-    grid-row: 2;
-    color: var(--color-ink-3);
-  }
-  /* later groups have an empty cell where A-Z sits on the first; on a phone it would indent them */
-  .listHead > span:empty {
-    display: none;
+  .listHead h3 {
+    grid-column: auto;
   }
 }
