@@ -116,7 +116,7 @@ export const showcase = {
     {
       name: "Relay, Manaslu Labs",
       slug: "relay",
-      quote: { words: "Blank gave Relay a look as memorable as what it does. Nobody forgets the pixels.", org: "Manaslu Labs", by: "Himansu Rawal", photo: "/showcase/people/himansu-rawal.webp" },
+      quote: { words: "Blank gave Relay a look as memorable as what it does. Nobody forgets the pixels.", org: "Manaslu Labs", by: "Himansu Rawal", role: "Researcher", photo: "/showcase/people/himansu-rawal.webp" },
       brief: {
         brand: "Relay, from Manaslu Labs, remembers the fixes a coding agent's model makes and replays them, verified, so the model stops paying to rediscover them.",
         needed: "A look as particular as the product. The product asked for 8-bit, and the research had to read clearly inside it.",

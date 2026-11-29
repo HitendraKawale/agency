@@ -29,12 +29,14 @@ export type HomeContent = {
     car: { src: string; title: string; poster: { wide: string; tall: string } };
   };
   trusted: {
-    title: string;
-    clients: (
-      | ({ kind: "logo"; href: string; height?: number } & Logo)
-      | { kind: "official"; variant: "goi" | "cid"; src: string; label: string; lines: string[] }
-      | { kind: "organic"; href: string; src: string; label: string; lines: string[] }
-    )[];
+    /** "Trusted by" and the word a hovered client's name replaces */
+    title: [string, string];
+    /** `name` replaces the word on hover; `slug` is the case study at /showcase/<slug> the tile opens */
+    clients: ({ name: string; slug: string } & (
+      | { kind: "logo"; src: string; aspect: number; height?: number }
+      | { kind: "official"; variant: "goi" | "cid"; src: string; lines: string[] }
+      | { kind: "organic"; src: string; lines: string[] }
+    ))[];
   };
   work: {
     title: string;
@@ -105,18 +107,21 @@ export const home = {
   },
 
   trusted: {
-    title: "Trusted by visionaries",
+    title: ["Trusted by", "visionaries"],
     clients: [
       // official marks with the name beside them: the State Emblem (Wikimedia, line engraving) and the
       // Mumbai Police badge (mumbaipolice.gov.in, white parts cut out so it stays one colour)
-      { kind: "official", variant: "goi", src: "/logos/emblem-of-india.webp", label: "Government of India", lines: ["Government", "of India"] },
-      { kind: "official", variant: "cid", src: "/logos/mumbai-police.png", label: "CID, Mumbai Police", lines: ["CID"] },
-      { kind: "logo", href: "https://relay.manaslulabs.xyz/", src: "/logos/manaslu.webp", alt: "Manaslu Labs", aspect: 5.71 },
-      { kind: "logo", href: "http://rainpulse.ai/", src: "/logos/rainpulse.svg", alt: "Rainpulse", aspect: 8.56, height: 48 },
-      { kind: "logo", href: "https://parflowengineering.com/", src: "/logos/parflow.svg", alt: "Parflow Engineering", aspect: 4.69 },
-      { kind: "logo", href: "https://www.ralsonics.com/", src: "/logos/ralsonics.webp", alt: "Ralsonics", aspect: 3.72 },
-      { kind: "logo", href: "https://moneybee-virid.vercel.app/", src: "/logos/moneybee.svg", alt: "Moneybee", aspect: 3.27 },
-      { kind: "organic", href: "https://organic-market-eight.vercel.app/", src: "/logos/organic-symbol.svg", label: "Organic Foods", lines: ["organic", "foods"] },
+      { name: "Government of India", slug: "gov", kind: "official", variant: "goi", src: "/logos/emblem-of-india.webp", lines: ["Government", "of India"] },
+      { name: "CID, Mumbai Police", slug: "gov", kind: "official", variant: "cid", src: "/logos/mumbai-police.png", lines: ["CID"] },
+      { name: "Manaslu Labs", slug: "relay", kind: "logo", src: "/logos/manaslu.webp", aspect: 5.71 },
+      { name: "Rainpulse", slug: "rainpulse", kind: "logo", src: "/logos/rainpulse.svg", aspect: 8.56, height: 48 },
+      { name: "Parflow Engineering", slug: "parflow", kind: "logo", src: "/logos/parflow.svg", aspect: 4.69 },
+      { name: "Ralsonics", slug: "ralsonics", kind: "logo", src: "/logos/ralsonics.webp", aspect: 3.72 },
+      { name: "Moneybee", slug: "moneybee", kind: "logo", src: "/logos/moneybee.svg", aspect: 3.27 },
+      { name: "Organic Foods", slug: "organic", kind: "organic", src: "/logos/organic-symbol.svg", lines: ["organic", "foods"] },
+      // the wordmarks from kitse.in's header and arthtechnologies.com; both are heavy, so drawn smaller
+      { name: "Kitse", slug: "kitse", kind: "logo", src: "/logos/kitse.svg", aspect: 2.6, height: 42 },
+      { name: "Arth Technologies", slug: "arth", kind: "logo", src: "/logos/arth.svg", aspect: 1.74, height: 46 },
     ],
   },
 

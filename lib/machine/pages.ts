@@ -19,7 +19,7 @@ const projectLines: Line[] = showcase.projects.map((p) =>
     : [{ text: p.name, page: `showcase/${p.slug}` }, ` (${p.categories.join(", ")}, ${p.year})`],
 );
 
-const clients = home.trusted.clients.map((c) => (c.kind === "logo" ? c.alt : c.label));
+const clients = home.trusted.clients.map((c) => c.name);
 
 const homeDoc: Doc = {
   path: "home",
@@ -64,10 +64,7 @@ const homeDoc: Doc = {
         {
           kind: "text",
           lines: [
-            home.trusted.clients.flatMap((c, i): Line => {
-              const sep = i ? [", "] : [];
-              return c.kind === "official" ? [...sep, c.label] : [...sep, { text: c.kind === "logo" ? c.alt : c.label, href: c.href }];
-            }),
+            home.trusted.clients.flatMap((c, i): Line => [...(i ? [", "] : []), { text: c.name, page: `showcase/${c.slug}` }]),
           ],
         },
       ],
@@ -200,7 +197,6 @@ const peopleDoc: Doc = {
         },
       ],
     },
-    { name: "VALUES", blocks: [{ kind: "items", items: people.values.items.map((v) => ({ title: [v.title], body: [[v.text]] })) }] },
   ],
 };
 
