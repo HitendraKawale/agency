@@ -40,6 +40,14 @@ export function CarFrame({ src, title }: { src: string; title: string }) {
     };
     const attach = () => {
       try {
+        // A restored tab can hand this frame another frame's last page (the People wall showed up in
+        // the hero): browsers restore subframe URLs from session history, not from src. Put it back.
+        const want = new URL(frame.getAttribute("src")!, location.href);
+        const at = frame.contentWindow?.location;
+        if (at && at.href !== "about:blank" && at.pathname !== want.pathname) {
+          at.replace(want.href);
+          return;
+        }
         win = frame.contentWindow;
         win?.addEventListener("mousemove", move, { passive: true });
         win?.addEventListener("keydown", key);
@@ -58,5 +66,6 @@ export function CarFrame({ src, title }: { src: string; title: string }) {
     };
   }, [src]);
 
-  return <iframe ref={ref} src={src} title={title} scrolling="no" />;
+  // a distinct name per page, so a restore can't match this frame to another page's frame
+  return <iframe ref={ref} src={src} name={src} title={title} scrolling="no" />;
 }
