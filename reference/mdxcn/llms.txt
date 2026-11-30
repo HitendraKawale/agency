@@ -1,0 +1,3793 @@
+# mdxcn
+
+Framed figures for MDX. An agent writes markdown children inside a tag. A README, Linear, or a PR gets the same figure as a fence. The React components are how an MDX page renders the frame. The shadcn CLI copies those files into the app. Do not invent ASCII. Do not draw SVG.
+https://mdxcn.dev
+
+## When to use
+
+Use mdxcn when an agent is writing or editing a file and a figure would scan faster than a wall of bullets.
+
+Reach for it when the writing is a path or a refactor, an incident or postmortem, a tradeoff, a pull request, overlapping work this week, a migration, or a README / RFC / launch list.
+
+How to call it:
+
+1. MDX: wrap markdown children in the tag. Register the parent once in mdx-components.tsx.
+2. README, GitHub, Notion, Linear: paste the fence from ## MDX below. Keep it. Swap labels. Do not paste JSX.
+3. Comark app (plain `.md`, streaming, DB-backed content): paste a `::graph-*` block from ## Comark. Wiring: https://mdxcn.dev/docs/comark.
+4. Knap template (data → Markdown): pipe props through a `graph_*` filter from ## Knap. Wiring: https://mdxcn.dev/docs/knap.
+5. If the MDX app does not have the tags yet: `pnpm dlx shadcn@latest add https://mdxcn.dev/r/<slug>.json`.
+6. Install the skill from https://mdxcn.dev/skill.md so the chooser runs without fetching this file every time.
+
+Do not use it for a one-sentence note, a pie chart, or a drawing that needs SVG. At most two figures, with prose between them.
+
+## Grammar
+
+Every component reads the same Markdown. Learn these rules once. They work as MDX children, as the body of a Comark block, as the `body` of a Knap content filter, and they draw the same fenced ASCII.
+https://mdxcn.dev/docs/grammar
+
+| Write | Means | Read by |
+| --- | --- | --- |
+| `**bold**` | now, chosen, the total, the row to read. Gets the accent. | Timeline, Steps, Board, Decision, Diff, Spec, Stat, Score, Keys, Faq, Tree, Calendar (today), Env (required) |
+| `*italic*` | next, rejected, an aside. Recedes. | Timeline, Steps, Board, Decision, Chat |
+| `- label: value` | one row. The label is everything before the first `: `. | Spec, Timeline, Diff, Bullet, Slope, Score, Keys, Chat, Changelog, Calendar, Activity, Plot |
+| `x — note` | a side note, a reason, or a caption. Muted, under or after the item. | Check, Tree, Stat, Timeline, Board, Decision, Env, Meter, Waffle, Spark, KPI, Timer, Countdown |
+| `a → b → c` | a path. `->` works too. | Flow, Slope |
+| `- [x] done` | a box. `[ ]` is open. | Check |
+| `nested list` | children: sub-tasks, folders. | Tree, Check |
+| `blank line + indented paragraph` | the item's body. Leave blank lines between items, indent the paragraph. | Steps, Timeline, Spec, Chat |
+| `### heading` | a section, a column, or a question. | Sheet, Board, Faq |
+| `\| table \|` | data. A last row in **bold** or starting `Total` is the footer. | Table, Sheet, Compare, Matrix, Heatmap, Invoice, Endpoint |
+| ````fence` | raw lines. The language becomes the title where it helps. | Terminal, Annotate, Env, Endpoint |
+| `code // (1)` | a marker. Item 1 of the ordered list after the fence explains it. | Annotate |
+| `~~old~~ new` | a rewrite: one removed line, one added line. | Diff |
+| `ok*40` | a run: forty of them. Works in any list of values. | Uptime, Activity, Spark, Plot, KPI, Bars |
+
+### Upgrades
+
+Wrap your MDX components in `withMdxcn` (https://mdxcn.dev/docs/mdx) and plain Markdown becomes a frame. GitHub still renders the original.
+
+| Write | Means | Becomes |
+| --- | --- | --- |
+| `> [!WARNING]` | Callout. NOTE, TIP, IMPORTANT, WARNING, CAUTION, and the Obsidian names. Text after the marker is the title. | withMdxcn → Callout |
+| `> … \n> — Name, Where` | Quote. The last line starts with an em dash; the comma splits name and source. | withMdxcn → Quote |
+| ````console` | Terminal. Also sh / bash / zsh fences that have `$ ` prompts. | withMdxcn → Terminal |
+| `text[^1]` | Footnotes. The GFM section at the end of the page gets a frame. | withMdxcn → Footnotes |
+
+### Same figure, every host
+
+MDX:
+
+<GraphTimeline title="NIGHT">
+
+- 14:02: p95 crossed 800ms — paged the on-call
+- **14:11: rolled back the cache flag**
+- *14:40: write the postmortem*
+
+</GraphTimeline>
+
+Comark (the body is the same list):
+
+::graph-timeline{title="NIGHT"}
+- 14:02: p95 crossed 800ms — paged the on-call
+- **14:11: rolled back the cache flag**
+- *14:40: write the postmortem*
+::
+
+## Machine-readable
+
+- OpenAPI: https://mdxcn.dev/openapi.json
+- JSON catalog: https://mdxcn.dev/api/v1/components
+- Skill: https://mdxcn.dev/skill.md
+- Registry: https://mdxcn.dev/r/<slug>.json
+- Agents: https://mdxcn.dev/agents
+
+## CLI
+
+Install graphs with the official shadcn CLI (not npm):
+
+pnpm dlx shadcn@latest add https://mdxcn.dev/r/<slug>.json
+
+Copy all graphs (includes the Comark adapter and Knap filters):
+
+pnpm dlx shadcn@latest add https://mdxcn.dev/r/all.json
+
+## Host
+
+- Notion, Linear, Google Docs, any rich text editor: copy the framed ASCII from the docs .md tab. Keep the fence.
+- MDX that can register the parent: wrap markdown children in the tag. Register once in mdx-components.tsx. No extra child imports. The CLI copies the tags if the app does not have them.
+- Plain Markdown that cannot run React (README, GitHub, Slack, PR comments): paste a fenced ASCII from ## MDX. Swap labels, keep the frame. Do not invent ASCII. Do not paste JSX.
+- Comark: paste a `::graph-*` block from ## Comark. YAML props match the React API. GitHub does not run Comark, so use the fenced ASCII there.
+- Knap: pipe the same props through a `graph_*` filter from ## Knap. Output is the official fence, or `::graph-*` when the figure has no ASCII / the param is `comark`. The Knap CLI does not load these filters. Wire them in your app.
+- No fenced ASCII (flow, plot, activity, heatmap, calendar, timer, countdown, frame): Flow, Plot, Activity, Heatmap, Calendar, Timer, Countdown, Frame have no ## MDX block. They still have a Comark block and a Knap filter (YAML) except Frame.
+
+## Rules
+
+- Geist Mono. Dashed frame, + corners, title as [ TITLE ]. frame="corners" | "rule" | "none" swaps the border.
+- Charts are made of characters (█ ░ - = + ├ └). Borders are dashes. Do not use SVG, Recharts, or canvas.
+- One accent: --graph-accent. palette="duo" | "multi" is opt-in.
+- Motion is opacity and transform, ~220ms, no loops, no pulsing.
+- Copy the markdown children from the example. Paste the official fence when the host cannot render MDX. Props still work when the data is already in JavaScript. Do not invent extra hues or chart libraries.
+
+## Install
+
+pnpm dlx shadcn@latest add https://mdxcn.dev/r/<slug>.json
+
+Files land under @/registry/default.
+
+## Chooser
+
+| Component | Slug | Use for | Not for | MDX children |
+| --- | --- | --- | --- | --- |
+| Callout | callout | Good for an aside the reader should not skip, like a caveat, a tip, or a breaking change. | A quote is Quote. A list of steps is Steps. | props |
+| Quote | quote | Good for one sentence someone else said, with a name under it. | Your own caveat is Callout. | props |
+| Steps | steps | Good for a procedure (install, migrate, release) with one step marked now. | Dated events are Timeline. A punch list with done boxes is Check. | `1. **Register it**
+
+   Export it from mdx-components.` |
+| Terminal | terminal | Good for a command and what it printed. | Source code is a fenced code block. A file tree is Tree. | props |
+| Changelog | changelog | Good for one release: what was added, changed, fixed, removed. | Bundle or headcount deltas with numbers are Diff. | `- added: Callout, Steps, Terminal` |
+| Annotate | annotate | Good for a code sample where three lines need explaining. | A shell session is Terminal. Code with nothing to explain is a plain fence. | ````tsx
+const x = 1 // (1)
+```
+
+1. Why x is 1.` |
+| Decision | decision | Good for an ADR or a tradeoff: what you picked, what you didn't, and why. | Features across plans are Compare. Ratings are Score. | `- **Postgres** — we already run it
+- *Mongo* — no joins we trust` |
+| Chat | chat | Good for an agent session, a support thread, or an interview excerpt. | One line someone said is Quote. Commands and output are Terminal. | `- you: which graph shows a rollback?
+- agent: Timeline.` |
+| Env | env | Good for the variables a project needs, which are required, and what they do. | Label/value rows that are not variables are Spec. | ````bash
+# Postgres URL. Required.
+DATABASE_URL=postgres://…
+```` |
+| Endpoint | endpoint | Good for one API route: method, path, params, a response. | Many routes in one place are Sheet. A shell session is Terminal. | `POST /v1/graphs
+
+| Field | Type | |
+| --- | --- | --- |
+| **slug** | string | the graph |` |
+| Keys | keys | Good for keyboard shortcuts, a cheat sheet, or a key combo in a tutorial. | Label/value rows are Spec. | `- ⌘K: search the docs` |
+| Faq | faq | Good for questions people keep asking, with the answer under each. | A procedure is Steps. One caveat is Callout. | `### Is this an npm package?
+
+No. The CLI copies the source.` |
+| GraphFlow | graph-flow | Good for a pipeline, a request path, or walking through a change. | A dated list is Timeline. A schedule with start and end is Gantt. | `request → **middleware** → handler` |
+| GraphTimeline | graph-timeline | Good for steps in order, with one marked as current. | A punch list is Check. A schedule with start and end is Gantt. | `- **Mar 18: Docs, live previews**` |
+| GraphTree | graph-tree | Good for nested files or an org chart. | A timeline or a table. | `- registry/default
+  - **graph-tree.tsx** — ui` |
+| GraphGantt | graph-gantt | Good for work that overlaps on a shared calendar. | A dated log is Timeline. | `- build: 0.2 0.75 0.55` |
+| GraphBoard | graph-board | Good for a roadmap or a sprint: now, next, later, or todo, doing, done. | One list of done boxes is Check. Dated events are Timeline. | `### Now
+- **Children for every graph**
+
+### Next
+- Board` |
+| GraphStat | graph-stat | Good for two to four large numbers, with no sparkline. | One number with a trend is KPI. A live clock is Timer. | `- **860** shipped` |
+| GraphSpec | graph-spec | Good for aligned label and value rows, like a spec sheet. | Large headline numbers are Stat. A table with headers is Table. Grouped sections are Sheet. | `- Family: Geist Mono` |
+| GraphCheck | graph-check | Good for a punch list. Done is [x], the rest stay [ ]. | Dated steps are Timeline. | `- [x] freeze tokens` |
+| GraphDiff | graph-diff | Good for showing what was added, removed, or kept. | A list of numeric before and after is Slope. | `- app: +31 kb` |
+| GraphKpi | graph-kpi | Good when one number is the headline and the rest is context. | Several numbers with no trend is Stat. | `12,400 this week — +18%
+
+4 5 5 6 8 7 9` |
+| GraphTable | graph-table | Good when the numbers belong in a spreadsheet. | Grouped sections are Sheet. Label/value rows are Spec. | `| Agent | Tokens |
+| --- | ---: |
+| Inks and paper | 115,207 |` |
+| GraphSheet | graph-sheet | Good when a table needs section titles, like an API, an RFC, or a spec with groups. | A flat table is Table. Label/value rows are Spec. | `### Scope
+
+| Item | Owner |
+| --- | --- |
+| CLI copies files | priya |` |
+| GraphCompare | graph-compare | Good for putting two options side by side. | Exact numbers on both axes are Matrix. Numeric ranks are Rank. | `| | Solo | Studio |
+| --- | --- | --- |
+| Registry | yes | yes |` |
+| GraphMatrix | graph-matrix | Good when both axes are labels and the cells are exact numbers. | Intensities are Heatmap. Yes/no features are Compare. | `| | Pos | Neg |
+| --- | --- | --- |
+| Pos | 41 | 3 |` |
+| GraphInvoice | graph-invoice | Good for from, bill-to, line items, and totals. | A generic table is Table. | `| Description | Amount |
+| --- | --- |
+| Design system | 4,200 |` |
+| GraphRank | graph-rank | Good for traffic, coverage, or anything you'd sort highest first. | Two histograms side by side is Bars. A table of numbers is Table. | `- 12,400 /docs` |
+| GraphFunnel | graph-funnel | Good for steps that get narrower as people drop off. | A ranked list is Rank. A process diagram is Flow. | `- 4,100 copy` |
+| GraphSlope | graph-slope | Good for a before and after number on each row. | Two bar groups is Bars. A ranked list is Rank. | `- read: 160 → 142` |
+| GraphBullet | graph-bullet | Good when a number has a goal sitting on the same track. | A single fill from 0 to 1 is Meter. | `- CPU: 72 / 80` |
+| GraphScore | graph-score | Good for a review, an eval, or a vendor pick scored out of five. | Actual versus a target is Bullet. A ranked list of numbers is Rank. | `- Performance: 4/5
+- **Docs: 2.5/5**` |
+| GraphWaterfall | graph-waterfall | Good for a running total as floating bars. | Parts of a whole is Stack. | `- Refunds: -6` |
+| GraphStack | graph-stack | Good for parts of a whole on one track. | There is no pie chart. Use Waffle if you want a share of cells. | `- docs: 28 js, 18 css, 54 images` |
+| GraphSpark | graph-spark | Good for a handful of numbers when you don't need an axis. | If you need a y-scale, use Plot. | `2 3 5 8 13 — last point is the accent` |
+| GraphPlot | graph-plot | Good when the series needs a y-scale. | A handful of points with no axis is Spark. | `- Mon: 4` |
+| GraphMeter | graph-meter | Good for one value between 0 and 1, shown as a fill. | Actual versus a target is Bullet. Parts of a whole is Stack. | `67% — of the disk` |
+| GraphWaffle | graph-waffle | Good for a share shown as a grid of about a hundred cells. | Labeled parts of a whole is Stack. | `73% — tests green` |
+| GraphCells | graph-cells | Good for a small grid of filled and empty cells. | A share of a hundred cells is Waffle. A year of days is Activity. | `- fragments: 1 0 1 0 0 / 0 1 0 1 0` |
+| GraphBars | graph-bars | Good for a before and after, or any two small histograms. | A ranked list is Rank. | `- before: 2 4 3 5 2` |
+| GraphHeatmap | graph-heatmap | Good for a labeled grid of intensities. | Exact numbers on both axes are Matrix. A contribution calendar is Activity. | `| | 0 | 4 | 8 |
+| --- | --- | --- | --- |
+| Mon | 0 | 1 | 4 |` |
+| GraphActivity | graph-activity | Good for daily counts over months, like a contribution grid. | One month of marks is Calendar. Up or down days is Uptime. | `- 2026-03-02: 0 1 4 2 0*3 3` |
+| GraphUptime | graph-uptime | Good for a status per day, or the blast radius of an outage. | A heatmap or an activity grid. | `ok*40 degraded ok*20 down*2 ok*27` |
+| GraphCalendar | graph-calendar | Good for one month with a few days marked. | A year of activity is Activity. | `- 12: launch
+- **18: today**` |
+| GraphTimer | graph-timer | Good for uptime, last deploy, or a clock in the corner. | Time left until a date is Countdown. A static number is Stat. | `2026-09-01T09:00Z — since deploy` |
+| GraphCountdown | graph-countdown | Good for a freeze, a launch, or a window that closes. | Elapsed time since a start is Timer. | `2026-12-01 — until launch` |
+
+## MDX
+
+Official fenced ASCII blocks. Paste into plain Markdown. Monospace keeps the frame aligned.
+
+### callout (`Callout`, `callout`)
+
+https://mdxcn.dev/docs/callout
+
+```
++----------------------- [ WARNING ] -----------------------+
+|                                                           |
+| !  The CLI copies files into `registry/default`. Edit the |
+|    source — there is nothing to update later.             |
+|                                                           |
++-----------------------------------------------------------+
+```
+
+### quote (`Quote`, `quote`)
+
+https://mdxcn.dev/docs/quote
+
+```
++----------------------------------------------------------+
+|                                                          |
+| “  A thousand barely audible voices all singing in tune. |
+|                                                          |
+| —  Paul Graham  Taste for Makers                         |
+|                                                          |
++----------------------------------------------------------+
+```
+
+### steps (`Steps`, `steps`)
+
+https://mdxcn.dev/docs/steps
+
+```
++------------------ [ INSTALL ] -------------------+
+|                                                  |
+| 1  Copy the source                               |
+|    Run the shadcn CLI.                           |
+| │                                                |
+| 2  Register it                                   |
+|    Add it to the components map.                 |
+| │                                                |
+| 3  Write                                         |
+|    Use it between paragraphs.                    |
+|                                                  |
++--------------------------------------------------+
+```
+
+### terminal (`Terminal`, `terminal`)
+
+https://mdxcn.dev/docs/terminal
+
+```
++------------------- [ SHELL ] --------------------+
+|                                                  |
+| $ pnpm dlx shadcn@latest add @mdxcn/all          |
+| ✓ 51 files written                               |
+|                                                  |
++--------------------------------------------------+
+```
+
+### changelog (`Changelog`, `changelog`)
+
+https://mdxcn.dev/docs/changelog
+
+```
++----------------------- [ 1.3.0 ] ------------------------+
+|                                                          |
+| 1.3.0  Oct 02                                            |
+|                                                          |
+| +  added    Board, Score, Chat, Env, Endpoint, Keys, FAQ |
+| ~  changed  Every graph reads Markdown children          |
+| *  fixed    Overridden tags in mdx-components            |
+|                                                          |
++----------------------------------------------------------+
+```
+
+### annotate (`Annotate`, `annotate`)
+
+https://mdxcn.dev/docs/annotate
+
+```
++------------------ [ RETRY.PY ] ------------------+
+|                                                  |
+| [1]  def fetch(url, times=3):                    |
+|          for attempt in range(times):            |
+|              try:                                |
+|                  return get(url)                 |
+| [2]          except TimeoutError:                |
+|                  sleep(2 ** attempt)             |
+|                                                  |
+| [1]  Three tries.                                |
+| [2]  Only timeouts retry.                        |
+|                                                  |
++--------------------------------------------------+
+```
+
+### decision (`Decision`, `decision`)
+
+https://mdxcn.dev/docs/decision
+
+```
++------------------ [ DATABASE ] ------------------+
+|                                                  |
+| accepted  Mar 12                                 |
+|                                                  |
+| ●  Postgres  we already run it                   |
+| ×  Mongo     no joins we trust                   |
+| ○  SQLite    fine until the second writer        |
+|                                                  |
+| Revisit if writes pass 2k a second.              |
+|                                                  |
++--------------------------------------------------+
+```
+
+### chat (`Chat`, `chat`)
+
+https://mdxcn.dev/docs/chat
+
+```
++------------------ [ SESSION ] -------------------+
+|                                                  |
+| >  you    which graph shows a rollback?          |
+|                                                  |
+|    agent  Timeline. Bold the rollback row.       |
+|                                                  |
+| >  you    and on GitHub?                         |
+|                                                  |
+|    agent  Paste the fenced ASCII.                |
+|                                                  |
++--------------------------------------------------+
+```
+
+### env (`Env`, `env`)
+
+https://mdxcn.dev/docs/env
+
+```
++-------------------- [ .ENV ] --------------------+
+|                                                  |
+| *  DATABASE_URL  postgres://localhost:5432/app   |
+|    Postgres connection string.                   |
+|                                                  |
+|    ANALYTICS_ID  —                               |
+|    Leave empty to turn analytics off             |
+|                                                  |
+| * required                                       |
+|                                                  |
++--------------------------------------------------+
+```
+
+### endpoint (`Endpoint`, `endpoint`)
+
+https://mdxcn.dev/docs/endpoint
+
+```
++------------------ [ ENDPOINT ] ------------------+
+|                                                  |
+| GET  /api/v1/components/:slug                    |
+| One component from the catalog.                  |
+|                                                  |
+| *  slug  string  Registry slug                   |
+|                                                  |
++--------------------------------------------------+
+```
+
+### keys (`Keys`, `keys`)
+
+https://mdxcn.dev/docs/keys
+
+```
++----------------- [ SHORTCUTS ] ------------------+
+|                                                  |
+| [⌘][K]            search the docs                |
+| [Ctrl][Shift][P]  command palette                |
+| [g] then [d]      go to docs                     |
+|                                                  |
++--------------------------------------------------+
+```
+
+### faq (`Faq`, `faq`)
+
+https://mdxcn.dev/docs/faq
+
+```
++-------------------- [ FAQ ] ---------------------+
+|                                                  |
+| ?  Is this an npm package?                       |
+|    No. The CLI copies the source.                |
+|                                                  |
+| ?  Does it need MDX?                             |
+|    No. Comark reads blocks from plain .md.       |
+|                                                  |
++--------------------------------------------------+
+```
+
+### timeline (`GraphTimeline`, `graph-timeline`)
+
+https://mdxcn.dev/docs/graph-timeline
+
+```
++------------------ [ SHIPPED ] -------------------+
+|                                                  |
+| ●  Mar 12  CLI copies the files                  |
+| │                                                |
+| ●  Mar 18  Docs, live previews                   |
+| │                                                |
+| ○  Apr 02  Registry listed                       |
+|                                                  |
++--------------------------------------------------+
+```
+
+### tree (`GraphTree`, `graph-tree`)
+
+https://mdxcn.dev/docs/graph-tree
+
+```
++------------------ [ REGISTRY ] ------------------+
+|                                                  |
+| registry/default                                 |
+| ├─ graph-frame                                   |
+| │  ├─ graph-frame.tsx  ui                        |
+| │  └─ graph-motion.ts  lib                       |
+| └─ graph-tree                                    |
+|    └─ graph-tree.tsx   ui                        |
+|                                                  |
++--------------------------------------------------+
+```
+
+### gantt (`GraphGantt`, `graph-gantt`)
+
+https://mdxcn.dev/docs/graph-gantt
+
+```
++------------------- [ LAUNCH ] -------------------+
+|                                                  |
+|                      ▾                           |
+| design  ████████----------------                 |
+| build   -----███████░░░░░░------                 |
+| docs    -------------██░░░░░░░--                 |
+| ship    --------------------░░░░                 |
+|         q1     q2      q3     q4                 |
+|                                                  |
++--------------------------------------------------+
+```
+
+### board (`GraphBoard`, `graph-board`)
+
+https://mdxcn.dev/docs/graph-board
+
+```
++------------------- [ ROADMAP ] --------------------+
+|                                                    |
+| Now  2               | Next  2      | Later  1     |
+| -------------------- | ------------ | ------------ |
+| ● Children for every | - Board      | - Figma kit  |
+|   graph              | - Score      |              |
+| - Comark parity      |              |              |
+|                                                    |
++----------------------------------------------------+
+```
+
+### stat (`GraphStat`, `graph-stat`)
+
+https://mdxcn.dev/docs/graph-stat
+
+```
++----------------- [ THIS WEEK ] ------------------+
+|                                                  |
+| 12,400   4,100    860                            |
+| docs     copies   shipped                        |
+|                                                  |
++--------------------------------------------------+
+```
+
+### spec (`GraphSpec`, `graph-spec`)
+
+https://mdxcn.dev/docs/graph-spec
+
+```
++-------------------- [ TYPE ] --------------------+
+|                                                  |
+| Family    Geist Mono                             |
+| Size      14 / 21                                |
+| Tracking  +0.02em                                |
+| Figures   tabular                                |
+| Accent    --graph-accent                         |
+| Duo       --graph-accent-2                       |
+| Tri       --graph-accent-3                       |
+|                                                  |
++--------------------------------------------------+
+```
+
+### check (`GraphCheck`, `graph-check`)
+
+https://mdxcn.dev/docs/graph-check
+
+```
++------------------- [ LAUNCH ] -------------------+
+|                                                  |
+| [x]  freeze tokens                               |
+| [x]  ship registry json                          |
+| [ ]  write the postmortem  still open            |
+|                                                  |
++--------------------------------------------------+
+```
+
+### diff (`GraphDiff`, `graph-diff`)
+
+https://mdxcn.dev/docs/graph-diff
+
+```
++------------------- [ BUNDLE ] -------------------+
+|                                                  |
+|   vendor       84 kb                             |
+| + app          31 kb                             |
+| - sourcemaps   12 kb                             |
+| --------------------                             |
+|   shipped     103 kb                             |
+|                                                  |
++--------------------------------------------------+
+```
+
+### kpi (`GraphKpi`, `graph-kpi`)
+
+https://mdxcn.dev/docs/graph-kpi
+
+```
++------------------- [ READS ] --------------------+
+|                                                  |
+| 12,400                                           |
+| this week  +18%                                  |
+| ▃▄▄▄▅▅▆▅▇▆▇█                                     |
+|                                                  |
++--------------------------------------------------+
+```
+
+### table (`GraphTable`, `graph-table`)
+
+https://mdxcn.dev/docs/graph-table
+
+```
++----------- [ WHAT THE RESEARCH COST ] ------------+
+|                                                   |
+| Agent               |  Tokens | Tool calls | Time |
+| --------------------+---------+------------+----- |
+| Inks and paper      | 115,207 |        120 |  16m |
+| Overprint and drift | 135,218 |        164 |  16m |
+| Naming the patterns | 186,716 |        112 |  18m |
+| --------------------+---------+------------+----- |
+| Total               | 437,141 |        396 | ~50m |
+|                                                   |
++---------------------------------------------------+
+```
+
+### sheet (`GraphSheet`, `graph-sheet`)
+
+https://mdxcn.dev/docs/graph-sheet
+
+```
++-------------------- [ RFC ] ---------------------+
+|                                                  |
+| Item             | Owner | Status                |
+| -----------------+-------+-------                |
+| Scope                                            |
+| CLI copies files | priya | done                  |
+| Docs previews    | jon   | now                   |
+| -----------------+-------+-------                |
+| Out of scope                                     |
+| npm package      | —     | later                 |
+| Figma kit        | —     | later                 |
+|                                                  |
++--------------------------------------------------+
+```
+
+### compare (`GraphCompare`, `graph-compare`)
+
+https://mdxcn.dev/docs/graph-compare
+
+```
++------------------- [ PLANS ] --------------------+
+|                                                  |
+|                | Solo | Studio                   |
+| ---------------+------+-------                   |
+| Registry       |    ✓ |      ✓                   |
+| Accent picker  |    ✓ |      ✓                   |
+| Private source |    – |      ✓                   |
+| Price          |   $0 |    $24                   |
+|                                                  |
++--------------------------------------------------+
+```
+
+### matrix (`GraphMatrix`, `graph-matrix`)
+
+https://mdxcn.dev/docs/graph-matrix
+
+```
++------------------- [ DETECT ] -------------------+
+|                                                  |
+|     | Pos | Neg                                  |
+| ----+-----+----                                  |
+| Pos |  41 |   3                                  |
+| Neg |   2 |  54                                  |
+|                                                  |
++--------------------------------------------------+
+```
+
+### invoice (`GraphInvoice`, `graph-invoice`)
+
+https://mdxcn.dev/docs/graph-invoice
+
+```
++---------------- [ INVOICE 0041 ] ----------------+
+|                                                  |
+| FROM                    BILL TO                  |
+| mdxcn                   Acme Studio              |
+| kshv.me                 14 Market Street         |
+| GSTIN 29AXXXXX1234Z5    San Francisco, CA        |
+|                                                  |
+| No.   Issued        Due                          |
+| 0041  Mar 12, 2026  Apr 11, 2026                 |
+|                                                  |
+| Description   | Qty |  Rate | Amount             |
+| --------------+-----+-------+-------             |
+| Design system |   1 | 4,200 |  4,200             |
+| Motion pass   |   1 | 1,800 |  1,800             |
+| Docs rewrite  |  8h |   180 |  1,440             |
+| --------------+-----+-------+-------             |
+|                    Subtotal    7,440             |
+|                    Tax             0             |
+|                    Amount due  7,440             |
+|                                                  |
+| Net 30. Wire to the account on file.             |
+|                                                  |
++--------------------------------------------------+
+```
+
+### rank (`GraphRank`, `graph-rank`)
+
+https://mdxcn.dev/docs/graph-rank
+
+```
++------------------- [ ROUTES ] -------------------+
+|                                                  |
+| /docs     [====================]  12,400         |
+| /install  [=======-------------]   4,100         |
+| /plot     [=-------------------]     860         |
+| /rank     [=-------------------]     420         |
+|                                                  |
++--------------------------------------------------+
+```
+
+### funnel (`GraphFunnel`, `graph-funnel`)
+
+https://mdxcn.dev/docs/graph-funnel
+
+```
++------------------ [ INSTALL ] -------------------+
+|                                                  |
+| docs  ████████████████████  12,400               |
+| copy  ███████-------------   4,100   33%         |
+| ship  █-------------------     860    7%         |
+|                                                  |
++--------------------------------------------------+
+```
+
+### slope (`GraphSlope`, `graph-slope`)
+
+https://mdxcn.dev/docs/graph-slope
+
+```
++------------------ [ TRAFFIC ] -------------------+
+|                                                  |
+|        2025       2026                           |
+| docs  8,200  →  12,400                           |
+| copy  5,100  →   4,100                           |
+| ship    640  →     860                           |
+|                                                  |
++--------------------------------------------------+
+```
+
+### bullet (`GraphBullet`, `graph-bullet`)
+
+https://mdxcn.dev/docs/graph-bullet
+
+```
++------------------- [ BUDGET ] -------------------+
+|                                                  |
+| Design  [===================|]  42 / 40          |
+| Motion  [===============----|]  18 / 24          |
+| Docs    [===============----|]   9 / 12          |
+|                                                  |
++--------------------------------------------------+
+```
+
+### score (`GraphScore`, `graph-score`)
+
+https://mdxcn.dev/docs/graph-score
+
+```
++------------------- [ REVIEW ] -------------------+
+|                                                  |
+| Performance    ●●●●○  4/5                        |
+| Accessibility  ●●●●●  5/5                        |
+| Docs           ●●◐○○  2.5/5                      |
+|                                                  |
++--------------------------------------------------+
+```
+
+### waterfall (`GraphWaterfall`, `graph-waterfall`)
+
+https://mdxcn.dev/docs/graph-waterfall
+
+```
++------------------- [ MARGIN ] -------------------+
+|                                                  |
+| Revenue  ████████████████████████  48            |
+| Refunds  ---------------------███  −6            |
+| Hosting  -------------------██---  −4            |
+| -------------------------------------            |
+| Profit   ███████████████████-----  38            |
+|                                                  |
++--------------------------------------------------+
+```
+
+### stack (`GraphStack`, `graph-stack`)
+
+https://mdxcn.dev/docs/graph-stack
+
+```
++------------------- [ BUNDLE ] -------------------+
+|                                                  |
+| marketing  ████████████▓▓▓▓▓▒▒▒▒▒▒▒              |
+| docs       ███████▓▓▓▓▒▒▒▒▒▒▒▒▒▒▒▒▒              |
+|                                                  |
+| █ js  ▓ css  ▒ images                            |
+|                                                  |
++--------------------------------------------------+
+```
+
+### spark (`GraphSpark`, `graph-spark`)
+
+https://mdxcn.dev/docs/graph-spark
+
+```
++------------------ [ LATENCY ] -------------------+
+|                                                  |
+| ▂▃▄▃▅▅▇▆▇▅█▇                                     |
+| last point is the accent                         |
+|                                                  |
++--------------------------------------------------+
+```
+
+### meter (`GraphMeter`, `graph-meter`)
+
+https://mdxcn.dev/docs/graph-meter
+
+```
++------------------ [ SHIPPED ] -------------------+
+|                                                  |
+| [=========-----]  67%                            |
+| characters, not a progress bar                   |
+|                                                  |
++--------------------------------------------------+
+```
+
+### waffle (`GraphWaffle`, `graph-waffle`)
+
+https://mdxcn.dev/docs/graph-waffle
+
+```
++------------------ [ COVERAGE ] ------------------+
+|                                                  |
+| █ █ █ █ █ █ █ █ █ █                              |
+| █ █ █ █ █ █ █ █ █ █                              |
+| █ █ █ █ █ █ █ █ █ █                              |
+| █ █ █ █ █ █ █ █ █ █                              |
+| █ █ █ █ █ █ █ █ █ █                              |
+| █ █ █ █ █ █ █ █ █ █                              |
+| █ █ █ █ █ █ █ █ █ █                              |
+| █ █ █ ░ ░ ░ ░ ░ ░ ░                              |
+| ░ ░ ░ ░ ░ ░ ░ ░ ░ ░                              |
+| ░ ░ ░ ░ ░ ░ ░ ░ ░ ░                              |
+| 73%                                              |
+| 73 of 100 tests green                            |
+|                                                  |
++--------------------------------------------------+
+```
+
+### cells (`GraphCells`, `graph-cells`)
+
+https://mdxcn.dev/docs/graph-cells
+
+```
++------------- [ TWO WAYS TO LEARN ] --------------+
+|                                                  |
+| █ · █ · ·   █ █ █ █ █                            |
+| · █ · █ ·   █ █ █ █ █                            |
+| █ · · · █   █ █ █ █ █                            |
+| fragments   a system                             |
+|                                                  |
++--------------------------------------------------+
+```
+
+### bars (`GraphBars`, `graph-bars`)
+
+https://mdxcn.dev/docs/graph-bars
+
+```
++----------------- [ THROUGHPUT ] -----------------+
+|                                                  |
+| █ █ █ █ █             █                          |
+| █ █ █ █ █         █   █                          |
+|                   █   █                          |
+|                   █ █ █                          |
+|                 █ █ █ █ █                        |
+|                 █ █ █ █ █                        |
+|                 █ █ █ █ █                        |
+|            -->  █ █ █ █ █                        |
+| before          after                            |
+|                                                  |
++--------------------------------------------------+
+```
+
+### uptime (`GraphUptime`, `graph-uptime`)
+
+https://mdxcn.dev/docs/graph-uptime
+
+```
++-------------------- [ API ] ---------------------+
+|                                                  |
+| ██████████████████▒███████████                   |
+| ███████████··█████████████████                   |
+| ▒█████████████████████████████                   |
+| 96%  Jun 1  Aug 29                               |
+| █ up  ▒ slow  · down                             |
+|                                                  |
++--------------------------------------------------+
+```
+
+## Comark
+
+Plain `.md` that a Comark app will render. Paste a `::graph-*` block. YAML props match the React API. You can also write the block body in the same Markdown grammar MDX children use. Content blocks (`::callout`, `::steps`, `::chat`, …) always take a Markdown body. Do not paste JSX. GitHub and Linear do not run Comark, so they still need the fenced ASCII from ## MDX.
+
+Install the adapter after the graphs:
+
+pnpm dlx shadcn@latest add @mdxcn/graph-comark
+
+Wiring: https://mdxcn.dev/docs/comark
+Landing: https://mdxcn.dev/comark
+Demo: https://comark-graphs-demo.vercel.app/
+
+### callout (`Callout`, `callout`)
+
+https://mdxcn.dev/docs/callout
+
+::callout
+---
+type: warning
+---
+The CLI copies files into `registry/default`. Edit the source — there is nothing to update later.
+::
+
+### quote (`Quote`, `quote`)
+
+https://mdxcn.dev/docs/quote
+
+::quote
+---
+by: "Paul Graham"
+source: "Taste for Makers"
+---
+A thousand barely audible voices all singing in tune.
+::
+
+### steps (`Steps`, `steps`)
+
+https://mdxcn.dev/docs/steps
+
+::steps
+---
+title: INSTALL
+---
+1. Copy the source
+
+   Run the shadcn CLI.
+
+2. **Register it**
+
+   Add it to the components map.
+
+3. *Write*
+
+   Use it between paragraphs.
+::
+
+### terminal (`Terminal`, `terminal`)
+
+https://mdxcn.dev/docs/terminal
+
+::terminal
+---
+title: SHELL
+---
+```
+$ pnpm dlx shadcn@latest add @mdxcn/all
+✓ 51 files written
+```
+::
+
+### changelog (`Changelog`, `changelog`)
+
+https://mdxcn.dev/docs/changelog
+
+::changelog
+---
+version: "1.3.0"
+date: "Oct 02"
+---
+- added: Board, Score, Chat, Env, Endpoint, Keys, FAQ
+- changed: Every graph reads Markdown children
+- fixed: Overridden tags in mdx-components
+::
+
+### annotate (`Annotate`, `annotate`)
+
+https://mdxcn.dev/docs/annotate
+
+::annotate
+---
+title: "retry.py"
+---
+```python
+def fetch(url, times=3):  # (1)
+    for attempt in range(times):
+        try:
+            return get(url)
+        except TimeoutError:  # (2)
+            sleep(2 ** attempt)
+```
+
+1. Three tries.
+2. Only timeouts retry.
+::
+
+### decision (`Decision`, `decision`)
+
+https://mdxcn.dev/docs/decision
+
+::decision
+---
+title: DATABASE
+status: accepted
+date: "Mar 12"
+---
+- **Postgres** — we already run it
+- *Mongo* — no joins we trust
+- SQLite — fine until the second writer
+
+Revisit if writes pass 2k a second.
+::
+
+### chat (`Chat`, `chat`)
+
+https://mdxcn.dev/docs/chat
+
+::chat
+---
+title: SESSION
+---
+- you: which graph shows a rollback?
+- agent: Timeline. Bold the rollback row.
+- you: and on GitHub?
+- agent: Paste the fenced ASCII.
+::
+
+### env (`Env`, `env`)
+
+https://mdxcn.dev/docs/env
+
+::env
+```bash
+# Postgres connection string. Required.
+DATABASE_URL=postgres://localhost:5432/app
+
+# Leave empty to turn analytics off
+ANALYTICS_ID=
+```
+::
+
+### endpoint (`Endpoint`, `endpoint`)
+
+https://mdxcn.dev/docs/endpoint
+
+::endpoint
+GET /api/v1/components/:slug
+
+One component from the catalog.
+
+| Param | Type | |
+| --- | --- | --- |
+| **slug** | string | Registry slug |
+::
+
+### keys (`Keys`, `keys`)
+
+https://mdxcn.dev/docs/keys
+
+::keys
+---
+title: SHORTCUTS
+---
+- **⌘K: search the docs**
+- Ctrl+Shift+P: command palette
+- g then d: go to docs
+::
+
+### faq (`Faq`, `faq`)
+
+https://mdxcn.dev/docs/faq
+
+::faq
+### Is this an npm package?
+
+No. The CLI copies the source.
+
+### Does it need MDX?
+
+No. Comark reads blocks from plain `.md`.
+::
+
+### flow (`GraphFlow`, `graph-flow`)
+
+https://mdxcn.dev/docs/graph-flow
+
+::graph-flow
+---
+title: "OPTIMISTIC UI"
+rows:
+  - nodes:
+      - { label: tap }
+      - { label: server }
+      - { label: update }
+  - nodes:
+      - { label: tap }
+      - { label: update, tone: accent }
+      - { label: "server syncs", stretch: true, tone: muted }
+---
+::
+
+### timeline (`GraphTimeline`, `graph-timeline`)
+
+https://mdxcn.dev/docs/graph-timeline
+
+::graph-timeline
+---
+title: SHIPPED
+events:
+  - { date: "Mar 12", label: "CLI copies the files" }
+  - { date: "Mar 18", label: "Docs, live previews", state: now }
+  - { date: "Apr 02", label: "Registry listed", state: next }
+---
+::
+
+### tree (`GraphTree`, `graph-tree`)
+
+https://mdxcn.dev/docs/graph-tree
+
+::graph-tree
+---
+title: REGISTRY
+nodes:
+  - label: "registry/default"
+    children:
+      - label: graph-frame
+        children:
+          - { label: "graph-frame.tsx", meta: ui }
+          - { label: "graph-motion.ts", meta: lib }
+      - label: graph-tree
+        children:
+          - { label: "graph-tree.tsx", meta: ui, accent: true }
+---
+::
+
+### gantt (`GraphGantt`, `graph-gantt`)
+
+https://mdxcn.dev/docs/graph-gantt
+
+::graph-gantt
+---
+title: LAUNCH
+progress: 0.58
+ticks: [q1, q2, q3, q4]
+items:
+  - { label: design, start: 0, end: 0.35, complete: 1 }
+  - { label: build, start: 0.2, end: 0.75, complete: 0.55 }
+  - { label: docs, start: 0.55, end: 0.9, complete: 0.2 }
+  - { label: ship, start: 0.85, end: 1, complete: 0 }
+---
+::
+
+### board (`GraphBoard`, `graph-board`)
+
+https://mdxcn.dev/docs/graph-board
+
+::graph-board
+---
+title: ROADMAP
+columns:
+  - title: Now
+    items:
+      - label: "Children for every graph"
+        state: now
+      - "Comark parity"
+  - title: Next
+    items: [Board, Score]
+  - title: Later
+    items:
+      - { label: "Figma kit", state: next }
+---
+::
+
+### stat (`GraphStat`, `graph-stat`)
+
+https://mdxcn.dev/docs/graph-stat
+
+::graph-stat
+---
+title: "THIS WEEK"
+items:
+  - { value: "12,400", label: docs }
+  - { value: "4,100", label: copies }
+  - { value: "860", label: shipped }
+---
+::
+
+### spec (`GraphSpec`, `graph-spec`)
+
+https://mdxcn.dev/docs/graph-spec
+
+::graph-spec
+---
+title: TYPE
+rows:
+  - { label: Family, value: "Geist Mono" }
+  - { label: Size, value: "14 / 21" }
+  - { label: Tracking, value: "+0.02em" }
+  - { label: Figures, value: tabular }
+  - { label: Accent, value: "--graph-accent" }
+---
+::
+
+### check (`GraphCheck`, `graph-check`)
+
+https://mdxcn.dev/docs/graph-check
+
+::graph-check
+---
+title: LAUNCH
+items:
+  - { label: "freeze tokens", done: true }
+  - { label: "ship registry json", done: true }
+  - { label: "write the postmortem", note: "still open" }
+---
+::
+
+### diff (`GraphDiff`, `graph-diff`)
+
+https://mdxcn.dev/docs/graph-diff
+
+::graph-diff
+---
+title: BUNDLE
+rows:
+  - { label: vendor, value: "84 kb" }
+  - { label: app, value: "31 kb", sign: add }
+  - { label: sourcemaps, value: "12 kb", sign: remove }
+footer:   label: shipped
+  value: "103 kb"
+---
+::
+
+### kpi (`GraphKpi`, `graph-kpi`)
+
+https://mdxcn.dev/docs/graph-kpi
+
+::graph-kpi
+---
+title: READS
+value: "12,400"
+label: "this week"
+hint: "+18%"
+data: [4, 5, 5, 6, 8, 7, 9, 8, 11, 10, 12, 14]
+---
+::
+
+### table (`GraphTable`, `graph-table`)
+
+https://mdxcn.dev/docs/graph-table
+
+::graph-table
+---
+title: "WHAT THE RESEARCH COST"
+headers: [Agent, Tokens, "Tool calls", Time]
+align: [left, right, right, right]
+rows:
+  - ["Inks and paper","115,207","120","16m"]
+  - ["Overprint and drift","135,218","164","16m"]
+  - ["Naming the patterns","186,716","112","18m"]
+footer: [Total, "437,141", "396", "~50m"]
+---
+::
+
+### sheet (`GraphSheet`, `graph-sheet`)
+
+https://mdxcn.dev/docs/graph-sheet
+
+::graph-sheet
+---
+title: RFC
+headers: [Item, Owner, Status]
+align: [left, left, left]
+sections:
+  - title: Scope
+    rows:
+      - ["CLI copies files","priya","done"]
+      - ["Docs previews","jon","now"]
+  - title: "Out of scope"
+    rows:
+      - ["npm package","—","later"]
+      - ["Figma kit","—","later"]
+---
+::
+
+### compare (`GraphCompare`, `graph-compare`)
+
+https://mdxcn.dev/docs/graph-compare
+
+::graph-compare
+---
+title: PLANS
+columns: [Solo, Studio]
+rows:
+  - label: Registry
+    values: [true, true]
+  - label: "Accent picker"
+    values: [true, true]
+  - label: "Private source"
+    values: [false, true]
+  - label: Price
+    values: ["$0", "$24"]
+---
+::
+
+### matrix (`GraphMatrix`, `graph-matrix`)
+
+https://mdxcn.dev/docs/graph-matrix
+
+::graph-matrix
+---
+title: DETECT
+columns: [Pos, Neg]
+rows:
+  - label: Pos
+    values: [41, 3]
+  - label: Neg
+    values: [2, 54]
+---
+::
+
+### invoice (`GraphInvoice`, `graph-invoice`)
+
+https://mdxcn.dev/docs/graph-invoice
+
+::graph-invoice
+---
+title: "INVOICE 0041"
+from:   name: mdxcn
+  lines: ["kshv.me", "GSTIN 29AXXXXX1234Z5"]
+to:   name: "Acme Studio"
+  lines: ["14 Market Street", "San Francisco, CA"]
+meta:
+  - { label: "No.", value: "0041" }
+  - { label: Issued, value: "Mar 12, 2026" }
+  - { label: Due, value: "Apr 11, 2026" }
+items:
+  - { description: "Design system", qty: "1", rate: "4,200", amount: "4,200" }
+  - { description: "Motion pass", qty: "1", rate: "1,800", amount: "1,800" }
+  - { description: "Docs rewrite", qty: "8h", rate: "180", amount: "1,440" }
+totals:
+  - { label: Subtotal, value: "7,440" }
+  - { label: Tax, value: "0" }
+  - { label: "Amount due", value: "7,440" }
+note: "Net 30. Wire to the account on file."
+---
+::
+
+### rank (`GraphRank`, `graph-rank`)
+
+https://mdxcn.dev/docs/graph-rank
+
+::graph-rank
+---
+title: ROUTES
+items:
+  - { label: "/docs", value: 12400 }
+  - { label: "/install", value: 4100 }
+  - { label: "/plot", value: 860 }
+  - { label: "/rank", value: 420 }
+---
+::
+
+### funnel (`GraphFunnel`, `graph-funnel`)
+
+https://mdxcn.dev/docs/graph-funnel
+
+::graph-funnel
+---
+title: INSTALL
+steps:
+  - { label: docs, value: 12400, display: "12,400" }
+  - { label: copy, value: 4100, display: "4,100" }
+  - { label: ship, value: 860, display: "860" }
+---
+::
+
+### slope (`GraphSlope`, `graph-slope`)
+
+https://mdxcn.dev/docs/graph-slope
+
+::graph-slope
+---
+title: TRAFFIC
+fromLabel: "2025"
+toLabel: "2026"
+items:
+  - { label: docs, from: 8200, to: 12400 }
+  - { label: copy, from: 5100, to: 4100 }
+  - { label: ship, from: 640, to: 860 }
+---
+::
+
+### bullet (`GraphBullet`, `graph-bullet`)
+
+https://mdxcn.dev/docs/graph-bullet
+
+::graph-bullet
+---
+title: BUDGET
+items:
+  - { label: Design, value: 42, target: 40 }
+  - { label: Motion, value: 18, target: 24 }
+  - { label: Docs, value: 9, target: 12 }
+---
+::
+
+### score (`GraphScore`, `graph-score`)
+
+https://mdxcn.dev/docs/graph-score
+
+::graph-score
+---
+title: REVIEW
+items:
+  - { label: Performance, value: 4, max: 5 }
+  - { label: Accessibility, value: 5, max: 5 }
+  - { label: Docs, value: 2.5, max: 5, accent: true }
+---
+::
+
+### waterfall (`GraphWaterfall`, `graph-waterfall`)
+
+https://mdxcn.dev/docs/graph-waterfall
+
+::graph-waterfall
+---
+title: MARGIN
+items:
+  - { label: Revenue, value: 48 }
+  - { label: Refunds, value: -6 }
+  - { label: Hosting, value: -4 }
+  - { label: Profit, value: 38 }
+---
+::
+
+### stack (`GraphStack`, `graph-stack`)
+
+https://mdxcn.dev/docs/graph-stack
+
+::graph-stack
+---
+title: BUNDLE
+rows:
+  - label: marketing
+    segments:
+      - { label: js, value: 48 }
+      - { label: css, value: 22 }
+      - { label: images, value: 30 }
+  - label: docs
+    segments:
+      - { label: js, value: 28 }
+      - { label: css, value: 18 }
+      - { label: images, value: 54 }
+---
+::
+
+### spark (`GraphSpark`, `graph-spark`)
+
+https://mdxcn.dev/docs/graph-spark
+
+::graph-spark
+---
+title: LATENCY
+data: [2, 3, 4, 3, 6, 5, 8, 7, 9, 6, 10, 8]
+caption: "last point is the accent"
+---
+::
+
+### plot (`GraphPlot`, `graph-plot`)
+
+https://mdxcn.dev/docs/graph-plot
+
+::graph-plot
+---
+title: P95
+data: [2, 3, 3, 5, 4, 7, 6, 8, 5, 9, 7, 6]
+labels: [jan, dec]
+---
+::
+
+### meter (`GraphMeter`, `graph-meter`)
+
+https://mdxcn.dev/docs/graph-meter
+
+::graph-meter
+---
+title: SHIPPED
+value: 0.67
+caption: "characters, not a progress bar"
+---
+::
+
+### waffle (`GraphWaffle`, `graph-waffle`)
+
+https://mdxcn.dev/docs/graph-waffle
+
+::graph-waffle
+---
+title: COVERAGE
+value: 0.73
+caption: "73 of 100 tests green"
+---
+::
+
+### cells (`GraphCells`, `graph-cells`)
+
+https://mdxcn.dev/docs/graph-cells
+
+::graph-cells
+---
+title: "TWO WAYS TO LEARN"
+items:
+  - label: fragments
+    cells:
+      - [1,0,1,0,0]
+      - [0,1,0,1,0]
+      - [1,0,0,0,1]
+  - label: "a system"
+    cells:
+      - [1,1,1,1,1]
+      - [1,1,1,1,1]
+      - [1,1,1,1,1]
+---
+::
+
+### bars (`GraphBars`, `graph-bars`)
+
+https://mdxcn.dev/docs/graph-bars
+
+::graph-bars
+---
+title: THROUGHPUT
+from:   label: before
+  values: [2, 4, 3, 5, 2]
+to:   label: after
+  size: lg
+  values: [2, 4, 3, 5, 2]
+---
+::
+
+### heatmap (`GraphHeatmap`, `graph-heatmap`)
+
+https://mdxcn.dev/docs/graph-heatmap
+
+::graph-heatmap
+---
+title: DEPLOYS
+palette: duo
+columns: ["0", "4", "8", "12", "16", "20"]
+rows:
+  - label: Mon
+    values: [0, 1, 4, 8, 6, 1]
+  - label: Tue
+    values: [0, 0, 5, 9, 4, 2]
+  - label: Wed
+    values: [1, 0, 6, 12, 5, 1]
+  - label: Thu
+    values: [0, 2, 4, 7, 8, 3]
+  - label: Fri
+    values: [0, 1, 3, 5, 2, 0]
+  - label: Sat
+    values: [0, 0, 1, 0, 0, 0]
+  - label: Sun
+    values: [0, 0, 0, 1, 0, 0]
+---
+::
+
+### activity (`GraphActivity`, `graph-activity`)
+
+https://mdxcn.dev/docs/graph-activity
+
+::graph-activity
+---
+title: SHIPPED
+weekStartsOn: 1
+caption: "Jun – Aug"
+days:
+  - { date: "2026-06-01", count: 3 }
+  - { date: "2026-06-02", count: 7 }
+  - { date: "2026-06-03", count: 0 }
+  - { date: "2026-06-04", count: 12 }
+  - { date: "2026-06-05", count: 4 }
+  - { date: "2026-06-06", count: 0 }
+  - { date: "2026-06-07", count: 0 }
+---
+::
+
+### uptime (`GraphUptime`, `graph-uptime`)
+
+https://mdxcn.dev/docs/graph-uptime
+
+::graph-uptime
+---
+title: API
+from: "Aug 14"
+to: "Aug 27"
+days: [ok, ok, ok, ok, ok, degraded, ok, ok, down, down, ok, ok, ok, ok]
+---
+::
+
+### calendar (`GraphCalendar`, `graph-calendar`)
+
+https://mdxcn.dev/docs/graph-calendar
+
+::graph-calendar
+---
+title: "SHIP WEEK"
+year: 2026
+month: 3
+weekStartsOn: 0
+marks:
+  - { day: 12, accent: true }
+  - { day: 18 }
+---
+::
+
+### timer (`GraphTimer`, `graph-timer`)
+
+https://mdxcn.dev/docs/graph-timer
+
+::graph-timer
+---
+title: INCIDENT
+kind: elapsed
+at: "2026-08-27T08:00:00Z"
+caption: api
+---
+::
+
+### countdown (`GraphCountdown`, `graph-countdown`)
+
+https://mdxcn.dev/docs/graph-countdown
+
+::graph-countdown
+---
+title: FREEZE
+to: "2027-01-01T00:00:00Z"
+done: open
+caption: "until launch"
+---
+::
+
+## Knap
+
+[Knap](https://knap.md) turns data into Markdown. These filters emit the official fenced ASCII (or a `::graph-*` block when the figure has no ASCII, or when the param is `comark`). Do not invent ASCII. The Knap CLI does not load custom filters. Wire them in your app.
+
+Install the filters after the graphs:
+
+pnpm dlx shadcn@latest add @mdxcn/graph-knap
+
+Wiring: https://mdxcn.dev/docs/knap
+Landing: https://mdxcn.dev/knap
+Knap: https://knap.md
+
+import { createEngine, standardFilters } from "knap"
+import { graphFilters } from "@/registry/default/graph-knap/graph-knap"
+
+const engine = createEngine({
+  filters: { ...standardFilters, ...graphFilters },
+})
+
+const result = await engine.render(template, { variables })
+if (result.errors.length === 0) {
+  console.log(result.output)
+}
+
+Piped value is the same props object as the React API. A string param is the title.
+
+### callout (`Callout`, `graph_callout`)
+
+https://mdxcn.dev/docs/callout
+
+```knap
+{{ callout | graph_callout }}
+```
+
+```json
+{
+  "callout": {
+    "type": "warning",
+    "body": "The CLI copies files into `registry/default`. Edit the source — there is nothing to update later."
+  }
+}
+```
+
+```
++----------------------- [ WARNING ] -----------------------+
+|                                                           |
+| !  The CLI copies files into `registry/default`. Edit the |
+|    source — there is nothing to update later.             |
+|                                                           |
++-----------------------------------------------------------+
+```
+
+### quote (`Quote`, `graph_quote`)
+
+https://mdxcn.dev/docs/quote
+
+```knap
+{{ quote | graph_quote }}
+```
+
+```json
+{
+  "quote": {
+    "by": "Paul Graham",
+    "source": "Taste for Makers",
+    "body": "A thousand barely audible voices all singing in tune."
+  }
+}
+```
+
+```
++----------------------------------------------------------+
+|                                                          |
+| “  A thousand barely audible voices all singing in tune. |
+|                                                          |
+| —  Paul Graham  Taste for Makers                         |
+|                                                          |
++----------------------------------------------------------+
+```
+
+### steps (`Steps`, `graph_steps`)
+
+https://mdxcn.dev/docs/steps
+
+```knap
+{{ steps | graph_steps:"INSTALL" }}
+```
+
+```json
+{
+  "steps": {
+    "title": "INSTALL",
+    "body": "1. Copy the source\n\n   Run the shadcn CLI.\n\n2. **Register it**\n\n   Add it to the components map.\n\n3. *Write*\n\n   Use it between paragraphs."
+  }
+}
+```
+
+```
++------------------ [ INSTALL ] -------------------+
+|                                                  |
+| 1  Copy the source                               |
+|    Run the shadcn CLI.                           |
+| │                                                |
+| 2  Register it                                   |
+|    Add it to the components map.                 |
+| │                                                |
+| 3  Write                                         |
+|    Use it between paragraphs.                    |
+|                                                  |
++--------------------------------------------------+
+```
+
+### terminal (`Terminal`, `graph_terminal`)
+
+https://mdxcn.dev/docs/terminal
+
+```knap
+{{ terminal | graph_terminal:"SHELL" }}
+```
+
+```json
+{
+  "terminal": {
+    "title": "SHELL",
+    "body": "```\n$ pnpm dlx shadcn@latest add @mdxcn/all\n✓ 51 files written\n```"
+  }
+}
+```
+
+```
++------------------- [ SHELL ] --------------------+
+|                                                  |
+| $ pnpm dlx shadcn@latest add @mdxcn/all          |
+| ✓ 51 files written                               |
+|                                                  |
++--------------------------------------------------+
+```
+
+### changelog (`Changelog`, `graph_changelog`)
+
+https://mdxcn.dev/docs/changelog
+
+```knap
+{{ changelog | graph_changelog }}
+```
+
+```json
+{
+  "changelog": {
+    "version": "1.3.0",
+    "date": "Oct 02",
+    "body": "- added: Board, Score, Chat, Env, Endpoint, Keys, FAQ\n- changed: Every graph reads Markdown children\n- fixed: Overridden tags in mdx-components"
+  }
+}
+```
+
+```
++----------------------- [ 1.3.0 ] ------------------------+
+|                                                          |
+| 1.3.0  Oct 02                                            |
+|                                                          |
+| +  added    Board, Score, Chat, Env, Endpoint, Keys, FAQ |
+| ~  changed  Every graph reads Markdown children          |
+| *  fixed    Overridden tags in mdx-components            |
+|                                                          |
++----------------------------------------------------------+
+```
+
+### annotate (`Annotate`, `graph_annotate`)
+
+https://mdxcn.dev/docs/annotate
+
+```knap
+{{ annotate | graph_annotate:"retry.py" }}
+```
+
+```json
+{
+  "annotate": {
+    "title": "retry.py",
+    "body": "```python\ndef fetch(url, times=3):  # (1)\n    for attempt in range(times):\n        try:\n            return get(url)\n        except TimeoutError:  # (2)\n            sleep(2 ** attempt)\n```\n\n1. Three tries.\n2. Only timeouts retry."
+  }
+}
+```
+
+```
++------------------ [ RETRY.PY ] ------------------+
+|                                                  |
+| [1]  def fetch(url, times=3):                    |
+|          for attempt in range(times):            |
+|              try:                                |
+|                  return get(url)                 |
+| [2]          except TimeoutError:                |
+|                  sleep(2 ** attempt)             |
+|                                                  |
+| [1]  Three tries.                                |
+| [2]  Only timeouts retry.                        |
+|                                                  |
++--------------------------------------------------+
+```
+
+### decision (`Decision`, `graph_decision`)
+
+https://mdxcn.dev/docs/decision
+
+```knap
+{{ decision | graph_decision:"DATABASE" }}
+```
+
+```json
+{
+  "decision": {
+    "title": "DATABASE",
+    "status": "accepted",
+    "date": "Mar 12",
+    "body": "- **Postgres** — we already run it\n- *Mongo* — no joins we trust\n- SQLite — fine until the second writer\n\nRevisit if writes pass 2k a second."
+  }
+}
+```
+
+```
++------------------ [ DATABASE ] ------------------+
+|                                                  |
+| accepted  Mar 12                                 |
+|                                                  |
+| ●  Postgres  we already run it                   |
+| ×  Mongo     no joins we trust                   |
+| ○  SQLite    fine until the second writer        |
+|                                                  |
+| Revisit if writes pass 2k a second.              |
+|                                                  |
++--------------------------------------------------+
+```
+
+### chat (`Chat`, `graph_chat`)
+
+https://mdxcn.dev/docs/chat
+
+```knap
+{{ chat | graph_chat:"SESSION" }}
+```
+
+```json
+{
+  "chat": {
+    "title": "SESSION",
+    "body": "- you: which graph shows a rollback?\n- agent: Timeline. Bold the rollback row.\n- you: and on GitHub?\n- agent: Paste the fenced ASCII."
+  }
+}
+```
+
+```
++------------------ [ SESSION ] -------------------+
+|                                                  |
+| >  you    which graph shows a rollback?          |
+|                                                  |
+|    agent  Timeline. Bold the rollback row.       |
+|                                                  |
+| >  you    and on GitHub?                         |
+|                                                  |
+|    agent  Paste the fenced ASCII.                |
+|                                                  |
++--------------------------------------------------+
+```
+
+### env (`Env`, `graph_env`)
+
+https://mdxcn.dev/docs/env
+
+```knap
+{{ env | graph_env }}
+```
+
+```json
+{
+  "env": {
+    "body": "```bash\n# Postgres connection string. Required.\nDATABASE_URL=postgres://localhost:5432/app\n\n# Leave empty to turn analytics off\nANALYTICS_ID=\n```"
+  }
+}
+```
+
+```
++-------------------- [ .ENV ] --------------------+
+|                                                  |
+| *  DATABASE_URL  postgres://localhost:5432/app   |
+|    Postgres connection string.                   |
+|                                                  |
+|    ANALYTICS_ID  —                               |
+|    Leave empty to turn analytics off             |
+|                                                  |
+| * required                                       |
+|                                                  |
++--------------------------------------------------+
+```
+
+### endpoint (`Endpoint`, `graph_endpoint`)
+
+https://mdxcn.dev/docs/endpoint
+
+```knap
+{{ endpoint | graph_endpoint }}
+```
+
+```json
+{
+  "endpoint": {
+    "body": "GET /api/v1/components/:slug\n\nOne component from the catalog.\n\n| Param | Type | |\n| --- | --- | --- |\n| **slug** | string | Registry slug |"
+  }
+}
+```
+
+```
++------------------ [ ENDPOINT ] ------------------+
+|                                                  |
+| GET  /api/v1/components/:slug                    |
+| One component from the catalog.                  |
+|                                                  |
+| *  slug  string  Registry slug                   |
+|                                                  |
++--------------------------------------------------+
+```
+
+### keys (`Keys`, `graph_keys`)
+
+https://mdxcn.dev/docs/keys
+
+```knap
+{{ keys | graph_keys:"SHORTCUTS" }}
+```
+
+```json
+{
+  "keys": {
+    "title": "SHORTCUTS",
+    "body": "- **⌘K: search the docs**\n- Ctrl+Shift+P: command palette\n- g then d: go to docs"
+  }
+}
+```
+
+```
++----------------- [ SHORTCUTS ] ------------------+
+|                                                  |
+| [⌘][K]            search the docs                |
+| [Ctrl][Shift][P]  command palette                |
+| [g] then [d]      go to docs                     |
+|                                                  |
++--------------------------------------------------+
+```
+
+### faq (`Faq`, `graph_faq`)
+
+https://mdxcn.dev/docs/faq
+
+```knap
+{{ faq | graph_faq }}
+```
+
+```json
+{
+  "faq": {
+    "body": "### Is this an npm package?\n\nNo. The CLI copies the source.\n\n### Does it need MDX?\n\nNo. Comark reads blocks from plain `.md`."
+  }
+}
+```
+
+```
++-------------------- [ FAQ ] ---------------------+
+|                                                  |
+| ?  Is this an npm package?                       |
+|    No. The CLI copies the source.                |
+|                                                  |
+| ?  Does it need MDX?                             |
+|    No. Comark reads blocks from plain .md.       |
+|                                                  |
++--------------------------------------------------+
+```
+
+### flow (`GraphFlow`, `graph_flow`)
+
+https://mdxcn.dev/docs/graph-flow
+
+```knap
+{{ flow | graph_flow:"OPTIMISTIC UI" }}
+```
+
+```json
+{
+  "flow": {
+    "title": "OPTIMISTIC UI",
+    "rows": [
+      {
+        "nodes": [
+          {
+            "label": "tap"
+          },
+          {
+            "label": "server"
+          },
+          {
+            "label": "update"
+          }
+        ]
+      },
+      {
+        "nodes": [
+          {
+            "label": "tap"
+          },
+          {
+            "label": "update",
+            "tone": "accent"
+          },
+          {
+            "label": "server syncs",
+            "stretch": true,
+            "tone": "muted"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+::graph-flow
+---
+title: "OPTIMISTIC UI"
+rows:
+  - nodes:
+      - { label: tap }
+      - { label: server }
+      - { label: update }
+  - nodes:
+      - { label: tap }
+      - { label: update, tone: accent }
+      - { label: "server syncs", stretch: true, tone: muted }
+---
+::
+
+### timeline (`GraphTimeline`, `graph_timeline`)
+
+https://mdxcn.dev/docs/graph-timeline
+
+```knap
+{{ timeline | graph_timeline:"SHIPPED" }}
+```
+
+```json
+{
+  "timeline": {
+    "title": "SHIPPED",
+    "events": [
+      {
+        "date": "Mar 12",
+        "label": "CLI copies the files"
+      },
+      {
+        "date": "Mar 18",
+        "label": "Docs, live previews",
+        "state": "now"
+      },
+      {
+        "date": "Apr 02",
+        "label": "Registry listed",
+        "state": "next"
+      }
+    ]
+  }
+}
+```
+
+```
++------------------ [ SHIPPED ] -------------------+
+|                                                  |
+| ●  Mar 12  CLI copies the files                  |
+| │                                                |
+| ●  Mar 18  Docs, live previews                   |
+| │                                                |
+| ○  Apr 02  Registry listed                       |
+|                                                  |
++--------------------------------------------------+
+```
+
+### tree (`GraphTree`, `graph_tree`)
+
+https://mdxcn.dev/docs/graph-tree
+
+```knap
+{{ tree | graph_tree:"REGISTRY" }}
+```
+
+```json
+{
+  "tree": {
+    "title": "REGISTRY",
+    "nodes": [
+      {
+        "label": "registry/default",
+        "children": [
+          {
+            "label": "graph-frame",
+            "children": [
+              {
+                "label": "graph-frame.tsx",
+                "meta": "ui"
+              },
+              {
+                "label": "graph-motion.ts",
+                "meta": "lib"
+              }
+            ]
+          },
+          {
+            "label": "graph-tree",
+            "children": [
+              {
+                "label": "graph-tree.tsx",
+                "meta": "ui",
+                "accent": true
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+```
++------------------ [ REGISTRY ] ------------------+
+|                                                  |
+| registry/default                                 |
+| ├─ graph-frame                                   |
+| │  ├─ graph-frame.tsx  ui                        |
+| │  └─ graph-motion.ts  lib                       |
+| └─ graph-tree                                    |
+|    └─ graph-tree.tsx   ui                        |
+|                                                  |
++--------------------------------------------------+
+```
+
+### gantt (`GraphGantt`, `graph_gantt`)
+
+https://mdxcn.dev/docs/graph-gantt
+
+```knap
+{{ gantt | graph_gantt:"LAUNCH" }}
+```
+
+```json
+{
+  "gantt": {
+    "title": "LAUNCH",
+    "progress": 0.58,
+    "ticks": [
+      "q1",
+      "q2",
+      "q3",
+      "q4"
+    ],
+    "items": [
+      {
+        "label": "design",
+        "start": 0,
+        "end": 0.35,
+        "complete": 1
+      },
+      {
+        "label": "build",
+        "start": 0.2,
+        "end": 0.75,
+        "complete": 0.55
+      },
+      {
+        "label": "docs",
+        "start": 0.55,
+        "end": 0.9,
+        "complete": 0.2
+      },
+      {
+        "label": "ship",
+        "start": 0.85,
+        "end": 1,
+        "complete": 0
+      }
+    ]
+  }
+}
+```
+
+```
++------------------- [ LAUNCH ] -------------------+
+|                                                  |
+|                      ▾                           |
+| design  ████████----------------                 |
+| build   -----███████░░░░░░------                 |
+| docs    -------------██░░░░░░░--                 |
+| ship    --------------------░░░░                 |
+|         q1     q2      q3     q4                 |
+|                                                  |
++--------------------------------------------------+
+```
+
+### board (`GraphBoard`, `graph_board`)
+
+https://mdxcn.dev/docs/graph-board
+
+```knap
+{{ board | graph_board:"ROADMAP" }}
+```
+
+```json
+{
+  "board": {
+    "title": "ROADMAP",
+    "columns": [
+      {
+        "title": "Now",
+        "items": [
+          {
+            "label": "Children for every graph",
+            "state": "now"
+          },
+          "Comark parity"
+        ]
+      },
+      {
+        "title": "Next",
+        "items": [
+          "Board",
+          "Score"
+        ]
+      },
+      {
+        "title": "Later",
+        "items": [
+          {
+            "label": "Figma kit",
+            "state": "next"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+```
++------------------- [ ROADMAP ] --------------------+
+|                                                    |
+| Now  2               | Next  2      | Later  1     |
+| -------------------- | ------------ | ------------ |
+| ● Children for every | - Board      | - Figma kit  |
+|   graph              | - Score      |              |
+| - Comark parity      |              |              |
+|                                                    |
++----------------------------------------------------+
+```
+
+### stat (`GraphStat`, `graph_stat`)
+
+https://mdxcn.dev/docs/graph-stat
+
+```knap
+{{ stat | graph_stat:"THIS WEEK" }}
+```
+
+```json
+{
+  "stat": {
+    "title": "THIS WEEK",
+    "items": [
+      {
+        "value": "12,400",
+        "label": "docs"
+      },
+      {
+        "value": "4,100",
+        "label": "copies"
+      },
+      {
+        "value": "860",
+        "label": "shipped"
+      }
+    ]
+  }
+}
+```
+
+```
++----------------- [ THIS WEEK ] ------------------+
+|                                                  |
+| 12,400   4,100    860                            |
+| docs     copies   shipped                        |
+|                                                  |
++--------------------------------------------------+
+```
+
+### spec (`GraphSpec`, `graph_spec`)
+
+https://mdxcn.dev/docs/graph-spec
+
+```knap
+{{ spec | graph_spec:"TYPE" }}
+```
+
+```json
+{
+  "spec": {
+    "title": "TYPE",
+    "rows": [
+      {
+        "label": "Family",
+        "value": "Geist Mono"
+      },
+      {
+        "label": "Size",
+        "value": "14 / 21"
+      },
+      {
+        "label": "Tracking",
+        "value": "+0.02em"
+      },
+      {
+        "label": "Figures",
+        "value": "tabular"
+      },
+      {
+        "label": "Accent",
+        "value": "--graph-accent"
+      }
+    ]
+  }
+}
+```
+
+```
++-------------------- [ TYPE ] --------------------+
+|                                                  |
+| Family    Geist Mono                             |
+| Size      14 / 21                                |
+| Tracking  +0.02em                                |
+| Figures   tabular                                |
+| Accent    --graph-accent                         |
+|                                                  |
++--------------------------------------------------+
+```
+
+### check (`GraphCheck`, `graph_check`)
+
+https://mdxcn.dev/docs/graph-check
+
+```knap
+{{ check | graph_check:"LAUNCH" }}
+```
+
+```json
+{
+  "check": {
+    "title": "LAUNCH",
+    "items": [
+      {
+        "label": "freeze tokens",
+        "done": true
+      },
+      {
+        "label": "ship registry json",
+        "done": true
+      },
+      {
+        "label": "write the postmortem",
+        "note": "still open"
+      }
+    ]
+  }
+}
+```
+
+```
++------------------- [ LAUNCH ] -------------------+
+|                                                  |
+| [x]  freeze tokens                               |
+| [x]  ship registry json                          |
+| [ ]  write the postmortem  still open            |
+|                                                  |
++--------------------------------------------------+
+```
+
+### diff (`GraphDiff`, `graph_diff`)
+
+https://mdxcn.dev/docs/graph-diff
+
+```knap
+{{ diff | graph_diff:"BUNDLE" }}
+```
+
+```json
+{
+  "diff": {
+    "title": "BUNDLE",
+    "rows": [
+      {
+        "label": "vendor",
+        "value": "84 kb"
+      },
+      {
+        "label": "app",
+        "value": "31 kb",
+        "sign": "add"
+      },
+      {
+        "label": "sourcemaps",
+        "value": "12 kb",
+        "sign": "remove"
+      }
+    ],
+    "footer": {
+      "label": "shipped",
+      "value": "103 kb"
+    }
+  }
+}
+```
+
+```
++------------------- [ BUNDLE ] -------------------+
+|                                                  |
+|   vendor       84 kb                             |
+| + app          31 kb                             |
+| - sourcemaps   12 kb                             |
+| --------------------                             |
+|   shipped     103 kb                             |
+|                                                  |
++--------------------------------------------------+
+```
+
+### kpi (`GraphKpi`, `graph_kpi`)
+
+https://mdxcn.dev/docs/graph-kpi
+
+```knap
+{{ kpi | graph_kpi:"READS" }}
+```
+
+```json
+{
+  "kpi": {
+    "title": "READS",
+    "value": "12,400",
+    "label": "this week",
+    "hint": "+18%",
+    "data": [
+      4,
+      5,
+      5,
+      6,
+      8,
+      7,
+      9,
+      8,
+      11,
+      10,
+      12,
+      14
+    ]
+  }
+}
+```
+
+```
++------------------- [ READS ] --------------------+
+|                                                  |
+| 12,400                                           |
+| this week  +18%                                  |
+| ▃▄▄▄▅▅▆▅▇▆▇█                                     |
+|                                                  |
++--------------------------------------------------+
+```
+
+### table (`GraphTable`, `graph_table`)
+
+https://mdxcn.dev/docs/graph-table
+
+```knap
+{{ table | graph_table:"WHAT THE RESEARCH COST" }}
+```
+
+```json
+{
+  "table": {
+    "title": "WHAT THE RESEARCH COST",
+    "headers": [
+      "Agent",
+      "Tokens",
+      "Tool calls",
+      "Time"
+    ],
+    "align": [
+      "left",
+      "right",
+      "right",
+      "right"
+    ],
+    "rows": [
+      [
+        "Inks and paper",
+        "115,207",
+        "120",
+        "16m"
+      ],
+      [
+        "Overprint and drift",
+        "135,218",
+        "164",
+        "16m"
+      ],
+      [
+        "Naming the patterns",
+        "186,716",
+        "112",
+        "18m"
+      ]
+    ],
+    "footer": [
+      "Total",
+      "437,141",
+      "396",
+      "~50m"
+    ]
+  }
+}
+```
+
+```
++----------- [ WHAT THE RESEARCH COST ] ------------+
+|                                                   |
+| Agent               |  Tokens | Tool calls | Time |
+| --------------------+---------+------------+----- |
+| Inks and paper      | 115,207 |        120 |  16m |
+| Overprint and drift | 135,218 |        164 |  16m |
+| Naming the patterns | 186,716 |        112 |  18m |
+| --------------------+---------+------------+----- |
+| Total               | 437,141 |        396 | ~50m |
+|                                                   |
++---------------------------------------------------+
+```
+
+### sheet (`GraphSheet`, `graph_sheet`)
+
+https://mdxcn.dev/docs/graph-sheet
+
+```knap
+{{ sheet | graph_sheet:"RFC" }}
+```
+
+```json
+{
+  "sheet": {
+    "title": "RFC",
+    "headers": [
+      "Item",
+      "Owner",
+      "Status"
+    ],
+    "align": [
+      "left",
+      "left",
+      "left"
+    ],
+    "sections": [
+      {
+        "title": "Scope",
+        "rows": [
+          [
+            "CLI copies files",
+            "priya",
+            "done"
+          ],
+          [
+            "Docs previews",
+            "jon",
+            "now"
+          ]
+        ]
+      },
+      {
+        "title": "Out of scope",
+        "rows": [
+          [
+            "npm package",
+            "—",
+            "later"
+          ],
+          [
+            "Figma kit",
+            "—",
+            "later"
+          ]
+        ]
+      }
+    ]
+  }
+}
+```
+
+```
++-------------------- [ RFC ] ---------------------+
+|                                                  |
+| Item             | Owner | Status                |
+| -----------------+-------+-------                |
+| Scope                                            |
+| CLI copies files | priya | done                  |
+| Docs previews    | jon   | now                   |
+| -----------------+-------+-------                |
+| Out of scope                                     |
+| npm package      | —     | later                 |
+| Figma kit        | —     | later                 |
+|                                                  |
++--------------------------------------------------+
+```
+
+### compare (`GraphCompare`, `graph_compare`)
+
+https://mdxcn.dev/docs/graph-compare
+
+```knap
+{{ compare | graph_compare:"PLANS" }}
+```
+
+```json
+{
+  "compare": {
+    "title": "PLANS",
+    "columns": [
+      "Solo",
+      "Studio"
+    ],
+    "rows": [
+      {
+        "label": "Registry",
+        "values": [
+          true,
+          true
+        ]
+      },
+      {
+        "label": "Accent picker",
+        "values": [
+          true,
+          true
+        ]
+      },
+      {
+        "label": "Private source",
+        "values": [
+          false,
+          true
+        ]
+      },
+      {
+        "label": "Price",
+        "values": [
+          "$0",
+          "$24"
+        ]
+      }
+    ]
+  }
+}
+```
+
+```
++------------------- [ PLANS ] --------------------+
+|                                                  |
+|                | Solo | Studio                   |
+| ---------------+------+-------                   |
+| Registry       |    ✓ |      ✓                   |
+| Accent picker  |    ✓ |      ✓                   |
+| Private source |    – |      ✓                   |
+| Price          |   $0 |    $24                   |
+|                                                  |
++--------------------------------------------------+
+```
+
+### matrix (`GraphMatrix`, `graph_matrix`)
+
+https://mdxcn.dev/docs/graph-matrix
+
+```knap
+{{ matrix | graph_matrix:"DETECT" }}
+```
+
+```json
+{
+  "matrix": {
+    "title": "DETECT",
+    "columns": [
+      "Pos",
+      "Neg"
+    ],
+    "rows": [
+      {
+        "label": "Pos",
+        "values": [
+          41,
+          3
+        ]
+      },
+      {
+        "label": "Neg",
+        "values": [
+          2,
+          54
+        ]
+      }
+    ]
+  }
+}
+```
+
+```
++------------------- [ DETECT ] -------------------+
+|                                                  |
+|     | Pos | Neg                                  |
+| ----+-----+----                                  |
+| Pos |  41 |   3                                  |
+| Neg |   2 |  54                                  |
+|                                                  |
++--------------------------------------------------+
+```
+
+### invoice (`GraphInvoice`, `graph_invoice`)
+
+https://mdxcn.dev/docs/graph-invoice
+
+```knap
+{{ invoice | graph_invoice:"INVOICE 0041" }}
+```
+
+```json
+{
+  "invoice": {
+    "title": "INVOICE 0041",
+    "from": {
+      "name": "mdxcn",
+      "lines": [
+        "kshv.me",
+        "GSTIN 29AXXXXX1234Z5"
+      ]
+    },
+    "to": {
+      "name": "Acme Studio",
+      "lines": [
+        "14 Market Street",
+        "San Francisco, CA"
+      ]
+    },
+    "meta": [
+      {
+        "label": "No.",
+        "value": "0041"
+      },
+      {
+        "label": "Issued",
+        "value": "Mar 12, 2026"
+      },
+      {
+        "label": "Due",
+        "value": "Apr 11, 2026"
+      }
+    ],
+    "items": [
+      {
+        "description": "Design system",
+        "qty": "1",
+        "rate": "4,200",
+        "amount": "4,200"
+      },
+      {
+        "description": "Motion pass",
+        "qty": "1",
+        "rate": "1,800",
+        "amount": "1,800"
+      },
+      {
+        "description": "Docs rewrite",
+        "qty": "8h",
+        "rate": "180",
+        "amount": "1,440"
+      }
+    ],
+    "totals": [
+      {
+        "label": "Subtotal",
+        "value": "7,440"
+      },
+      {
+        "label": "Tax",
+        "value": "0"
+      },
+      {
+        "label": "Amount due",
+        "value": "7,440"
+      }
+    ],
+    "note": "Net 30. Wire to the account on file."
+  }
+}
+```
+
+```
++---------------- [ INVOICE 0041 ] ----------------+
+|                                                  |
+| FROM                    BILL TO                  |
+| mdxcn                   Acme Studio              |
+| kshv.me                 14 Market Street         |
+| GSTIN 29AXXXXX1234Z5    San Francisco, CA        |
+|                                                  |
+| No.   Issued        Due                          |
+| 0041  Mar 12, 2026  Apr 11, 2026                 |
+|                                                  |
+| Description   | Qty |  Rate | Amount             |
+| --------------+-----+-------+-------             |
+| Design system |   1 | 4,200 |  4,200             |
+| Motion pass   |   1 | 1,800 |  1,800             |
+| Docs rewrite  |  8h |   180 |  1,440             |
+| --------------+-----+-------+-------             |
+|                    Subtotal    7,440             |
+|                    Tax             0             |
+|                    Amount due  7,440             |
+|                                                  |
+| Net 30. Wire to the account on file.             |
+|                                                  |
++--------------------------------------------------+
+```
+
+### rank (`GraphRank`, `graph_rank`)
+
+https://mdxcn.dev/docs/graph-rank
+
+```knap
+{{ rank | graph_rank:"ROUTES" }}
+```
+
+```json
+{
+  "rank": {
+    "title": "ROUTES",
+    "items": [
+      {
+        "label": "/docs",
+        "value": 12400
+      },
+      {
+        "label": "/install",
+        "value": 4100
+      },
+      {
+        "label": "/plot",
+        "value": 860
+      },
+      {
+        "label": "/rank",
+        "value": 420
+      }
+    ]
+  }
+}
+```
+
+```
++------------------- [ ROUTES ] -------------------+
+|                                                  |
+| /docs     [====================]  12,400         |
+| /install  [=======-------------]   4,100         |
+| /plot     [=-------------------]     860         |
+| /rank     [=-------------------]     420         |
+|                                                  |
++--------------------------------------------------+
+```
+
+### funnel (`GraphFunnel`, `graph_funnel`)
+
+https://mdxcn.dev/docs/graph-funnel
+
+```knap
+{{ funnel | graph_funnel:"INSTALL" }}
+```
+
+```json
+{
+  "funnel": {
+    "title": "INSTALL",
+    "steps": [
+      {
+        "label": "docs",
+        "value": 12400,
+        "display": "12,400"
+      },
+      {
+        "label": "copy",
+        "value": 4100,
+        "display": "4,100"
+      },
+      {
+        "label": "ship",
+        "value": 860,
+        "display": "860"
+      }
+    ]
+  }
+}
+```
+
+```
++------------------ [ INSTALL ] -------------------+
+|                                                  |
+| docs  ████████████████████  12,400               |
+| copy  ███████-------------   4,100   33%         |
+| ship  █-------------------     860    7%         |
+|                                                  |
++--------------------------------------------------+
+```
+
+### slope (`GraphSlope`, `graph_slope`)
+
+https://mdxcn.dev/docs/graph-slope
+
+```knap
+{{ slope | graph_slope:"TRAFFIC" }}
+```
+
+```json
+{
+  "slope": {
+    "title": "TRAFFIC",
+    "fromLabel": "2025",
+    "toLabel": "2026",
+    "items": [
+      {
+        "label": "docs",
+        "from": 8200,
+        "to": 12400
+      },
+      {
+        "label": "copy",
+        "from": 5100,
+        "to": 4100
+      },
+      {
+        "label": "ship",
+        "from": 640,
+        "to": 860
+      }
+    ]
+  }
+}
+```
+
+```
++------------------ [ TRAFFIC ] -------------------+
+|                                                  |
+|        2025       2026                           |
+| docs  8,200  →  12,400                           |
+| copy  5,100  →   4,100                           |
+| ship    640  →     860                           |
+|                                                  |
++--------------------------------------------------+
+```
+
+### bullet (`GraphBullet`, `graph_bullet`)
+
+https://mdxcn.dev/docs/graph-bullet
+
+```knap
+{{ bullet | graph_bullet:"BUDGET" }}
+```
+
+```json
+{
+  "bullet": {
+    "title": "BUDGET",
+    "items": [
+      {
+        "label": "Design",
+        "value": 42,
+        "target": 40
+      },
+      {
+        "label": "Motion",
+        "value": 18,
+        "target": 24
+      },
+      {
+        "label": "Docs",
+        "value": 9,
+        "target": 12
+      }
+    ]
+  }
+}
+```
+
+```
++------------------- [ BUDGET ] -------------------+
+|                                                  |
+| Design  [===================|]  42 / 40          |
+| Motion  [===============----|]  18 / 24          |
+| Docs    [===============----|]   9 / 12          |
+|                                                  |
++--------------------------------------------------+
+```
+
+### score (`GraphScore`, `graph_score`)
+
+https://mdxcn.dev/docs/graph-score
+
+```knap
+{{ score | graph_score:"REVIEW" }}
+```
+
+```json
+{
+  "score": {
+    "title": "REVIEW",
+    "items": [
+      {
+        "label": "Performance",
+        "value": 4,
+        "max": 5
+      },
+      {
+        "label": "Accessibility",
+        "value": 5,
+        "max": 5
+      },
+      {
+        "label": "Docs",
+        "value": 2.5,
+        "max": 5,
+        "accent": true
+      }
+    ]
+  }
+}
+```
+
+```
++------------------- [ REVIEW ] -------------------+
+|                                                  |
+| Performance    ●●●●○  4/5                        |
+| Accessibility  ●●●●●  5/5                        |
+| Docs           ●●◐○○  2.5/5                      |
+|                                                  |
++--------------------------------------------------+
+```
+
+### waterfall (`GraphWaterfall`, `graph_waterfall`)
+
+https://mdxcn.dev/docs/graph-waterfall
+
+```knap
+{{ waterfall | graph_waterfall:"MARGIN" }}
+```
+
+```json
+{
+  "waterfall": {
+    "title": "MARGIN",
+    "items": [
+      {
+        "label": "Revenue",
+        "value": 48
+      },
+      {
+        "label": "Refunds",
+        "value": -6
+      },
+      {
+        "label": "Hosting",
+        "value": -4
+      },
+      {
+        "label": "Profit",
+        "value": 38
+      }
+    ]
+  }
+}
+```
+
+```
++------------------- [ MARGIN ] -------------------+
+|                                                  |
+| Revenue  ████████████████████████  48            |
+| Refunds  ---------------------███  −6            |
+| Hosting  -------------------██---  −4            |
+| -------------------------------------            |
+| Profit   ███████████████████-----  38            |
+|                                                  |
++--------------------------------------------------+
+```
+
+### stack (`GraphStack`, `graph_stack`)
+
+https://mdxcn.dev/docs/graph-stack
+
+```knap
+{{ stack | graph_stack:"BUNDLE" }}
+```
+
+```json
+{
+  "stack": {
+    "title": "BUNDLE",
+    "rows": [
+      {
+        "label": "marketing",
+        "segments": [
+          {
+            "label": "js",
+            "value": 48
+          },
+          {
+            "label": "css",
+            "value": 22
+          },
+          {
+            "label": "images",
+            "value": 30
+          }
+        ]
+      },
+      {
+        "label": "docs",
+        "segments": [
+          {
+            "label": "js",
+            "value": 28
+          },
+          {
+            "label": "css",
+            "value": 18
+          },
+          {
+            "label": "images",
+            "value": 54
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+```
++------------------- [ BUNDLE ] -------------------+
+|                                                  |
+| marketing  ████████████▓▓▓▓▓▒▒▒▒▒▒▒              |
+| docs       ███████▓▓▓▓▒▒▒▒▒▒▒▒▒▒▒▒▒              |
+|                                                  |
+| █ js  ▓ css  ▒ images                            |
+|                                                  |
++--------------------------------------------------+
+```
+
+### spark (`GraphSpark`, `graph_spark`)
+
+https://mdxcn.dev/docs/graph-spark
+
+```knap
+{{ spark | graph_spark:"LATENCY" }}
+```
+
+```json
+{
+  "spark": {
+    "title": "LATENCY",
+    "data": [
+      2,
+      3,
+      4,
+      3,
+      6,
+      5,
+      8,
+      7,
+      9,
+      6,
+      10,
+      8
+    ],
+    "caption": "last point is the accent"
+  }
+}
+```
+
+```
++------------------ [ LATENCY ] -------------------+
+|                                                  |
+| ▂▃▄▃▅▅▇▆▇▅█▇                                     |
+| last point is the accent                         |
+|                                                  |
++--------------------------------------------------+
+```
+
+### plot (`GraphPlot`, `graph_plot`)
+
+https://mdxcn.dev/docs/graph-plot
+
+```knap
+{{ plot | graph_plot:"P95" }}
+```
+
+```json
+{
+  "plot": {
+    "title": "P95",
+    "data": [
+      2,
+      3,
+      3,
+      5,
+      4,
+      7,
+      6,
+      8,
+      5,
+      9,
+      7,
+      6
+    ],
+    "labels": [
+      "jan",
+      "dec"
+    ]
+  }
+}
+```
+
+::graph-plot
+---
+title: P95
+data: [2, 3, 3, 5, 4, 7, 6, 8, 5, 9, 7, 6]
+labels: [jan, dec]
+---
+::
+
+### meter (`GraphMeter`, `graph_meter`)
+
+https://mdxcn.dev/docs/graph-meter
+
+```knap
+{{ meter | graph_meter:"SHIPPED" }}
+```
+
+```json
+{
+  "meter": {
+    "title": "SHIPPED",
+    "value": 0.67,
+    "caption": "characters, not a progress bar"
+  }
+}
+```
+
+```
++------------------ [ SHIPPED ] -------------------+
+|                                                  |
+| [=========-----]  67%                            |
+| characters, not a progress bar                   |
+|                                                  |
++--------------------------------------------------+
+```
+
+### waffle (`GraphWaffle`, `graph_waffle`)
+
+https://mdxcn.dev/docs/graph-waffle
+
+```knap
+{{ waffle | graph_waffle:"COVERAGE" }}
+```
+
+```json
+{
+  "waffle": {
+    "title": "COVERAGE",
+    "value": 0.73,
+    "caption": "73 of 100 tests green"
+  }
+}
+```
+
+```
++------------------ [ COVERAGE ] ------------------+
+|                                                  |
+| █ █ █ █ █ █ █ █ █ █                              |
+| █ █ █ █ █ █ █ █ █ █                              |
+| █ █ █ █ █ █ █ █ █ █                              |
+| █ █ █ █ █ █ █ █ █ █                              |
+| █ █ █ █ █ █ █ █ █ █                              |
+| █ █ █ █ █ █ █ █ █ █                              |
+| █ █ █ █ █ █ █ █ █ █                              |
+| █ █ █ ░ ░ ░ ░ ░ ░ ░                              |
+| ░ ░ ░ ░ ░ ░ ░ ░ ░ ░                              |
+| ░ ░ ░ ░ ░ ░ ░ ░ ░ ░                              |
+| 73%                                              |
+| 73 of 100 tests green                            |
+|                                                  |
++--------------------------------------------------+
+```
+
+### cells (`GraphCells`, `graph_cells`)
+
+https://mdxcn.dev/docs/graph-cells
+
+```knap
+{{ cells | graph_cells:"TWO WAYS TO LEARN" }}
+```
+
+```json
+{
+  "cells": {
+    "title": "TWO WAYS TO LEARN",
+    "items": [
+      {
+        "label": "fragments",
+        "cells": [
+          [
+            1,
+            0,
+            1,
+            0,
+            0
+          ],
+          [
+            0,
+            1,
+            0,
+            1,
+            0
+          ],
+          [
+            1,
+            0,
+            0,
+            0,
+            1
+          ]
+        ]
+      },
+      {
+        "label": "a system",
+        "cells": [
+          [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          [
+            1,
+            1,
+            1,
+            1,
+            1
+          ],
+          [
+            1,
+            1,
+            1,
+            1,
+            1
+          ]
+        ]
+      }
+    ]
+  }
+}
+```
+
+```
++------------- [ TWO WAYS TO LEARN ] --------------+
+|                                                  |
+| █ · █ · ·   █ █ █ █ █                            |
+| · █ · █ ·   █ █ █ █ █                            |
+| █ · · · █   █ █ █ █ █                            |
+| fragments   a system                             |
+|                                                  |
++--------------------------------------------------+
+```
+
+### bars (`GraphBars`, `graph_bars`)
+
+https://mdxcn.dev/docs/graph-bars
+
+```knap
+{{ bars | graph_bars:"THROUGHPUT" }}
+```
+
+```json
+{
+  "bars": {
+    "title": "THROUGHPUT",
+    "from": {
+      "label": "before",
+      "values": [
+        2,
+        4,
+        3,
+        5,
+        2
+      ]
+    },
+    "to": {
+      "label": "after",
+      "size": "lg",
+      "values": [
+        2,
+        4,
+        3,
+        5,
+        2
+      ]
+    }
+  }
+}
+```
+
+```
++----------------- [ THROUGHPUT ] -----------------+
+|                                                  |
+| █ █ █ █ █             █                          |
+| █ █ █ █ █         █   █                          |
+|                   █   █                          |
+|                   █ █ █                          |
+|                 █ █ █ █ █                        |
+|                 █ █ █ █ █                        |
+|                 █ █ █ █ █                        |
+|            -->  █ █ █ █ █                        |
+| before          after                            |
+|                                                  |
++--------------------------------------------------+
+```
+
+### heatmap (`GraphHeatmap`, `graph_heatmap`)
+
+https://mdxcn.dev/docs/graph-heatmap
+
+```knap
+{{ heatmap | graph_heatmap:"DEPLOYS" }}
+```
+
+```json
+{
+  "heatmap": {
+    "title": "DEPLOYS",
+    "palette": "duo",
+    "columns": [
+      "0",
+      "4",
+      "8",
+      "12",
+      "16",
+      "20"
+    ],
+    "rows": [
+      {
+        "label": "Mon",
+        "values": [
+          0,
+          1,
+          4,
+          8,
+          6,
+          1
+        ]
+      },
+      {
+        "label": "Tue",
+        "values": [
+          0,
+          0,
+          5,
+          9,
+          4,
+          2
+        ]
+      },
+      {
+        "label": "Wed",
+        "values": [
+          1,
+          0,
+          6,
+          12,
+          5,
+          1
+        ]
+      },
+      {
+        "label": "Thu",
+        "values": [
+          0,
+          2,
+          4,
+          7,
+          8,
+          3
+        ]
+      },
+      {
+        "label": "Fri",
+        "values": [
+          0,
+          1,
+          3,
+          5,
+          2,
+          0
+        ]
+      },
+      {
+        "label": "Sat",
+        "values": [
+          0,
+          0,
+          1,
+          0,
+          0,
+          0
+        ]
+      },
+      {
+        "label": "Sun",
+        "values": [
+          0,
+          0,
+          0,
+          1,
+          0,
+          0
+        ]
+      }
+    ]
+  }
+}
+```
+
+::graph-heatmap
+---
+title: DEPLOYS
+palette: duo
+columns: ["0", "4", "8", "12", "16", "20"]
+rows:
+  - label: Mon
+    values: [0, 1, 4, 8, 6, 1]
+  - label: Tue
+    values: [0, 0, 5, 9, 4, 2]
+  - label: Wed
+    values: [1, 0, 6, 12, 5, 1]
+  - label: Thu
+    values: [0, 2, 4, 7, 8, 3]
+  - label: Fri
+    values: [0, 1, 3, 5, 2, 0]
+  - label: Sat
+    values: [0, 0, 1, 0, 0, 0]
+  - label: Sun
+    values: [0, 0, 0, 1, 0, 0]
+---
+::
+
+### activity (`GraphActivity`, `graph_activity`)
+
+https://mdxcn.dev/docs/graph-activity
+
+```knap
+{{ activity | graph_activity:"SHIPPED" }}
+```
+
+```json
+{
+  "activity": {
+    "title": "SHIPPED",
+    "weekStartsOn": 1,
+    "caption": "Jun – Aug",
+    "days": [
+      {
+        "date": "2026-06-01",
+        "count": 3
+      },
+      {
+        "date": "2026-06-02",
+        "count": 7
+      },
+      {
+        "date": "2026-06-03",
+        "count": 0
+      },
+      {
+        "date": "2026-06-04",
+        "count": 12
+      },
+      {
+        "date": "2026-06-05",
+        "count": 4
+      },
+      {
+        "date": "2026-06-06",
+        "count": 0
+      },
+      {
+        "date": "2026-06-07",
+        "count": 0
+      }
+    ]
+  }
+}
+```
+
+::graph-activity
+---
+title: SHIPPED
+weekStartsOn: 1
+caption: "Jun – Aug"
+days:
+  - { date: "2026-06-01", count: 3 }
+  - { date: "2026-06-02", count: 7 }
+  - { date: "2026-06-03", count: 0 }
+  - { date: "2026-06-04", count: 12 }
+  - { date: "2026-06-05", count: 4 }
+  - { date: "2026-06-06", count: 0 }
+  - { date: "2026-06-07", count: 0 }
+---
+::
+
+### uptime (`GraphUptime`, `graph_uptime`)
+
+https://mdxcn.dev/docs/graph-uptime
+
+```knap
+{{ uptime | graph_uptime:"API" }}
+```
+
+```json
+{
+  "uptime": {
+    "title": "API",
+    "from": "Aug 14",
+    "to": "Aug 27",
+    "days": [
+      "ok",
+      "ok",
+      "ok",
+      "ok",
+      "ok",
+      "degraded",
+      "ok",
+      "ok",
+      "down",
+      "down",
+      "ok",
+      "ok",
+      "ok",
+      "ok"
+    ]
+  }
+}
+```
+
+```
++-------------------- [ API ] ---------------------+
+|                                                  |
+| █████▒██··████                                   |
+| 79%  Aug 14  Aug 27                              |
+| █ up  ▒ slow  · down                             |
+|                                                  |
++--------------------------------------------------+
+```
+
+### calendar (`GraphCalendar`, `graph_calendar`)
+
+https://mdxcn.dev/docs/graph-calendar
+
+```knap
+{{ calendar | graph_calendar:"SHIP WEEK" }}
+```
+
+```json
+{
+  "calendar": {
+    "title": "SHIP WEEK",
+    "year": 2026,
+    "month": 3,
+    "weekStartsOn": 0,
+    "marks": [
+      {
+        "day": 12,
+        "accent": true
+      },
+      {
+        "day": 18
+      }
+    ]
+  }
+}
+```
+
+::graph-calendar
+---
+title: "SHIP WEEK"
+year: 2026
+month: 3
+weekStartsOn: 0
+marks:
+  - { day: 12, accent: true }
+  - { day: 18 }
+---
+::
+
+### timer (`GraphTimer`, `graph_timer`)
+
+https://mdxcn.dev/docs/graph-timer
+
+```knap
+{{ timer | graph_timer:"INCIDENT" }}
+```
+
+```json
+{
+  "timer": {
+    "title": "INCIDENT",
+    "kind": "elapsed",
+    "at": "2026-08-27T08:00:00Z",
+    "caption": "api"
+  }
+}
+```
+
+::graph-timer
+---
+title: INCIDENT
+kind: elapsed
+at: "2026-08-27T08:00:00Z"
+caption: api
+---
+::
+
+### countdown (`GraphCountdown`, `graph_countdown`)
+
+https://mdxcn.dev/docs/graph-countdown
+
+```knap
+{{ countdown | graph_countdown:"FREEZE" }}
+```
+
+```json
+{
+  "countdown": {
+    "title": "FREEZE",
+    "to": "2027-01-01T00:00:00Z",
+    "done": "open",
+    "caption": "until launch"
+  }
+}
+```
+
+::graph-countdown
+---
+title: FREEZE
+to: "2027-01-01T00:00:00Z"
+done: open
+caption: "until launch"
+---
+::
+
+## Recipes
+
+Two graphs per write-up is enough. Prose between them. Copy the framed ASCII from the examples .md tab into Notion or a README. Wrap markdown children in the parent when the host can register components. Comark: ## Comark.
+
+- refactor: Old path, new path, then the weeks. Use flow + timeline. https://mdxcn.dev/docs/examples#refactor
+- incident: What happened, and which days took the hit. Use timeline + uptime. https://mdxcn.dev/docs/examples#incident
+- pick one: A matrix, then the sizes if they matter. Use compare + rank. https://mdxcn.dev/docs/examples#pick
+- pull request: What moved, and what the numbers did. Use diff + slope. https://mdxcn.dev/docs/examples#review
+- this week: Overlapping work, then the board counts. Use gantt + stat. https://mdxcn.dev/docs/examples#sprint
+- migration: How far the job is, and the count behind it. Use meter + kpi. https://mdxcn.dev/docs/examples#migrate
+
+for agents: https://mdxcn.dev/agents
+Skill: https://mdxcn.dev/docs/skill
+

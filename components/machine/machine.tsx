@@ -78,6 +78,8 @@ function BlockView({ block }: { block: Block }) {
       return block.lines.map((line, i) => <p key={i}><Spans line={line} /></p>);
     case "rows":
       return <Rows rows={block.rows} />;
+    case "raw":
+      return <pre className="font-mono whitespace-pre-wrap wrap-anywhere normal-case">{block.text}</pre>;
     case "list":
       return (
         <ul className="flex flex-col gap-1">

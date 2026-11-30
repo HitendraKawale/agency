@@ -280,6 +280,6 @@ const contactDoc: Doc = {
 export const docs: readonly Doc[] = [homeDoc, servicesDoc, showcaseDoc, ...caseStudies.map(caseDoc), peopleDoc, labDoc, ...labItems.map(labItemDoc), contactDoc];
 
 /** the pages the index at the top of every machine page lists */
-export const index = ["home", "services", "showcase", "people", "lab"] as const;
+export const index = ["home", "services", "showcase", "people", "blog", "lab"] as const;
 
 export const docByPath = (path: string) => docs.find((d) => d.path === path);

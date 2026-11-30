@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { site } from "@/content/home";
 import { showcase } from "@/content/showcase";
+import { getPosts } from "@/lib/blog/posts";
 import { HeatMark } from "@/components/ui/heat-mark";
 import { MusicToggle } from "./music-toggle";
 import { Online } from "./online";
@@ -13,9 +14,9 @@ import s from "./nav.module.css";
 
 const NOIR = [0.055, 0.055, 0.055] as const;
 
-export function Nav({ current }: { current?: (typeof site.nav)[number]["label"] }) {
+export async function Nav({ current }: { current?: (typeof site.nav)[number]["label"] }) {
   // superscript counts beside nav links, read from the content they point at
-  const counts: Partial<Record<string, number>> = { Showcase: showcase.projects.length };
+  const counts: Partial<Record<string, number>> = { Showcase: showcase.projects.length, Blog: (await getPosts()).length };
   return (
     <nav className={s.nav}>
       <HeatMark
@@ -32,7 +33,7 @@ export function Nav({ current }: { current?: (typeof site.nav)[number]["label"] 
           <li key={l.label} data-intro="fade" data-delay={(1.15 + i * 0.07).toFixed(2)}>
             <Link className="tube" href={l.href} aria-current={l.label === current ? "page" : undefined}>
               {l.label}
-              {l.label in counts && <sup>({counts[l.label]})</sup>}
+              {counts[l.label] ? <sup>({counts[l.label]})</sup> : null}
             </Link>
           </li>
         ))}

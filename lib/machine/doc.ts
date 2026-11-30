@@ -22,7 +22,9 @@ export type Block =
   | { kind: "rows"; rows: readonly Row[] }
   /** `- ` lines */
   | { kind: "list"; lines: readonly Line[] }
-  | { kind: "items"; items: readonly Item[] };
+  | { kind: "items"; items: readonly Item[] }
+  /** text kept exactly as written, line breaks and all: a blog post's markdown */
+  | { kind: "raw"; text: string };
 
 /** `── NAME ────` and what sits under it */
 export type Section = { name: string; blocks: readonly Block[] };

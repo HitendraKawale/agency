@@ -3,6 +3,7 @@
 // Links to other machine pages point at their .md twins, as basement's do.
 import { site } from "@/content/home";
 import { urls, type Block, type Doc, type Line, type Row } from "./doc";
+import { postLinks } from "./blog";
 import { docs } from "./pages";
 
 const abs = (path: string) => new URL(path, site.url).href;
@@ -30,6 +31,8 @@ const block = (b: Block): string => {
       return rows(b.rows);
     case "list":
       return b.lines.map((l) => `- ${spans(l)}`).join("\n");
+    case "raw":
+      return b.text;
     case "items":
       return b.items
         .map((it) => [`### ${spans(it.title)}`, ...it.body.map(spans), ...(it.tags ? [it.tags.map((t) => `- ${t}`).join("\n")] : [])].join("\n\n"))
@@ -48,15 +51,17 @@ export function toMarkdown(doc: Doc) {
 }
 
 /** every page's twin, as basement's sitemap.md lists them */
-export function sitemap() {
+export async function sitemap() {
   const link = (path: string, text: string) => `- [${text}](${abs(urls(path).md)})`;
-  const pages = ["home", "services", "showcase", "people", "lab"];
+  const pages = ["home", "services", "showcase", "people", "blog", "lab"];
+  const posts = await postLinks();
   return [
     `# ${site.name} — Content Index`,
     "## Pages",
     pages.map((p) => link(p, heading(p.toUpperCase()))).join("\n"),
     "## Projects",
     docs.filter((d) => d.path.startsWith("showcase/")).map((d) => link(d.path, d.title)).join("\n"),
+    ...(posts.length ? ["## Blog Posts", posts.map((p) => `- [${p.title}](${p.md})`).join("\n")] : []),
     "## Lab",
     docs.filter((d) => d.path.startsWith("lab/")).map((d) => link(d.path, d.title)).join("\n"),
     "",
