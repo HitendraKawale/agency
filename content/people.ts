@@ -62,7 +62,7 @@ export const people = {
       },
       {
         name: "Janvi (Jèh)",
-        role: "Research Intern",
+        role: "Researcher",
         group: "Research",
         links: [{ label: "X", href: "https://x.com/cosmeratech" }],
         picture: { src: "/people/crew/janvi.webp", width: 596, height: 684, alt: "Janvi (Jèh)" },
