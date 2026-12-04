@@ -1,0 +1,12 @@
+:where([data-doop-instance="cx57f7o7tg"]) .cmp, .cmp:where([data-doop-instance="cx57f7o7tg"]) {font-family:var(--font-sans);letter-spacing:var(--tracking-tight)}
+:where([data-doop-instance="cx57f7o7tg"]) .cmpa, .cmpa:where([data-doop-instance="cx57f7o7tg"]) {display:flex;gap:6px;margin-bottom:8px}
+:where([data-doop-instance="cx57f7o7tg"]) .cmpa:empty, .cmpa:where([data-doop-instance="cx57f7o7tg"]):empty {display:none}
+:where([data-doop-instance="cx57f7o7tg"]) .cmpf, .cmpf:where([data-doop-instance="cx57f7o7tg"]) {display:flex;align-items:flex-end;gap:10px;min-height:68px;padding:12px 10px 10px 14px;border-radius:var(--radius-lg);background:var(--color-raised);border:1px solid var(--color-field-edge)}
+:where([data-doop-instance="cx57f7o7tg"]) .cmpp, .cmpp:where([data-doop-instance="cx57f7o7tg"]) {flex:1;align-self:flex-start;font-size:var(--text-md);color:var(--color-ink-3)}
+:where([data-doop-instance="cx57f7o7tg"]) .cmps, .cmps:where([data-doop-instance="cx57f7o7tg"]) {display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:0;border-radius:var(--radius-full);background:var(--color-ink);color:var(--color-ground);cursor:pointer;flex:none}
+:where([data-doop-instance="cx57f7o7tg"]) .cmps svg, .cmps:where([data-doop-instance="cx57f7o7tg"]) svg {width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+:where([data-doop-instance="cx57f7o7tg"]) .cmp[data-tone=crew] .cmpf, .cmp[data-tone=crew]:where([data-doop-instance="cx57f7o7tg"]) .cmpf {min-height:56px}
+:where([data-doop-instance="cx57f7o7tg"]) .cmp[data-tone=crew] .cmpp, .cmp[data-tone=crew]:where([data-doop-instance="cx57f7o7tg"]) .cmpp {font-size:var(--text-base)}
+:where([data-doop-instance="cx57f7o7tg"]) .cmp[data-tone=note] .cmpf, .cmp[data-tone=note]:where([data-doop-instance="cx57f7o7tg"]) .cmpf {background:var(--color-tint);border-color:transparent}
+:where([data-doop-instance="cx57f7o7tg"]) .cmp[data-tone=note] .cmpp, .cmp[data-tone=note]:where([data-doop-instance="cx57f7o7tg"]) .cmpp {font-size:var(--text-base)}
+:where([data-doop-instance="cx57f7o7tg"]) .cmp[data-tone=note] .cmps, .cmp[data-tone=note]:where([data-doop-instance="cx57f7o7tg"]) .cmps {background:var(--color-raised-hover);color:var(--color-ink)}

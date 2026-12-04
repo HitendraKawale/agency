@@ -1,0 +1,536 @@
+{
+ "id": "HbA6Ozd2yb",
+ "pageId": "HbDxbVsrIG",
+ "name": "A1 Inbox — one inbox, channel as a property, thread open",
+ "approvalStatus": "draft",
+ "approval": null,
+ "x": 0,
+ "y": 1000,
+ "width": 1440,
+ "height": 900,
+ "updatedAt": "2026-12-02T04:47:17.172Z",
+ "updatedBy": "Claude",
+ "htmlBytes": 151175,
+ "image_url": "https://doop.design/i/HbA6Ozd2yb.png?scale=2",
+ "instances": [
+  {
+   "instance_id": "lb0ck7",
+   "component": "IconButton",
+   "component_id": "cdo828e39m",
+   "props": {},
+   "overridden_parts": [
+    "irib"
+   ]
+  },
+  {
+   "instance_id": "a9vi5e",
+   "component": "IconButton",
+   "component_id": "cdo828e39m",
+   "props": {},
+   "overridden_parts": [
+    "irib"
+   ]
+  },
+  {
+   "instance_id": "plvp7w",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "active": "true",
+    "count": "7",
+    "label": "Inbox",
+    "show-count": "true"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "nakvcx",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {},
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "yojpor",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Invoices"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "uiq6qs",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Referrals"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "t7ne3t",
+   "component": "SectionLabel",
+   "component_id": "cmwz94hpez",
+   "props": {},
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "oqaqx5",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Broadcasts"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "z0jouu",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "count": "6",
+    "label": "Social",
+    "show-count": "true"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "p74r23",
+   "component": "SectionLabel",
+   "component_id": "cmwz94hpez",
+   "props": {
+    "label": "Site"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "72570o",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Content"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "hkiuc4",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Applications"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "smiun9",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Decisions"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "fjk9a8",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Analytics"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "h73gbb",
+   "component": "SectionLabel",
+   "component_id": "cmwz94hpez",
+   "props": {
+    "label": "System"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "6gor9i",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Jobs"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "4quscs",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Checks"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "uciezp",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Settings"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "39vutu",
+   "component": "Avatar",
+   "component_id": "cy87yon2tp",
+   "props": {},
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "xovu88",
+   "component": "ViewTab",
+   "component_id": "cubkl081cn",
+   "props": {
+    "active": "true",
+    "label": "Mine"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "seuxbr",
+   "component": "ViewTab",
+   "component_id": "cubkl081cn",
+   "props": {
+    "label": "Everyone"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "3ek9ea",
+   "component": "ViewTab",
+   "component_id": "cubkl081cn",
+   "props": {
+    "label": "Spam 4"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "s1x1fv",
+   "component": "IconButton",
+   "component_id": "cdo828e39m",
+   "props": {},
+   "overridden_parts": [
+    "irib"
+   ]
+  },
+  {
+   "instance_id": "mw9bhd",
+   "component": "GroupHeader",
+   "component_id": "chj47afyh8",
+   "props": {
+    "label": "Needs a reply"
+   },
+   "overridden_parts": [
+    "sihd"
+   ]
+  },
+  {
+   "instance_id": "ubmsuu",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "1h 50m",
+    "state": "focused",
+    "sub": "Can the booking flow be in Hindi?",
+    "title": "Priya"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "59twen",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "3h 20m",
+    "sub": "Can the loyalty app move to phase 2?",
+    "title": "Ritika"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "18ohvm",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "3h 55m",
+    "sub": "Brand files, 3 attachments",
+    "title": "Arjun"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "xusl9e",
+   "component": "GroupHeader",
+   "component_id": "chj47afyh8",
+   "props": {
+    "count": "1",
+    "label": "Nobody has it"
+   },
+   "overridden_parts": [
+    "sihd"
+   ]
+  },
+  {
+   "instance_id": "tz80mx",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "4h 12m",
+    "sub": "Do you build Shopify stores for jewellers?",
+    "title": "+91 98450 12xxx"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "3yntgt",
+   "component": "GroupHeader",
+   "component_id": "chj47afyh8",
+   "props": {
+    "count": "1",
+    "label": "New requests"
+   },
+   "overridden_parts": [
+    "sihd"
+   ]
+  },
+  {
+   "instance_id": "6z3zf5",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "2h",
+    "sub": "B2B ordering portal for 40 stockists",
+    "title": "Saanvi Textiles"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "wdqpph",
+   "component": "GroupHeader",
+   "component_id": "chj47afyh8",
+   "props": {
+    "count": "2",
+    "label": "For your information"
+   },
+   "overridden_parts": [
+    "sihd"
+   ]
+  },
+  {
+   "instance_id": "7yg4uk",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "9:12",
+    "sub": "₹2,36,000 by UPI",
+    "title": "Moneybee paid INV-25-26/012"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "4ecc3x",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "Yesterday",
+    "sub": "accounts@lumenclinics.in · invoices paused for Lumen",
+    "title": "Email bounced"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "j694fs",
+   "component": "Avatar",
+   "component_id": "cy87yon2tp",
+   "props": {},
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "9uhtyo",
+   "component": "IconButton",
+   "component_id": "cdo828e39m",
+   "props": {},
+   "overridden_parts": [
+    "irib"
+   ]
+  },
+  {
+   "instance_id": "r0gs5v",
+   "component": "UpdatePost",
+   "component_id": "cced1rvu6e",
+   "props": {
+    "body": "Launch on 16 Dec holds if the clinic photos reach us by Saturday 5 Dec. Without them the doctor pages go live with initials.",
+    "tone": "attention"
+   },
+   "overridden_parts": [
+    "kuqd"
+   ]
+  },
+  {
+   "instance_id": "q72dze",
+   "component": "Message",
+   "component_id": "cegzkxjnes",
+   "props": {
+    "when": "Tue 19:22"
+   },
+   "overridden_parts": [
+    "himi"
+   ]
+  },
+  {
+   "instance_id": "r14xox",
+   "component": "Message",
+   "component_id": "cegzkxjnes",
+   "props": {
+    "body": "Also, can the booking flow be in Hindi? Half our patients at HSR ask for it.",
+    "when": "Tue 19:25"
+   },
+   "overridden_parts": [
+    "himi"
+   ]
+  },
+  {
+   "instance_id": "1q2nwi",
+   "component": "Kbd",
+   "component_id": "cq6lqm5m9w",
+   "props": {
+    "key": "P"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "2ryb6q",
+   "component": "Kbd",
+   "component_id": "cq6lqm5m9w",
+   "props": {
+    "key": "F"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "jpq4bz",
+   "component": "Kbd",
+   "component_id": "cq6lqm5m9w",
+   "props": {
+    "key": "R"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "u03xyo",
+   "component": "Kbd",
+   "component_id": "cq6lqm5m9w",
+   "props": {
+    "key": "N"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "r8g139",
+   "component": "Message",
+   "component_id": "cegzkxjnes",
+   "props": {
+    "author": "Hitendra",
+    "body": "Hindi slot search is about 2 days with the translation model we already use. Not in v3, so it should be priced.",
+    "initials": "HS",
+    "state": "note",
+    "when": "Wed 09:40"
+   },
+   "overridden_parts": [
+    "himi"
+   ]
+  },
+  {
+   "instance_id": "yyekvq",
+   "component": "ViewTab",
+   "component_id": "cubkl081cn",
+   "props": {
+    "active": "true",
+    "label": "Reply to Priya"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "sc3sxd",
+   "component": "ViewTab",
+   "component_id": "cubkl081cn",
+   "props": {
+    "label": "Crew note"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "yyuwpy",
+   "component": "Composer",
+   "component_id": "cx57f7o7tg",
+   "props": {
+    "placeholder": "Write a reply",
+    "tone": "crew"
+   },
+   "overridden_parts": [
+    "xalk"
+   ]
+  }
+ ]
+}

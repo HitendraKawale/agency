@@ -1,0 +1,186 @@
+{
+ "id": "7j5I8UggU-",
+ "pageId": "tlh4dSiT-V",
+ "name": "C2 Project — phone, three things waiting",
+ "approvalStatus": "draft",
+ "approval": null,
+ "x": 0,
+ "y": 0,
+ "width": 390,
+ "height": 1750,
+ "updatedAt": "2026-12-02T05:25:10.398Z",
+ "updatedBy": "Claude",
+ "htmlBytes": 46808,
+ "image_url": "https://doop.design/i/7j5I8UggU-.png?scale=2",
+ "instances": [
+  {
+   "instance_id": "ih9ghy",
+   "component": "Avatar",
+   "component_id": "cy87yon2tp",
+   "props": {
+    "initials": "PS",
+    "size": "lg"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "pburph",
+   "component": "ProjectIcon",
+   "component_id": "ccgi1b1wsj",
+   "props": {},
+   "overridden_parts": [
+    "hpuc"
+   ]
+  },
+  {
+   "instance_id": "9238jd",
+   "component": "StatusGlyph",
+   "component_id": "c0vtntzefe",
+   "props": {
+    "state": "active"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "puws0p",
+   "component": "WaitingCard",
+   "component_id": "ci133pfd72",
+   "props": {
+    "body": "Mayank needs them by 5 Dec to keep launch on 16 Dec.",
+    "title": "Clinic photos for the doctor pages"
+   },
+   "overridden_parts": [
+    "vkhs",
+    "fqgb"
+   ]
+  },
+  {
+   "instance_id": "9x2izy",
+   "component": "WaitingCard",
+   "component_id": "ci133pfd72",
+   "props": {},
+   "overridden_parts": [
+    "vkhs",
+    "fqgb"
+   ]
+  },
+  {
+   "instance_id": "q06rjb",
+   "component": "WaitingCard",
+   "component_id": "ci133pfd72",
+   "props": {
+    "body": "We priced your change at ₹42,000. It moves launch from 16 Dec to 20 Dec.",
+    "title": "Hindi on the booking flow"
+   },
+   "overridden_parts": [
+    "vkhs",
+    "fqgb"
+   ]
+  },
+  {
+   "instance_id": "zkmylc",
+   "component": "PhaseRow",
+   "component_id": "cb7x6pp53o",
+   "props": {},
+   "overridden_parts": [
+    "xtyk",
+    "ozox"
+   ]
+  },
+  {
+   "instance_id": "aeuquk",
+   "component": "PhaseRow",
+   "component_id": "cb7x6pp53o",
+   "props": {
+    "dates": "28 Oct – 29 Nov",
+    "name": "Build"
+   },
+   "overridden_parts": [
+    "xtyk",
+    "ozox"
+   ]
+  },
+  {
+   "instance_id": "22dl4g",
+   "component": "PhaseRow",
+   "component_id": "cb7x6pp53o",
+   "props": {
+    "dates": "1 Dec – 16 Dec",
+    "name": "Launch",
+    "note": "Now · 5 of 11 tasks done",
+    "progress": "50"
+   },
+   "overridden_parts": [
+    "xtyk",
+    "ozox"
+   ]
+  },
+  {
+   "instance_id": "7mnofh",
+   "component": "UpdateCard",
+   "component_id": "c5nkougwkd",
+   "props": {
+    "excerpt": "Booking works end to end with real slots from the Indiranagar and HSR clinics. Try it on your phone and leave notes on anything that feels slow."
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "ub79ki",
+   "component": "UpdateCard",
+   "component_id": "c5nkougwkd",
+   "props": {
+    "author": "Aryan",
+    "date": "29 Nov",
+    "excerpt": "All of phase 2 shipped on time. Its invoice is in Invoices, and launch work starts Monday.",
+    "initials": "AK",
+    "title": "Build is done"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "y0stgu",
+   "component": "LinkRow",
+   "component_id": "c1q6iyvthk",
+   "props": {
+    "label": "Proposal",
+    "meta": "Version 3, accepted 2 Oct"
+   },
+   "overridden_parts": [
+    "dnrm"
+   ]
+  },
+  {
+   "instance_id": "vq387c",
+   "component": "LinkRow",
+   "component_id": "c1q6iyvthk",
+   "props": {
+    "label": "Changes",
+    "meta": "1 needs your answer"
+   },
+   "overridden_parts": [
+    "dnrm"
+   ]
+  },
+  {
+   "instance_id": "3ctjcl",
+   "component": "LinkRow",
+   "component_id": "c1q6iyvthk",
+   "props": {},
+   "overridden_parts": [
+    "dnrm"
+   ]
+  },
+  {
+   "instance_id": "yw5dk8",
+   "component": "LinkRow",
+   "component_id": "c1q6iyvthk",
+   "props": {
+    "label": "Monthly costs",
+    "meta": "₹6,240 in November"
+   },
+   "overridden_parts": [
+    "dnrm"
+   ]
+  }
+ ]
+}

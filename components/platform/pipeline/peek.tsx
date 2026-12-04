@@ -1,0 +1,120 @@
+"use client";
+
+import { Menu } from "@base-ui/react/menu";
+import { pfPortal } from "@/components/platform/fonts";
+import { Button, ButtonLink, IconButton } from "@/components/platform/button";
+import { ActivityItem, Avatar, Chip, Kbd, PropRow } from "@/components/platform/primitives";
+import { MorphGlyph } from "@/components/platform/status-glyph";
+import { agoLabel, daysBetween, formatRupees, shortDate } from "@/lib/platform/format";
+import { rowGlyph, stepLabel, type Crew, type PipelineRow } from "@/lib/platform/pipeline";
+
+type Props = {
+  row: PipelineRow;
+  owner: Crew | undefined;
+  todayIso: string;
+  open: boolean;
+  favorite: boolean;
+  /** replays the key hint's flash; bump it when the F key is pressed */
+  favoriteFlash: number;
+  onToggleFavorite: () => void;
+  onClose: () => void;
+};
+
+/**
+ * The peek (Space): one project's properties, activity and its one primary action, beside the list. It
+ * follows the keyboard cursor while it is open, so J and K read down the pipeline without leaving it.
+ */
+export function Peek({ row, owner, todayIso, open, favorite, favoriteFlash, onToggleFavorite, onClose }: Props) {
+  const validUntil = row.proposal?.validUntilIso;
+  const untilDays = validUntil ? daysBetween(todayIso, validUntil) : null;
+  return (
+    <aside className="pf-peek-col pf-peek" data-open={open ? "true" : "false"} aria-label={`${row.name}, peek`}>
+      <div className="pf-peek-top">
+        <MorphGlyph state={rowGlyph(row)} />
+        <span>{row.health ? (row.health === "late" ? "Late" : "At risk") : stepLabel[row.step]}</span>
+        <span className="pf-grow" />
+        <Menu.Root>
+          <Menu.Trigger render={<IconButton icon="more" label="More" />} />
+          <Menu.Portal>
+            <Menu.Positioner side="bottom" align="end" sideOffset={6} {...pfPortal}>
+              <Menu.Popup className="pf-pop pop pop-menu">
+                <Menu.Item className="menu-item" onClick={onToggleFavorite}>
+                  <span className="grow">{favorite ? "Remove from favorites" : "Add to favorites"}</span>
+                  <Kbd k="F" />
+                </Menu.Item>
+                <Menu.LinkItem className="menu-item" href={`/admin/clients/${row.id}`}>
+                  <span className="grow">Open</span>
+                  <Kbd k="↵" />
+                </Menu.LinkItem>
+              </Menu.Popup>
+            </Menu.Positioner>
+          </Menu.Portal>
+        </Menu.Root>
+        <IconButton icon="close" label="Close" keys={["Esc"]} onClick={onClose} />
+      </div>
+
+      <div className="pf-peek-title">
+        <h2>{row.name}</h2>
+        <p>{row.description ?? row.summary}</p>
+      </div>
+
+      <div className="pf-peek-props">
+        {row.proposal && <PropRow label="Proposal">{row.proposal.label}</PropRow>}
+        <PropRow label="Value">
+          {row.valuePaise === null ? (
+            <span className="dim">None yet</span>
+          ) : (
+            <>
+              <span className="mono">{formatRupees(row.valuePaise)}</span>
+              <span className="dim">+ GST</span>
+            </>
+          )}
+        </PropRow>
+        {validUntil && untilDays !== null && (
+          <PropRow label="Valid until">
+            {shortDate(validUntil)}
+            <span className="dim">{untilDays < 0 ? `${-untilDays} days ago` : untilDays === 0 ? "today" : `in ${untilDays} days`}</span>
+          </PropRow>
+        )}
+        <PropRow label="Source">
+          <Chip label={row.source.label} value={row.source.referrer} />
+        </PropRow>
+        <PropRow label="Owner">
+          {owner ? (
+            <>
+              <Avatar initials={owner.initials} />
+              {owner.name}
+            </>
+          ) : (
+            <span className="dim">Nobody has it</span>
+          )}
+        </PropRow>
+        <PropRow label="Contact">
+          {row.contact.name}
+          {row.contact.role && <span className="dim">{row.contact.role}</span>}
+        </PropRow>
+      </div>
+
+      <div className="pf-peek-activity">
+        <p>Activity</p>
+        <ol>
+          {[...row.activity]
+            .sort((a, b) => (a.whenIso < b.whenIso ? 1 : -1))
+            .map((a) => (
+              <ActivityItem key={`${a.whenIso}-${a.text}`} initials={a.initials} action={a.text} when={agoLabel(a.whenIso, todayIso)} quote={a.quote} />
+            ))}
+        </ol>
+      </div>
+
+      <div className="pf-peek-foot">
+        <Button onClick={onToggleFavorite} hint="F" flash={favoriteFlash}>
+          {favorite ? "Unfavorite" : "Favorite"}
+        </Button>
+        <ButtonLink tone="primary" href={`/admin/clients/${row.id}`} hint="↵">
+          Open
+        </ButtonLink>
+      </div>
+    </aside>
+  );
+}
+

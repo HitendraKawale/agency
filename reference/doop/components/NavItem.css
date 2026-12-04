@@ -1,0 +1,6 @@
+:where([data-doop-instance="c49zdb4ji3"]) .ni, .ni:where([data-doop-instance="c49zdb4ji3"]) {display:flex;align-items:center;gap:10px;height:28px;padding:0 8px;border-radius:var(--radius-sm);color:var(--color-ink-3);font:500 var(--text-base)/1 var(--font-sans);letter-spacing:var(--tracking-tight);text-decoration:none;cursor:pointer}
+:where([data-doop-instance="c49zdb4ji3"]) .ni:hover, .ni:where([data-doop-instance="c49zdb4ji3"]):hover {background:var(--color-raised);color:var(--color-ink-2)}
+:where([data-doop-instance="c49zdb4ji3"]) .ni[data-active=true], .ni[data-active=true]:where([data-doop-instance="c49zdb4ji3"]) {background:var(--color-raised);color:var(--color-ink)}
+:where([data-doop-instance="c49zdb4ji3"]) .nic, .nic:where([data-doop-instance="c49zdb4ji3"]) {display:inline-flex;font-size:15px}
+:where([data-doop-instance="c49zdb4ji3"]) .nl, .nl:where([data-doop-instance="c49zdb4ji3"]) {flex:1}
+:where([data-doop-instance="c49zdb4ji3"]) .nc, .nc:where([data-doop-instance="c49zdb4ji3"]) {font:500 var(--text-xs)/1 var(--font-mono);color:var(--color-ink-3)}

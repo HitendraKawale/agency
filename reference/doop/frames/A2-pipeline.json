@@ -1,0 +1,649 @@
+{
+ "id": "yZV4_Rtc5H",
+ "pageId": "HbDxbVsrIG",
+ "name": "A2 Pipeline — list, row focused, peek open",
+ "approvalStatus": "draft",
+ "approval": null,
+ "x": 0,
+ "y": 0,
+ "width": 1440,
+ "height": 900,
+ "updatedAt": "2026-12-02T04:47:39.390Z",
+ "updatedBy": "Claude",
+ "htmlBytes": 182765,
+ "image_url": "https://doop.design/i/yZV4_Rtc5H.png?scale=2",
+ "instances": [
+  {
+   "instance_id": "m5bpav",
+   "component": "IconButton",
+   "component_id": "cdo828e39m",
+   "props": {},
+   "overridden_parts": [
+    "irib"
+   ]
+  },
+  {
+   "instance_id": "d6mfy0",
+   "component": "IconButton",
+   "component_id": "cdo828e39m",
+   "props": {},
+   "overridden_parts": [
+    "irib"
+   ]
+  },
+  {
+   "instance_id": "lmcg54",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "count": "4",
+    "label": "Inbox",
+    "show-count": "true"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "32eces",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "active": "true"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "hp064y",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Invoices"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "3xfazp",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Referrals"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "v82le2",
+   "component": "SectionLabel",
+   "component_id": "cmwz94hpez",
+   "props": {},
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "r6to3c",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Broadcasts"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "2o4kz2",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "count": "6",
+    "label": "Social",
+    "show-count": "true"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "uasyjm",
+   "component": "SectionLabel",
+   "component_id": "cmwz94hpez",
+   "props": {
+    "label": "Site"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "vhvqlx",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Content"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "c116hg",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Applications"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "zwege2",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Decisions"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "sefrbt",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Analytics"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "mmntjg",
+   "component": "SectionLabel",
+   "component_id": "cmwz94hpez",
+   "props": {
+    "label": "System"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "1xw0aa",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Jobs"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "9hn2b8",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Checks"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "0hta05",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Settings"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "3gfuap",
+   "component": "Avatar",
+   "component_id": "cy87yon2tp",
+   "props": {},
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "xkg8lb",
+   "component": "ViewTab",
+   "component_id": "cubkl081cn",
+   "props": {
+    "active": "true",
+    "label": "All"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "r22w6o",
+   "component": "ViewTab",
+   "component_id": "cubkl081cn",
+   "props": {
+    "label": "Needs us"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "4dnwpx",
+   "component": "ViewTab",
+   "component_id": "cubkl081cn",
+   "props": {
+    "label": "Waiting on client"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "s0mwue",
+   "component": "IconButton",
+   "component_id": "cdo828e39m",
+   "props": {},
+   "overridden_parts": [
+    "irib"
+   ]
+  },
+  {
+   "instance_id": "34h9vd",
+   "component": "IconButton",
+   "component_id": "cdo828e39m",
+   "props": {},
+   "overridden_parts": [
+    "irib"
+   ]
+  },
+  {
+   "instance_id": "o03baw",
+   "component": "IconButton",
+   "component_id": "cdo828e39m",
+   "props": {},
+   "overridden_parts": [
+    "irib"
+   ]
+  },
+  {
+   "instance_id": "zibem8",
+   "component": "Button",
+   "component_id": "cvim3d21hc",
+   "props": {
+    "show-hint": "true",
+    "tone": "primary"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "qag59l",
+   "component": "GroupHeader",
+   "component_id": "chj47afyh8",
+   "props": {
+    "label": "Request"
+   },
+   "overridden_parts": [
+    "sihd"
+   ]
+  },
+  {
+   "instance_id": "9b8crt",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "2h",
+    "sub": "B2B ordering portal for 40 stockists · from the contact form",
+    "title": "Saanvi Textiles"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "t1o49u",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "Yesterday",
+    "sub": "Investor dashboard rebuild",
+    "title": "Northfold Labs"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "2v4uwf",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "29 Nov",
+    "sub": "Portfolio site, 20 min call notes",
+    "title": "Kiran Rao"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "2bob3o",
+   "component": "GroupHeader",
+   "component_id": "chj47afyh8",
+   "props": {
+    "count": "2",
+    "show-total": "true",
+    "total": "₹11,20,000"
+   },
+   "overridden_parts": [
+    "sihd"
+   ]
+  },
+  {
+   "instance_id": "ua06n5",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "28 Nov",
+    "state": "focused",
+    "sub": "Ordering site and loyalty app · v2 opened 3 times",
+    "title": "Halden Coffee"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "o54ion",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "25 Nov",
+    "sub": "Driver app and dispatch console · v1",
+    "title": "Kestrel Freight"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "d5lqyl",
+   "component": "GroupHeader",
+   "component_id": "chj47afyh8",
+   "props": {
+    "count": "1",
+    "label": "In revision",
+    "show-total": "true",
+    "total": "₹8,40,000"
+   },
+   "overridden_parts": [
+    "sihd"
+   ]
+  },
+  {
+   "instance_id": "mqttdy",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "1 Dec",
+    "sub": "Asked to split phase 2 into two releases · v3 draft",
+    "title": "Moneybee"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "7or0q2",
+   "component": "GroupHeader",
+   "component_id": "chj47afyh8",
+   "props": {
+    "label": "Active",
+    "show-total": "true",
+    "total": "₹22,60,000"
+   },
+   "overridden_parts": [
+    "sihd"
+   ]
+  },
+  {
+   "instance_id": "d6o8ba",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "Now",
+    "state": "live",
+    "sub": "Phase 2 of 3, Build · milestone moved to 16 Dec"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "07kaap",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "30 Nov",
+    "sub": "Phase 1 of 2, Design · brand files due 4 Dec",
+    "title": "Relay"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "t5d2ia",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "27 Nov",
+    "sub": "Phase 3 of 3, Launch · invoice INV-25-26/014 overdue 2 days",
+    "title": "Lumen Clinics"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "gewhpb",
+   "component": "GroupHeader",
+   "component_id": "chj47afyh8",
+   "props": {
+    "count": "1",
+    "label": "Paused"
+   },
+   "overridden_parts": [
+    "sihd"
+   ]
+  },
+  {
+   "instance_id": "t38boy",
+   "component": "ListRow",
+   "component_id": "c6fbqzp2r5",
+   "props": {
+    "meta": "29 Oct",
+    "sub": "No reply for 34 days · closes and deletes on 28 Jan",
+    "title": "Orbit Studio"
+   },
+   "overridden_parts": [
+    "waed",
+    "jbya",
+    "cniq"
+   ]
+  },
+  {
+   "instance_id": "dmwqan",
+   "component": "StatusGlyph",
+   "component_id": "c0vtntzefe",
+   "props": {
+    "state": "proposal"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "c9cydv",
+   "component": "IconButton",
+   "component_id": "cdo828e39m",
+   "props": {},
+   "overridden_parts": [
+    "irib"
+   ]
+  },
+  {
+   "instance_id": "m9xzbq",
+   "component": "IconButton",
+   "component_id": "cdo828e39m",
+   "props": {},
+   "overridden_parts": [
+    "irib"
+   ]
+  },
+  {
+   "instance_id": "k5nmkr",
+   "component": "PropRow",
+   "component_id": "c9bl0gi5ga",
+   "props": {
+    "label": "Proposal"
+   },
+   "overridden_parts": [
+    "yqle"
+   ]
+  },
+  {
+   "instance_id": "zg1x1z",
+   "component": "PropRow",
+   "component_id": "c9bl0gi5ga",
+   "props": {
+    "label": "Value"
+   },
+   "overridden_parts": [
+    "yqle"
+   ]
+  },
+  {
+   "instance_id": "hsff1d",
+   "component": "PropRow",
+   "component_id": "c9bl0gi5ga",
+   "props": {
+    "label": "Valid until"
+   },
+   "overridden_parts": [
+    "yqle"
+   ]
+  },
+  {
+   "instance_id": "pd7a2d",
+   "component": "PropRow",
+   "component_id": "c9bl0gi5ga",
+   "props": {
+    "label": "Source"
+   },
+   "overridden_parts": [
+    "yqle"
+   ]
+  },
+  {
+   "instance_id": "9xxptd",
+   "component": "PropRow",
+   "component_id": "c9bl0gi5ga",
+   "props": {
+    "label": "Owner"
+   },
+   "overridden_parts": [
+    "yqle"
+   ]
+  },
+  {
+   "instance_id": "0kltiu",
+   "component": "PropRow",
+   "component_id": "c9bl0gi5ga",
+   "props": {
+    "label": "Contact"
+   },
+   "overridden_parts": [
+    "yqle"
+   ]
+  },
+  {
+   "instance_id": "8yyotb",
+   "component": "ActivityItem",
+   "component_id": "cg2o2inw2t",
+   "props": {
+    "action": "Ritika opened version 2 three times",
+    "when": "29 Nov"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "l2h7pz",
+   "component": "ActivityItem",
+   "component_id": "cg2o2inw2t",
+   "props": {
+    "action": "Aryan sent version 2",
+    "initials": "AK",
+    "when": "28 Nov"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "embcrt",
+   "component": "ActivityItem",
+   "component_id": "cg2o2inw2t",
+   "props": {
+    "quote": "Can the loyalty app move to phase 2? We want ordering live before Christmas.",
+    "show-quote": "true"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "qyj0f2",
+   "component": "ActivityItem",
+   "component_id": "cg2o2inw2t",
+   "props": {
+    "action": "Aryan sent version 1",
+    "initials": "AK",
+    "when": "24 Nov"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "cyvxlu",
+   "component": "Button",
+   "component_id": "cvim3d21hc",
+   "props": {
+    "label": "Nudge Ritika"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "txen8k",
+   "component": "Button",
+   "component_id": "cvim3d21hc",
+   "props": {
+    "hint": "↵",
+    "label": "Open",
+    "show-hint": "true",
+    "tone": "primary"
+   },
+   "overridden_parts": []
+  }
+ ]
+}

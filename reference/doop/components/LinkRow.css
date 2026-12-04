@@ -1,0 +1,6 @@
+:where([data-doop-instance="c1q6iyvthk"]) .lk, .lk:where([data-doop-instance="c1q6iyvthk"]) {display:flex;align-items:center;gap:12px;height:48px;padding:0 4px;border-radius:var(--radius-md);color:var(--color-ink-1);font:400 var(--text-md)/1 var(--font-sans);letter-spacing:var(--tracking-tight);text-decoration:none;cursor:pointer}
+:where([data-doop-instance="c1q6iyvthk"]) .lk:hover, .lk:where([data-doop-instance="c1q6iyvthk"]):hover {background:var(--color-raised)}
+:where([data-doop-instance="c1q6iyvthk"]) .lki, .lki:where([data-doop-instance="c1q6iyvthk"]) {display:inline-flex;color:var(--color-ink-3);font-size:16px}
+:where([data-doop-instance="c1q6iyvthk"]) .lkl, .lkl:where([data-doop-instance="c1q6iyvthk"]) {flex:1}
+:where([data-doop-instance="c1q6iyvthk"]) .lkm, .lkm:where([data-doop-instance="c1q6iyvthk"]) {color:var(--color-ink-3);font-size:var(--text-sm)}
+:where([data-doop-instance="c1q6iyvthk"]) .lkc, .lkc:where([data-doop-instance="c1q6iyvthk"]) {width:16px;height:16px;fill:none;stroke:var(--color-ink-4);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}

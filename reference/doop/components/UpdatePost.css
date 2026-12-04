@@ -1,0 +1,12 @@
+:where([data-doop-instance="cced1rvu6e"]) .up, .up:where([data-doop-instance="cced1rvu6e"]) {font-family:var(--font-sans);letter-spacing:var(--tracking-tight);background:var(--color-surface);border-radius:var(--radius-lg);padding:14px 16px}
+:where([data-doop-instance="cced1rvu6e"]) .uph, .uph:where([data-doop-instance="cced1rvu6e"]) {display:flex;align-items:center;gap:8px;font-size:var(--text-sm)}
+:where([data-doop-instance="cced1rvu6e"]) .upg, .upg:where([data-doop-instance="cced1rvu6e"]) {display:inline-flex}
+:where([data-doop-instance="cced1rvu6e"]) .upw, .upw:where([data-doop-instance="cced1rvu6e"]) {font-weight:var(--font-weight-semibold);color:var(--color-state-good)}
+:where([data-doop-instance="cced1rvu6e"]) .up[data-tone=attention] .upw, .up[data-tone=attention]:where([data-doop-instance="cced1rvu6e"]) .upw {color:var(--color-state-attention)}
+:where([data-doop-instance="cced1rvu6e"]) .up[data-tone=bad] .upw, .up[data-tone=bad]:where([data-doop-instance="cced1rvu6e"]) .upw {color:var(--color-state-bad)}
+:where([data-doop-instance="cced1rvu6e"]) .upp, .upp:where([data-doop-instance="cced1rvu6e"]) {color:var(--color-ink-3)}
+:where([data-doop-instance="cced1rvu6e"]) .upp::before, .upp:where([data-doop-instance="cced1rvu6e"])::before {content:"· "}
+:where([data-doop-instance="cced1rvu6e"]) .upb, .upb:where([data-doop-instance="cced1rvu6e"]) {margin:8px 0 0;font-size:var(--text-md);line-height:var(--leading-normal);color:var(--color-ink-1)}
+:where([data-doop-instance="cced1rvu6e"]) .upm, .upm:where([data-doop-instance="cced1rvu6e"]) {display:flex;align-items:center;gap:8px;margin-top:10px;font-size:var(--text-sm);color:var(--color-ink-2)}
+:where([data-doop-instance="cced1rvu6e"]) .upav, .upav:where([data-doop-instance="cced1rvu6e"]) {display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:var(--radius-full);background:var(--color-raised-hover);color:var(--color-ink-2);font:600 9px/1 var(--font-sans)}
+:where([data-doop-instance="cced1rvu6e"]) .upd, .upd:where([data-doop-instance="cced1rvu6e"]) {color:var(--color-ink-3)}

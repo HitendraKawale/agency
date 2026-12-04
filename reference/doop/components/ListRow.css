@@ -1,0 +1,16 @@
+@keyframes lrpulse__c6fbqzp2r5{0%{background:var(--color-raised-hover)}60%,100%{background:transparent}}
+:where([data-doop-instance="c6fbqzp2r5"]) .lr, .lr:where([data-doop-instance="c6fbqzp2r5"]) {position:relative;display:flex;align-items:center;gap:10px;height:38px;padding:0 20px 0 24px;color:var(--color-ink-1);font:400 var(--text-base)/1 var(--font-sans);letter-spacing:var(--tracking-tight);cursor:default}
+:where([data-doop-instance="c6fbqzp2r5"]) .lr:hover, .lr:where([data-doop-instance="c6fbqzp2r5"]):hover, :where([data-doop-instance="c6fbqzp2r5"]) .lr[data-state=hover], .lr[data-state=hover]:where([data-doop-instance="c6fbqzp2r5"]) {background:var(--color-raised)}
+:where([data-doop-instance="c6fbqzp2r5"]) .lr[data-state=focused], .lr[data-state=focused]:where([data-doop-instance="c6fbqzp2r5"]) {background:var(--color-raised)}
+:where([data-doop-instance="c6fbqzp2r5"]) .lrs, .lrs:where([data-doop-instance="c6fbqzp2r5"]) {position:absolute;left:8px;top:50%;width:3px;height:14px;margin-top:-7px;border-radius:2px;background:transparent}
+:where([data-doop-instance="c6fbqzp2r5"]) .lr[data-state=focused] .lrs, .lr[data-state=focused]:where([data-doop-instance="c6fbqzp2r5"]) .lrs {background:var(--color-ink)}
+:where([data-doop-instance="c6fbqzp2r5"]) .lr[data-state=selected], .lr[data-state=selected]:where([data-doop-instance="c6fbqzp2r5"]) {background:var(--color-raised-hover)}
+:where([data-doop-instance="c6fbqzp2r5"]) .lr[data-state=live], .lr[data-state=live]:where([data-doop-instance="c6fbqzp2r5"]) {animation:lrpulse__c6fbqzp2r5 2.4s cubic-bezier(.16,1,.3,1) infinite}
+:where([data-doop-instance="c6fbqzp2r5"]) .lrl, .lrl:where([data-doop-instance="c6fbqzp2r5"]) {display:inline-flex;width:14px}
+:where([data-doop-instance="c6fbqzp2r5"]) .lri, .lri:where([data-doop-instance="c6fbqzp2r5"]) {display:inline-flex;margin-left:-2px}
+:where([data-doop-instance="c6fbqzp2r5"]) .lri:empty, .lri:where([data-doop-instance="c6fbqzp2r5"]):empty {display:none}
+:where([data-doop-instance="c6fbqzp2r5"]) .lrt, .lrt:where([data-doop-instance="c6fbqzp2r5"]) {font-weight:500;color:var(--color-ink);white-space:nowrap}
+:where([data-doop-instance="c6fbqzp2r5"]) .lrsub, .lrsub:where([data-doop-instance="c6fbqzp2r5"]) {color:var(--color-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+:where([data-doop-instance="c6fbqzp2r5"]) .lrsp, .lrsp:where([data-doop-instance="c6fbqzp2r5"]) {flex:1}
+:where([data-doop-instance="c6fbqzp2r5"]) .lrr, .lrr:where([data-doop-instance="c6fbqzp2r5"]) {display:inline-flex;align-items:center;gap:10px}
+:where([data-doop-instance="c6fbqzp2r5"]) .lrm, .lrm:where([data-doop-instance="c6fbqzp2r5"]) {width:60px;text-align:right;color:var(--color-ink-3);font-size:var(--text-sm);font-variant-numeric:tabular-nums;white-space:nowrap}

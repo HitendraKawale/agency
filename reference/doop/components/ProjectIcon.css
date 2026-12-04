@@ -1,0 +1,5 @@
+:where([data-doop-instance="ccgi1b1wsj"]) .pi, .pi:where([data-doop-instance="ccgi1b1wsj"]) {display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:4px;overflow:hidden;flex:none;background:var(--color-raised-hover)}
+:where([data-doop-instance="ccgi1b1wsj"]) .pi[data-size=xs], .pi[data-size=xs]:where([data-doop-instance="ccgi1b1wsj"]) {width:14px;height:14px;border-radius:3px}
+:where([data-doop-instance="ccgi1b1wsj"]) .pi[data-size=lg], .pi[data-size=lg]:where([data-doop-instance="ccgi1b1wsj"]) {width:28px;height:28px;border-radius:7px}
+:is(.pi svg):where([data-doop-instance="ccgi1b1wsj"], [data-doop-instance="ccgi1b1wsj"] *), :is(.pi img):where([data-doop-instance="ccgi1b1wsj"], [data-doop-instance="ccgi1b1wsj"] *) {display:block;width:100%;height:100%}
+:where([data-doop-instance="ccgi1b1wsj"]) .pi:empty::after, .pi:where([data-doop-instance="ccgi1b1wsj"]):empty::after {content:"";width:40%;height:40%;border-radius:2px;background:var(--color-ink-4)}

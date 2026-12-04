@@ -112,6 +112,39 @@
   --text-blog--font-weight: 500;
 }
 
+/* The platform (/admin, /c) uses the names from the Doop canvas "blank platform — dashboards", pinned in
+   reference/doop/tokens.css. Where the site already has the colour, the Doop name points at the site's token
+   and the hex stays in one place. raised, raised-hover and ink to ink-4 are the same names on both sides.
+   `node scripts/doop-sync.mjs --check` resolves each pair and fails if a value drifts from the pin. */
+@theme static {
+  --color-ground: var(--color-noir);
+  --color-surface: var(--color-tile);
+  --color-overlay: var(--color-tile-hover);
+  --color-paper: var(--color-sandpaper);
+  /* state colours are the heat ramp; colour marks state and always sits next to its word */
+  --color-state-new: var(--color-heat-sky);
+  --color-state-sent: var(--color-heat-blue);
+  --color-state-attention: var(--color-heat-yellow);
+  --color-state-good: var(--color-heat-mint);
+  --color-state-bad: var(--color-heat-red);
+  --color-state-off: var(--color-ink-4);
+  /* not on the site yet */
+  --color-field-edge: #333333; /* an input's edge, the only border the platform draws */
+  --color-paper-ink: #171616; /* text on proposal and invoice paper */
+  --color-tint: rgb(255 255 255 / 0.06); /* chip and key fills that read on any surface */
+  --color-glyph-ring: currentColor;
+}
+
+/* Mono theme, kept beside the colour default: state is shown by tone of grey. */
+:root[data-doop-theme="mono"] {
+  --color-state-new: var(--color-ink-3);
+  --color-state-sent: var(--color-ink-2);
+  --color-state-attention: var(--color-ink);
+  --color-state-good: var(--color-ink);
+  --color-state-bad: var(--color-ink);
+  --color-glyph-ring: var(--color-ink-3);
+}
+
 /* basement's row hover (.with-diagonal-lines): 10% white diagonals drifting 64px every 6s. The
    element needs `relative`; the hatch fills it from a 64px-larger box so the drift never shows an edge. */
 @theme {

@@ -1,9 +1,6 @@
 import { Analytics } from "@vercel/analytics/next";
 import type { Metadata } from "next";
 import { Fraunces, Geist, Geist_Mono } from "next/font/google";
-import { SmoothScroll } from "@/components/motion/smooth-scroll";
-import { Realtime } from "@/components/realtime/realtime";
-import { CursorSynth } from "@/components/sound/cursor-synth";
 import { site } from "@/content/home";
 import "./globals.css";
 
@@ -31,9 +28,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       {/* extensions such as Grammarly write attributes onto <body> before React hydrates */}
       <body suppressHydrationWarning>
         {children}
-        <SmoothScroll />
-        <Realtime />
-        <CursorSynth />
         <Analytics />
       </body>
     </html>

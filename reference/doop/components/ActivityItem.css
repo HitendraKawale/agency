@@ -1,0 +1,6 @@
+:where([data-doop-instance="cg2o2inw2t"]) .ai, .ai:where([data-doop-instance="cg2o2inw2t"]) {list-style:none;display:flex;gap:10px;font:400 var(--text-base)/1.45 var(--font-sans);letter-spacing:var(--tracking-tight)}
+:where([data-doop-instance="cg2o2inw2t"]) .aiav, .aiav:where([data-doop-instance="cg2o2inw2t"]) {display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;margin-top:1px;border-radius:var(--radius-full);background:var(--color-raised-hover);color:var(--color-ink-2);font:600 9px/1 var(--font-sans);flex:none}
+:where([data-doop-instance="cg2o2inw2t"]) .aib, .aib:where([data-doop-instance="cg2o2inw2t"]) {min-width:0}
+:where([data-doop-instance="cg2o2inw2t"]) .aia, .aia:where([data-doop-instance="cg2o2inw2t"]) {color:var(--color-ink-1)}
+:where([data-doop-instance="cg2o2inw2t"]) .aiw, .aiw:where([data-doop-instance="cg2o2inw2t"]) {color:var(--color-ink-3)}
+:where([data-doop-instance="cg2o2inw2t"]) .aiq, .aiq:where([data-doop-instance="cg2o2inw2t"]) {margin:6px 0 0;padding:10px 12px;border-radius:var(--radius-md);background:var(--color-tint);color:var(--color-ink-2)}

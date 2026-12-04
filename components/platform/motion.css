@@ -1,0 +1,332 @@
+/* Platform motion. Loaded after platform.css, which is generated verbatim from the Doop components.
+   Every value is a custom property from lib/platform/motion.ts (set on the platform root).
+
+   Rules: transform and opacity only, 80 to 200ms for microinteractions, no row entrance animation, no page
+   transitions. A tone change fades an overlay in, it never transitions a colour. Reduced motion removes
+   every distance and scale (the vars below go to 0 and 1), so only opacity moves.
+
+   Doop rules this file overrides, and why:
+     Button   transition: background .12s          a colour transition; press scales instead
+     ListRow  lrpulse keyframes on background       a colour animation; an overlay fades instead
+     ListRow  selected and focused set background   a colour change; an overlay fades in
+     ListRow  .lrs focus tick is a static bar       it scales in over --m-focus-tick
+     Toggle   transition: background                a colour transition; the on-track is an overlay
+     Toggle   knob background and its transition    the same, on the knob */
+
+/* The root sets the --m-* values inline (lib/platform/motion.ts), and an inline value beats this sheet, so the
+   reduction is declared on every descendant: the animated elements are all below the root. */
+@media (prefers-reduced-motion: reduce) {
+  .pf *,
+  .pf-layer * {
+    --m-rise: 0px;
+    --m-slide: 0px;
+    --m-sheet-rise: 0px;
+    --m-press-scale: 1;
+    --m-pop-scale: 1;
+    --m-tick-from: 1;
+    --m-flash-scale: 1;
+  }
+}
+
+/* ---- Button: press ------------------------------------------------------------------------------- */
+.pf .btn[data-pf="Button"],
+.pf .ib[data-pf="IconButton"] {
+  transition: transform var(--m-press) var(--m-ease);
+}
+.pf .btn[data-pf="Button"]:active,
+.pf .ib[data-pf="IconButton"]:active {
+  transform: scale(var(--m-press-scale));
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf .btn[data-pf="Button"],
+  .pf .ib[data-pf="IconButton"] {
+    transition: opacity var(--m-press) linear;
+  }
+  .pf .btn[data-pf="Button"]:active,
+  .pf .ib[data-pf="IconButton"]:active {
+    opacity: 0.7;
+  }
+}
+
+/* ---- Kbd: flash when its key is pressed (remounted with data-flash to replay) --------------------- */
+.pf .kbd[data-flash],
+.pf .bk[data-flash] {
+  animation: pf-flash var(--m-kbd-flash) var(--m-ease);
+}
+@keyframes pf-flash {
+  from {
+    transform: scale(var(--m-flash-scale));
+    opacity: 0.35;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+/* ---- ListRow: cursor tick, selected tone, live pulse ---------------------------------------------- */
+.pf .lr[data-pf="ListRow"] {
+  isolation: isolate;
+  animation: none;
+}
+.pf .lr[data-pf="ListRow"] .lrs {
+  background: var(--color-ink);
+  opacity: 0;
+  transform: scaleY(var(--m-tick-from));
+  transition:
+    opacity var(--m-focus-tick) linear,
+    transform var(--m-focus-tick) var(--m-ease);
+}
+.pf .lr[data-pf="ListRow"][data-focused="true"] {
+  background: var(--color-raised);
+}
+.pf .lr[data-pf="ListRow"][data-focused="true"] .lrs {
+  opacity: 1;
+  transform: none;
+}
+/* ::before is the selected tone and ::after is the live pulse; both sit under the row's content */
+.pf .lr[data-pf="ListRow"]::before,
+.pf .lr[data-pf="ListRow"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--color-raised-hover);
+  opacity: 0;
+}
+.pf .lr[data-pf="ListRow"]::before {
+  transition: opacity var(--m-select) linear;
+}
+.pf .lr[data-pf="ListRow"][data-state="selected"] {
+  background: var(--color-raised);
+}
+.pf .lr[data-pf="ListRow"][data-state="selected"]::before {
+  opacity: 1;
+}
+/* a Room push: the changed row flashes and fades. Nothing moves */
+.pf .lr[data-pf="ListRow"][data-state="live"] {
+  animation: none;
+}
+.pf .lr[data-pf="ListRow"][data-state="live"]::after {
+  animation: pf-pulse var(--m-live) var(--m-ease) both;
+}
+@keyframes pf-pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* ---- Toggle: the track and knob tone are overlays, only the knob moves ----------------------------- */
+.pf .tg[data-pf="Toggle"],
+.pf .tg[data-pf="Toggle"][data-on="true"] {
+  background: var(--color-raised-hover);
+  transition: none;
+  isolation: isolate;
+}
+.pf .tg[data-pf="Toggle"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--color-ink-2);
+  opacity: 0;
+  transition: opacity var(--m-toggle) linear;
+}
+.pf .tg[data-pf="Toggle"][data-on="true"]::before {
+  opacity: 1;
+}
+.pf .tg[data-pf="Toggle"] .tgk,
+.pf .tg[data-pf="Toggle"][data-on="true"] .tgk {
+  background: var(--color-ink-3);
+  transition: transform var(--m-toggle) var(--m-ease);
+}
+.pf .tg[data-pf="Toggle"] .tgk::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--color-ground);
+  opacity: 0;
+  transition: opacity var(--m-toggle) linear;
+}
+.pf .tg[data-pf="Toggle"][data-on="true"] .tgk::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf .tg[data-pf="Toggle"] .tgk {
+    transition: none;
+  }
+}
+
+/* ---- Menus, popovers: open from their trigger (Base UI sets --transform-origin) ------------------- */
+.pf-pop {
+  transform-origin: var(--transform-origin, top center);
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--m-menu-open) linear,
+    transform var(--m-menu-open) var(--m-ease);
+}
+.pf-pop[data-starting-style],
+.pf-pop[data-ending-style] {
+  opacity: 0;
+  transform: scale(var(--m-pop-scale));
+}
+.pf-pop[data-ending-style] {
+  transition-duration: var(--m-menu-close);
+}
+
+/* ---- Tooltips: fade only. Inside the delay group the next one appears at once (data-instant) ------ */
+.pf-tip {
+  opacity: 1;
+  transition: opacity var(--m-tooltip) linear;
+}
+.pf-tip[data-starting-style],
+.pf-tip[data-ending-style] {
+  opacity: 0;
+}
+.pf-tip[data-instant] {
+  transition-duration: 0ms;
+}
+
+/* ---- Peek: slides in from the right with a fade; the list stays where it is ----------------------- */
+.pf-peek {
+  opacity: 0;
+  transform: translateX(var(--m-slide));
+  transition:
+    opacity var(--m-peek) var(--m-ease),
+    transform var(--m-peek) var(--m-ease);
+}
+.pf-peek[data-open="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---- Bulk bar: rises from the bottom --------------------------------------------------------------- */
+.pf-bulk {
+  opacity: 0;
+  transform: translateY(calc(var(--m-rise) * 3));
+  transition:
+    opacity var(--m-overlay-open) var(--m-ease),
+    transform var(--m-overlay-open) var(--m-ease);
+}
+.pf-bulk[data-open="true"] {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---- Status glyph: the old state fades out, the new one fades in ---------------------------------- */
+.pf-morph {
+  position: relative;
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+}
+.pf-morph > .sg {
+  animation: pf-morph-in var(--m-property) var(--m-ease) both;
+}
+.pf-morph[data-still] > .sg {
+  animation: none;
+}
+.pf-morph > .sg[data-leaving] {
+  position: absolute;
+  inset: 0;
+  animation: pf-morph-out var(--m-property) var(--m-ease) both;
+}
+@keyframes pf-morph-in {
+  from {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+@keyframes pf-morph-out {
+  to {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  @keyframes pf-morph-in {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes pf-morph-out {
+    to {
+      opacity: 0;
+    }
+  }
+}
+
+/* ---- Rolling totals: each digit is a strip of 0 to 9 that slides to its value ---------------------- */
+.pf-roll {
+  display: inline-flex;
+  font-variant-numeric: tabular-nums;
+}
+.pf-roll-d {
+  display: inline-block;
+  height: 1.2em;
+  line-height: 1.2em;
+  overflow: hidden;
+}
+.pf-roll-s {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--d) * -1.2em));
+  transition: transform var(--m-roll) var(--m-ease);
+}
+.pf-roll[data-still] .pf-roll-s {
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-roll-s {
+    transition: none;
+  }
+}
+
+/* ---- Sheet: the phone's peek and dialogs rise from the bottom ------------------------------------- */
+.pf-sheet {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--m-sheet) var(--m-ease),
+    transform var(--m-sheet) var(--m-ease);
+}
+.pf-sheet[data-starting-style],
+.pf-sheet[data-ending-style] {
+  opacity: 0;
+  transform: translateY(var(--m-sheet-rise));
+}
+.pf-sheet-backdrop {
+  opacity: 1;
+  transition: opacity var(--m-sheet) linear;
+}
+.pf-sheet-backdrop[data-starting-style],
+.pf-sheet-backdrop[data-ending-style] {
+  opacity: 0;
+}
+
+/* ---- Optimistic send: my message appears at once, marked "Sending" until the server confirms ------ */
+.pf .msg[data-pf="Message"][data-state="sending"] {
+  animation: pf-send var(--m-send) var(--m-ease) both;
+}
+@keyframes pf-send {
+  from {
+    opacity: 0;
+    transform: translateY(var(--m-rise));
+  }
+}
+/* F and P: the verdict under the message fades in where it lands */
+.pf .msg[data-pf="Message"]:is([data-state="fix"], [data-state="priced"]) .mv {
+  animation: pf-fade var(--m-property) linear both;
+}
+@keyframes pf-fade {
+  from {
+    opacity: 0;
+  }
+}

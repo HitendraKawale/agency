@@ -1,0 +1,6 @@
+:where([data-doop-instance="ci133pfd72"]) .wc, .wc:where([data-doop-instance="ci133pfd72"]) {background:var(--color-surface);border-radius:var(--radius-lg);padding:18px 18px 16px;font-family:var(--font-sans);letter-spacing:var(--tracking-tight)}
+:where([data-doop-instance="ci133pfd72"]) .wct, .wct:where([data-doop-instance="ci133pfd72"]) {display:flex;align-items:center;gap:10px}
+:where([data-doop-instance="ci133pfd72"]) .wct h3, .wct:where([data-doop-instance="ci133pfd72"]) h3 {margin:0;font-size:var(--text-md);font-weight:var(--font-weight-semibold);color:var(--color-ink)}
+:where([data-doop-instance="ci133pfd72"]) .wcg, .wcg:where([data-doop-instance="ci133pfd72"]) {display:inline-flex}
+:where([data-doop-instance="ci133pfd72"]) .wcb, .wcb:where([data-doop-instance="ci133pfd72"]) {margin:6px 0 0 24px;font-size:var(--text-md);line-height:var(--leading-normal);color:var(--color-ink-2)}
+:where([data-doop-instance="ci133pfd72"]) .wca, .wca:where([data-doop-instance="ci133pfd72"]) {margin:14px 0 0 24px;display:flex;gap:8px}

@@ -1,0 +1,655 @@
+/* Layout and overlays for /admin and /c: the parts of the Doop frames that are page structure rather than
+   components (the sidebar, the inset work area, the peek, the Display options popover). Measurements are
+   read from the frames "A2 Pipeline" and "A2 Pipeline, favicons + Display options" in reference/doop/frames.
+   No borders anywhere except inputs. Depth is tone, and the popover's shadow. */
+
+.pf-root {
+  display: flex;
+  height: 100dvh;
+  background: var(--color-ground);
+  color: var(--color-ink-1);
+  font-family: var(--font-sans);
+  letter-spacing: var(--tracking-tight);
+  -webkit-font-smoothing: antialiased;
+  /* the sans and mono families come from next/font; Doop names them "Geist" and "Geist Mono" */
+  --font-mono: var(--font-geist-mono-ui), "Geist Mono", monospace;
+}
+.pf,
+.pf-pop,
+.pf-tip {
+  font-family: var(--font-sans);
+  --font-mono: var(--font-geist-mono-ui), "Geist Mono", monospace;
+}
+.pf :focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* sidebar: on the ground, dimmer than the work area */
+.pf-side {
+  width: 232px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 10px 12px 12px;
+  gap: 2px;
+}
+.pf-brand {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 4px 0 8px;
+  margin-bottom: 8px;
+}
+.pf-brand img {
+  height: 13px;
+  width: auto;
+  opacity: 0.92;
+}
+.pf-gap {
+  height: 14px;
+}
+.pf-grow {
+  flex: 1;
+}
+.pf-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 8px;
+  color: var(--color-ink-2);
+  font-size: var(--text-base);
+}
+
+/* the work area: one step lighter than the ground, rounded, never bordered */
+.pf-main {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  margin: 8px 8px 8px 0;
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+  display: flex;
+  overflow: hidden;
+}
+.pf-page {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pf-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 48px;
+  padding: 0 12px 0 24px;
+  flex: none;
+}
+.pf-head h1 {
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  margin-right: 12px;
+}
+.pf-head .pf-grow {
+  min-width: 0;
+}
+.pf-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 72px;
+}
+.pf-empty {
+  padding: 48px 24px;
+  color: var(--color-ink-3);
+  font-size: var(--text-base);
+}
+.pf-menu-btn {
+  display: none;
+  position: fixed;
+  top: 10px;
+  left: 8px;
+  z-index: 10;
+}
+.pf-sheet {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 60;
+  max-height: 85dvh;
+  overflow-y: auto;
+  padding: 12px 12px 20px;
+  background: var(--color-overlay);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow: 0 -18px 48px rgb(0 0 0 / 0.5);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pf-sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 59;
+  background: rgb(0 0 0 / 0.5);
+}
+
+/* group headers stay at the top of the scroll area while their rows pass under them */
+.pf-scroll .gh {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+.pf-subhead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 20px 0 48px;
+  color: var(--color-ink-3);
+  font-size: var(--text-sm);
+}
+
+/* list rows that are links or have extra columns */
+.pf .lr {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pf .lr .lrr .amt {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  font-variant-numeric: tabular-nums;
+  width: 84px;
+  text-align: right;
+}
+.pf .lr .lrr .amt-none {
+  color: var(--color-ink-4);
+}
+
+/* peek: a column beside the list */
+.pf-peek-col {
+  width: 400px;
+  flex: none;
+  margin: 8px;
+  background: var(--color-overlay);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.pf-peek-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 10px 0 20px;
+  color: var(--color-ink-2);
+  font-size: var(--text-base);
+  flex: none;
+}
+.pf-peek-title {
+  padding: 8px 20px 0;
+}
+.pf-peek-title h2 {
+  font-size: var(--text-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-display);
+  color: var(--color-ink);
+  line-height: var(--leading-tight);
+}
+.pf-peek-title p {
+  margin-top: 6px;
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-2);
+}
+.pf-peek-props {
+  padding: 18px 20px 0;
+  display: flex;
+  flex-direction: column;
+}
+.pf-peek-props .mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.pf-peek-props .dim {
+  color: var(--color-ink-3);
+}
+.pf-peek-activity {
+  padding: 22px 20px 0;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+.pf-peek-activity > p {
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+  margin-bottom: 10px;
+}
+.pf-peek-activity ol {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pf-peek-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 14px 16px;
+  flex: none;
+}
+
+/* bulk bar: appears over the list's bottom edge when rows are selected */
+.pf-bulk {
+  position: absolute;
+  left: 50%;
+  bottom: 16px;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 40px;
+  padding: 0 8px 0 14px;
+  background: var(--color-overlay);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  color: var(--color-ink-1);
+  font-size: var(--text-base);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.pf-bulk[data-open="true"] {
+  pointer-events: auto;
+}
+.pf-bulk .amt {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+
+/* popovers, menus and tooltips (portalled; they carry .pf) */
+.pop {
+  background: var(--color-overlay);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.55);
+  color: var(--color-ink-1);
+  outline: 0;
+}
+.pop-display {
+  width: 330px;
+  padding: 12px 14px 14px;
+}
+.pop-menu {
+  min-width: 200px;
+  padding: 6px;
+  border-radius: var(--radius-md);
+}
+.pf .seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--radius-md);
+  background: var(--color-tint);
+}
+.pf .seg > * {
+  flex: 1;
+  display: flex;
+}
+.pf .seg .vt {
+  flex: 1;
+  justify-content: center;
+}
+.pf .lbl {
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+  margin: 14px 0 8px;
+}
+.pf .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pf .pop-foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 16px;
+}
+.pf .tc {
+  border: 0;
+  background: transparent;
+}
+.pf .tc[data-on="true"] {
+  background: var(--color-raised-hover);
+}
+.pf .sel {
+  border: 0;
+}
+.pf .tg {
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.pf .vt {
+  border: 0;
+  background: transparent;
+  text-decoration: none;
+}
+.pf .vt[data-active="true"] {
+  background: var(--color-raised);
+}
+.pf .menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-base);
+  color: var(--color-ink-2);
+  cursor: default;
+  outline: 0;
+  user-select: none;
+}
+.pf .menu-item .grow {
+  flex: 1;
+}
+.pf .menu-item[data-highlighted] {
+  background: var(--color-raised);
+  color: var(--color-ink);
+}
+.pf .option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-base);
+  color: var(--color-ink-2);
+  outline: 0;
+  cursor: default;
+}
+.pf .option[data-highlighted] {
+  background: var(--color-raised);
+  color: var(--color-ink);
+}
+.pf .option .grow {
+  flex: 1;
+}
+.tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 26px;
+  padding: 0 8px;
+  background: var(--color-overlay);
+  border-radius: var(--radius-sm);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  color: var(--color-ink-1);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+.pf .sr-only,
+.pf-root .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* phone: the sidebar becomes a sheet, and the peek covers the page as a sheet */
+@media (max-width: 899px) {
+  .pf-peek-col {
+    position: absolute;
+    inset: auto 0 0 0;
+    width: auto;
+    margin: 0;
+    max-height: 78%;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    z-index: 5;
+    box-shadow: 0 -18px 48px rgb(0 0 0 / 0.5);
+  }
+  .pf-peek-col.pf-peek {
+    transform: translateY(var(--m-sheet-rise));
+    transition-duration: var(--m-sheet);
+  }
+  .pf-peek-col.pf-peek[data-open="true"] {
+    transform: none;
+  }
+}
+@media (max-width: 767px) {
+  .pf-side {
+    display: none;
+  }
+  .pf-main {
+    margin: 0;
+    border-radius: 0;
+  }
+  .pf-menu-btn {
+    display: inline-flex;
+  }
+  .pf-head {
+    padding-left: 44px;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .pf-head h1 {
+    margin-right: 4px;
+  }
+  .pf .lr {
+    padding-left: 20px;
+  }
+  /* a phone row keeps the name, a state chip and the date; the rest is in the peek */
+  .pf .lr .lrsub,
+  .pf .lr .lrr .amt,
+  .pf .lr .lrr .av,
+  .pf .lr .lrr .chip[data-tone="none"] {
+    display: none;
+  }
+  .pf .lr .lrsp {
+    min-width: 8px;
+  }
+  .pf .gh {
+    padding-left: 20px;
+  }
+  .pf-bulk {
+    bottom: 12px;
+  }
+}
+
+/* rows scroll under the sticky group header, so the cursor scrolls them clear of it */
+.pf .lr {
+  scroll-margin-top: 34px;
+  scroll-margin-bottom: 72px;
+}
+
+/* portalled overlays sit above the sticky group headers (z-index 2) */
+.pf-layer {
+  z-index: 50;
+}
+/* an icon button whose popover is open */
+.pf .ib[aria-pressed="true"] {
+  background: var(--color-raised-hover);
+  color: var(--color-ink);
+}
+
+/* ---- A1 Inbox: the list beside the thread (Doop frame "A1 Inbox") ------------------------------- */
+.pf-inbox-list {
+  width: 560px;
+  flex: none;
+}
+.pf-thread {
+  flex: 1;
+  min-width: 0;
+  margin: 8px;
+  background: var(--color-overlay);
+  border-radius: var(--radius-lg);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.pf-thread-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 10px 0 20px;
+  flex: none;
+}
+.pf-thread-head .t {
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+.pf-thread-head .l {
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+  white-space: nowrap;
+}
+.pf-back {
+  display: none;
+}
+.pf .k {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.pf button.k {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
+.pf button.k:hover {
+  color: var(--color-ink);
+}
+.pf-thread-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px 24px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+/* the message the item is about: a raised block with its keys under it */
+.pf-focus-msg {
+  margin: 0 -12px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-raised);
+}
+.pf-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 12px 0 0 28px;
+}
+.pf-event {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-1);
+}
+.pf-event .sg {
+  margin-top: 4px;
+}
+.pf-event .dim {
+  color: var(--color-ink-3);
+  font-size: var(--text-sm);
+}
+.pf-thread-foot {
+  padding: 12px 16px 16px;
+  flex: none;
+}
+.pf-tabs {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.pf-menu-label {
+  padding: 6px 8px 4px;
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+/* the composer's field is a real textarea; the input border is the one edge the platform draws */
+/* two 16px lines: the field is the frame's 56px with its padding and edge */
+.pf .cmpp.pf-ta {
+  height: 32px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-ink-1);
+  font-family: inherit;
+  line-height: 16px;
+  letter-spacing: inherit;
+  resize: none;
+}
+.pf .cmpp.pf-ta::placeholder {
+  color: var(--color-ink-3);
+}
+.pf .cmpf:focus-within {
+  border-color: var(--color-ink-4);
+}
+.pf .cmps:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* below 900px the list and the thread take turns: a row opens its thread, Back returns to the list */
+@media (max-width: 899px) {
+  .pf-inbox-list {
+    width: auto;
+    flex: 1;
+  }
+  .pf-inbox-list[data-thread-open="true"],
+  .pf-thread[data-thread-open="false"] {
+    display: none;
+  }
+  .pf-thread {
+    margin: 0;
+    border-radius: 0;
+  }
+  .pf-back {
+    display: inline-flex;
+  }
+}
+@media (max-width: 767px) {
+  .pf-thread-head {
+    padding-left: 44px;
+    gap: 8px;
+  }
+  /* the kind of thread gives way to the owner and the reply time */
+  .pf-thread-head .l {
+    display: none;
+  }
+  .pf-thread-head .t {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pf-thread-body {
+    padding: 8px 16px 16px;
+  }
+}

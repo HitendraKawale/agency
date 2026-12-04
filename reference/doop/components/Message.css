@@ -1,0 +1,17 @@
+:where([data-doop-instance="cegzkxjnes"]) .msg, .msg:where([data-doop-instance="cegzkxjnes"]) {font-family:var(--font-sans);letter-spacing:var(--tracking-tight);padding:2px 0}
+:where([data-doop-instance="cegzkxjnes"]) .mh, .mh:where([data-doop-instance="cegzkxjnes"]) {display:flex;align-items:center;gap:8px;font-size:var(--text-sm)}
+:where([data-doop-instance="cegzkxjnes"]) .mav, .mav:where([data-doop-instance="cegzkxjnes"]) {display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:var(--radius-full);background:var(--color-raised-hover);color:var(--color-ink-2);font:600 9px/1 var(--font-sans);flex:none}
+:where([data-doop-instance="cegzkxjnes"]) .ma, .ma:where([data-doop-instance="cegzkxjnes"]) {color:var(--color-ink-1);font-weight:var(--font-weight-medium)}
+:where([data-doop-instance="cegzkxjnes"]) .mw, .mw:where([data-doop-instance="cegzkxjnes"]) {color:var(--color-ink-3);font-variant-numeric:tabular-nums}
+:where([data-doop-instance="cegzkxjnes"]) .manc, .manc:where([data-doop-instance="cegzkxjnes"]) {display:inline-flex;margin-left:auto}
+:where([data-doop-instance="cegzkxjnes"]) .manc:empty, .manc:where([data-doop-instance="cegzkxjnes"]):empty {display:none}
+:where([data-doop-instance="cegzkxjnes"]) .mb, .mb:where([data-doop-instance="cegzkxjnes"]) {margin:6px 0 0 28px;font-size:var(--text-md);line-height:var(--leading-normal);color:var(--color-ink-1)}
+:where([data-doop-instance="cegzkxjnes"]) .mv, .mv:where([data-doop-instance="cegzkxjnes"]) {display:none;align-items:center;gap:8px;margin:8px 0 0 28px;font-size:var(--text-sm);color:var(--color-ink-2)}
+:where([data-doop-instance="cegzkxjnes"]) .mv::before, .mv:where([data-doop-instance="cegzkxjnes"])::before {content:"";width:6px;height:6px;border-radius:9999px;flex:none}
+:where([data-doop-instance="cegzkxjnes"]) .msg[data-state=fix] .mv, .msg[data-state=fix]:where([data-doop-instance="cegzkxjnes"]) .mv, :where([data-doop-instance="cegzkxjnes"]) .msg[data-state=priced] .mv, .msg[data-state=priced]:where([data-doop-instance="cegzkxjnes"]) .mv {display:flex}
+:where([data-doop-instance="cegzkxjnes"]) .msg[data-state=fix] .mv::before, .msg[data-state=fix]:where([data-doop-instance="cegzkxjnes"]) .mv::before {background:var(--color-state-good)}
+:where([data-doop-instance="cegzkxjnes"]) .msg[data-state=priced] .mv::before, .msg[data-state=priced]:where([data-doop-instance="cegzkxjnes"]) .mv::before {background:var(--color-state-attention)}
+:where([data-doop-instance="cegzkxjnes"]) .msg[data-state=sending] .mw::after, .msg[data-state=sending]:where([data-doop-instance="cegzkxjnes"]) .mw::after {content:" · Sending"}
+:where([data-doop-instance="cegzkxjnes"]) .msg[data-state=sending] .mb, .msg[data-state=sending]:where([data-doop-instance="cegzkxjnes"]) .mb {color:var(--color-ink-2)}
+:where([data-doop-instance="cegzkxjnes"]) .msg[data-state=note], .msg[data-state=note]:where([data-doop-instance="cegzkxjnes"]) {background:var(--color-tint);border-radius:var(--radius-md);padding:10px 12px}
+:where([data-doop-instance="cegzkxjnes"]) .msg[data-state=note] .ma::after, .msg[data-state=note]:where([data-doop-instance="cegzkxjnes"]) .ma::after {content:" · crew note, client never sees this";color:var(--color-ink-3);font-weight:var(--font-weight-normal)}

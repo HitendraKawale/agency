@@ -1,0 +1,10 @@
+:where([data-doop-instance="cvim3d21hc"]) .btn, .btn:where([data-doop-instance="cvim3d21hc"]) {position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:28px;padding:0 10px;border:0;border-radius:var(--radius-sm);font:500 var(--text-base)/1 var(--font-sans);letter-spacing:var(--tracking-tight);cursor:pointer;white-space:nowrap;background:var(--color-raised);color:var(--color-ink-1);transition:background .12s}
+:where([data-doop-instance="cvim3d21hc"]) .btn:hover, .btn:where([data-doop-instance="cvim3d21hc"]):hover {background:var(--color-raised-hover)}
+:where([data-doop-instance="cvim3d21hc"]) .btn[data-tone=primary], .btn[data-tone=primary]:where([data-doop-instance="cvim3d21hc"]) {background:var(--color-ink);color:var(--color-ground)}
+:where([data-doop-instance="cvim3d21hc"]) .btn[data-tone=primary]:hover, .btn[data-tone=primary]:where([data-doop-instance="cvim3d21hc"]):hover {background:var(--color-ink-1)}
+:where([data-doop-instance="cvim3d21hc"]) .btn[data-tone=ghost], .btn[data-tone=ghost]:where([data-doop-instance="cvim3d21hc"]) {background:transparent;color:var(--color-ink-2)}
+:where([data-doop-instance="cvim3d21hc"]) .btn[data-tone=ghost]:hover, .btn[data-tone=ghost]:where([data-doop-instance="cvim3d21hc"]):hover {background:var(--color-raised)}
+:where([data-doop-instance="cvim3d21hc"]) .btn[data-size=md], .btn[data-size=md]:where([data-doop-instance="cvim3d21hc"]) {height:32px;padding:0 12px;font-size:var(--text-control);border-radius:var(--radius-sm)}
+:where([data-doop-instance="cvim3d21hc"]) .btn[data-size=md]::after, .btn[data-size=md]:where([data-doop-instance="cvim3d21hc"])::after {content:'';position:absolute;inset:-6px -2px}
+:where([data-doop-instance="cvim3d21hc"]) .bk, .bk:where([data-doop-instance="cvim3d21hc"]) {font:500 var(--text-xs)/1 var(--font-mono);color:var(--color-ink-3);text-transform:uppercase}
+:where([data-doop-instance="cvim3d21hc"]) .btn[data-tone=primary] .bk, .btn[data-tone=primary]:where([data-doop-instance="cvim3d21hc"]) .bk {color:var(--color-ink-3)}

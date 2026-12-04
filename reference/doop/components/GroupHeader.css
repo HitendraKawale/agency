@@ -1,0 +1,5 @@
+:where([data-doop-instance="chj47afyh8"]) .gh, .gh:where([data-doop-instance="chj47afyh8"]) {display:flex;align-items:center;gap:10px;height:34px;padding:0 20px 0 24px;background:var(--color-overlay);color:var(--color-ink-2);font:500 var(--text-base)/1 var(--font-sans);letter-spacing:var(--tracking-tight)}
+:where([data-doop-instance="chj47afyh8"]) .ghg, .ghg:where([data-doop-instance="chj47afyh8"]) {display:inline-flex}
+:where([data-doop-instance="chj47afyh8"]) .ghc, .ghc:where([data-doop-instance="chj47afyh8"]) {color:var(--color-ink-3)}
+:where([data-doop-instance="chj47afyh8"]) .ghs, .ghs:where([data-doop-instance="chj47afyh8"]) {flex:1}
+:where([data-doop-instance="chj47afyh8"]) .ght, .ght:where([data-doop-instance="chj47afyh8"]) {font:500 var(--text-sm)/1 var(--font-mono);color:var(--color-ink-3);font-variant-numeric:tabular-nums}

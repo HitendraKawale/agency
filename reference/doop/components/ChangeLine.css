@@ -1,0 +1,9 @@
+:where([data-doop-instance="cpo2f5j6mt"]) .cl, .cl:where([data-doop-instance="cpo2f5j6mt"]) {display:grid;grid-template-columns:84px 1fr;grid-template-rows:auto auto;column-gap:12px;row-gap:2px;padding:10px 0;font-family:var(--font-sans);letter-spacing:var(--tracking-tight)}
+:where([data-doop-instance="cpo2f5j6mt"]) .cll, .cll:where([data-doop-instance="cpo2f5j6mt"]) {grid-row:1/3;font-size:var(--text-sm);color:var(--color-ink-3);padding-top:2px}
+:where([data-doop-instance="cpo2f5j6mt"]) .clv, .clv:where([data-doop-instance="cpo2f5j6mt"]) {display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+:where([data-doop-instance="cpo2f5j6mt"]) .clb, .clb:where([data-doop-instance="cpo2f5j6mt"]) {font-size:var(--text-md);color:var(--color-ink-3);text-decoration:line-through;text-decoration-color:var(--color-ink-4)}
+:where([data-doop-instance="cpo2f5j6mt"]) .cla, .cla:where([data-doop-instance="cpo2f5j6mt"]) {font-size:var(--text-md);color:var(--color-ink);font-weight:var(--font-weight-medium)}
+:where([data-doop-instance="cpo2f5j6mt"]) .cld, .cld:where([data-doop-instance="cpo2f5j6mt"]) {font-size:var(--text-sm);color:var(--color-ink-2)}
+:where([data-doop-instance="cpo2f5j6mt"]) .cl[data-tone=good] .cld, .cl[data-tone=good]:where([data-doop-instance="cpo2f5j6mt"]) .cld {color:var(--color-state-good)}
+:where([data-doop-instance="cpo2f5j6mt"]) .cl[data-tone=attention] .cld, .cl[data-tone=attention]:where([data-doop-instance="cpo2f5j6mt"]) .cld {color:var(--color-state-attention)}
+:where([data-doop-instance="cpo2f5j6mt"]) .cl[data-tone=bad] .cld, .cl[data-tone=bad]:where([data-doop-instance="cpo2f5j6mt"]) .cld {color:var(--color-state-bad)}

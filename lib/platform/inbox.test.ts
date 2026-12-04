@@ -1,0 +1,67 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { inboxFixture } from "./fixtures/inbox";
+import { buildInbox, duration, messageTime, rowMeta, rowTime } from "./inbox";
+
+// 11:00 in India on Wednesday 2 Dec 2026, the moment the Doop frame "A1 Inbox" shows.
+const NOW = "2026-12-02T05:30:00.000Z";
+const data = inboxFixture(NOW);
+const byId = (id: string) => data.items.find((i) => i.id === id)!;
+
+describe("buildInbox", () => {
+  it("shows my items and the unclaimed one, in the frame's order", () => {
+    const groups = buildInbox(data.items, "mine", "aryan");
+    assert.deepEqual(
+      groups.map((g) => [g.label, g.items.map((i) => i.title)]),
+      [
+        ["Needs a reply", ["Priya", "Ritika", "Arjun"]],
+        ["Nobody has it", ["+91 98450 12xxx"]],
+        ["New requests", ["Saanvi Textiles"]],
+        ["For your information", ["Moneybee paid INV-25-26/012", "Email bounced"]],
+      ],
+    );
+  });
+  it("adds what other crew own under Everyone, and keeps spam out of both", () => {
+    const everyone = buildInbox(data.items, "everyone", "aryan").flatMap((g) => g.items);
+    assert.ok(everyone.some((i) => i.ownerId === "mayank"));
+    assert.ok(!everyone.some((i) => i.spam));
+  });
+  it("puts spam in its own view only", () => {
+    const spam = buildInbox(data.items, "spam", "aryan");
+    assert.deepEqual(spam.map((g) => [g.id, g.items.length]), [["spam", 4]]);
+  });
+  it("moves an item out of Nobody has it once someone takes it", () => {
+    const taken = data.items.map((i) => (i.id === "i4" ? { ...i, ownerId: "aryan", replyByIso: NOW } : i));
+    const groups = buildInbox(taken, "mine", "aryan");
+    assert.ok(!groups.some((g) => g.id === "unclaimed"));
+    assert.ok(groups.find((g) => g.id === "reply")?.items.some((i) => i.id === "i4"));
+  });
+});
+
+describe("answered items", () => {
+  it("stay while the cursor is on them, then leave", () => {
+    const answered = data.items.map((i) => (i.id === "i1" ? { ...i, answered: true } : i));
+    const ids = (keep?: string) => buildInbox(answered, "mine", "aryan", keep).flatMap((g) => g.items.map((i) => i.id));
+    assert.ok(ids("i1").includes("i1"));
+    assert.ok(!ids("i2").includes("i1"));
+    assert.equal(rowMeta({ ...byId("i1"), answered: true }, NOW), "Answered");
+  });
+});
+
+describe("clock labels", () => {
+  it("reads the frame's figures", () => {
+    assert.equal(rowMeta(byId("i1"), NOW), "1h 50m");
+    assert.equal(rowMeta(byId("i4"), NOW), "4h 12m");
+    assert.equal(rowMeta(byId("i5"), NOW), "2h");
+    assert.equal(rowMeta(byId("i6"), NOW), "9:12");
+    assert.equal(rowMeta(byId("i7"), NOW), "Yesterday");
+  });
+  it("names the weekday for this week's messages", () => {
+    assert.equal(messageTime("2026-12-01T13:55:00.000Z", NOW), "Tue 19:25");
+    assert.equal(messageTime("2026-11-20T06:00:00.000Z", NOW), "20 Nov");
+    assert.equal(rowTime("2026-11-29T06:00:00.000Z", NOW), "29 Nov");
+  });
+  it("never shows a negative duration", () => {
+    assert.equal(duration(-5_000), "0m");
+  });
+});

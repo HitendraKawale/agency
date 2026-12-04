@@ -8,11 +8,15 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "node --import tsx --test \"lib/**/*.test.ts\"",
+    "doop:sync": "node scripts/doop-sync.mjs",
+    "doop:check": "node scripts/doop-sync.mjs --check",
     "realtime:dev": "pnpm --filter blank-realtime dev",
     "realtime:deploy": "REQUESTS_TOKEN=$(grep '^REQUESTS_TOKEN=' .env.local | cut -d= -f2) RESEND_API_KEY=$(grep '^RESEND_API_KEY=' .env.local | cut -d= -f2) pnpm --filter blank-realtime run deploy",
     "requests": "node --env-file=.env.local scripts/requests.mjs"
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
     "@comark/react": "0.9.2",
     "@gsap/react": "^2.1.2",
     "@vercel/analytics": "^2.0.1",
@@ -27,6 +31,7 @@
     "next": "16.2.11",
     "react": "19.2.4",
     "react-dom": "19.2.4",
+    "react-hotkeys-hook": "^5.4.0",
     "sugar-high": "^2.7.0",
     "tailwind-merge": "^3.6.0",
     "three": "0.170.0",

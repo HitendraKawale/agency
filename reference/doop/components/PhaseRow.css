@@ -1,0 +1,14 @@
+:where([data-doop-instance="cb7x6pp53o"]) .ph, .ph:where([data-doop-instance="cb7x6pp53o"]) {font-family:var(--font-sans);letter-spacing:var(--tracking-tight)}
+:where([data-doop-instance="cb7x6pp53o"]) .phh, .phh:where([data-doop-instance="cb7x6pp53o"]) {display:flex;align-items:center;gap:10px}
+:where([data-doop-instance="cb7x6pp53o"]) .phg, .phg:where([data-doop-instance="cb7x6pp53o"]) {display:inline-flex}
+:where([data-doop-instance="cb7x6pp53o"]) .phh h4, .phh:where([data-doop-instance="cb7x6pp53o"]) h4 {margin:0;flex:1;font-size:var(--text-md);font-weight:var(--font-weight-medium);color:var(--color-ink)}
+:where([data-doop-instance="cb7x6pp53o"]) .phd, .phd:where([data-doop-instance="cb7x6pp53o"]) {font-size:var(--text-sm);color:var(--color-ink-3);font-variant-numeric:tabular-nums}
+:where([data-doop-instance="cb7x6pp53o"]) .phn, .phn:where([data-doop-instance="cb7x6pp53o"]) {margin:4px 0 0 24px;font-size:var(--text-sm);color:var(--color-ink-3)}
+:where([data-doop-instance="cb7x6pp53o"]) .phb, .phb:where([data-doop-instance="cb7x6pp53o"]) {display:none;margin:10px 0 0 24px;height:4px;border-radius:2px;background:var(--color-tint);overflow:hidden}
+:where([data-doop-instance="cb7x6pp53o"]) .phb span, .phb:where([data-doop-instance="cb7x6pp53o"]) span {display:block;height:100%;border-radius:2px;background:var(--color-state-good)}
+:where([data-doop-instance="cb7x6pp53o"]) .ph[data-progress="25"] .phb, .ph[data-progress="25"]:where([data-doop-instance="cb7x6pp53o"]) .phb, :where([data-doop-instance="cb7x6pp53o"]) .ph[data-progress="50"] .phb, .ph[data-progress="50"]:where([data-doop-instance="cb7x6pp53o"]) .phb, :where([data-doop-instance="cb7x6pp53o"]) .ph[data-progress="75"] .phb, .ph[data-progress="75"]:where([data-doop-instance="cb7x6pp53o"]) .phb {display:block}
+:where([data-doop-instance="cb7x6pp53o"]) .ph[data-progress="25"] .phb span, .ph[data-progress="25"]:where([data-doop-instance="cb7x6pp53o"]) .phb span {width:25%}
+:where([data-doop-instance="cb7x6pp53o"]) .ph[data-progress="50"] .phb span, .ph[data-progress="50"]:where([data-doop-instance="cb7x6pp53o"]) .phb span {width:50%}
+:where([data-doop-instance="cb7x6pp53o"]) .ph[data-progress="75"] .phb span, .ph[data-progress="75"]:where([data-doop-instance="cb7x6pp53o"]) .phb span {width:75%}
+:where([data-doop-instance="cb7x6pp53o"]) .phm, .phm:where([data-doop-instance="cb7x6pp53o"]) {margin:8px 0 0 20px}
+:where([data-doop-instance="cb7x6pp53o"]) .phm:empty, .phm:where([data-doop-instance="cb7x6pp53o"]):empty {display:none}
