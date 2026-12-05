@@ -99,7 +99,7 @@ export function Peek({ row, owner, todayIso, open, favorite, favoriteFlash, onTo
         <p>Activity</p>
         <ol>
           {[...row.activity]
-            .sort((a, b) => (a.whenIso < b.whenIso ? 1 : -1))
+            .sort((a, b) => b.whenIso.localeCompare(a.whenIso))
             .map((a) => (
               <ActivityItem key={`${a.whenIso}-${a.text}`} initials={a.initials} action={a.text} when={agoLabel(a.whenIso, todayIso)} quote={a.quote} />
             ))}

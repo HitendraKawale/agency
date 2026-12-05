@@ -1,0 +1,55 @@
+// The nine steps every project moves through, in order (Notion, "Blank Agency Customer dashboard"). The client
+// sees the same steps from their side. Steps 6, 7 and 9 run alongside the rest once they start: updates keep
+// going out, the inactivity clock keeps running, and invoices follow the phases.
+import type { GlyphState } from "@/components/platform/status-glyph";
+import type { PipelineRow, Step } from "@/lib/platform/pipeline";
+
+export const lifecycleSteps = [
+  { id: "request", name: "Request", about: "From /contact, or added by hand for calls, referrals and offline leads" },
+  { id: "proposal", name: "Proposal", about: "Built from the proposal kit, emailed with a link to the dashboard" },
+  { id: "revisions", name: "Revisions", about: "Each round is a new version, and earlier versions stay readable" },
+  { id: "accepted", name: "Accepted", about: "One version is accepted, which locks scope, price and timeline" },
+  { id: "account", name: "Client account", clientName: "Your account", about: "Their login: scope, phases, delivery dates and what waits on them" },
+  { id: "updates", name: "Live updates", about: "Every phase change shows here and in their view, and emails them" },
+  { id: "changes", name: "Changes and inactivity", clientName: "Changes", about: "Changes are priced before work starts. 30 silent days pause it, 90 close it" },
+  { id: "maintenance", name: "Maintenance", about: "Hosting, database, email and domains, line by line, emailed monthly" },
+  { id: "invoices", name: "Invoices", about: "Per approved phase, or once at the end, as agreed at sign-off" },
+] as const;
+export type LifecycleStepId = (typeof lifecycleSteps)[number]["id"];
+
+/** done: behind us. now: the step the project is on. ongoing: running alongside. next: not reached. */
+export type LifecycleState = "done" | "now" | "ongoing" | "next";
+
+export type LifecycleEntry = {
+  id: LifecycleStepId;
+  state: LifecycleState;
+  glyph: GlyphState;
+  /** what happened, or what happens next; the step's own description when nothing more is known */
+  fact: string;
+  dateIso?: string;
+};
+
+/** The 30/90-day rule: no reply for 30 days pauses a project, 90 days closes it and deletes its data. */
+export const inactivity = { pauseDays: 30, closeDays: 90 } as const;
+
+/** Where each Pipeline step sits in the lifecycle: the index of the step it is on. */
+const stepIndex: Record<Step, number> = { request: 0, proposal: 1, revision: 2, accepted: 3, active: 5, paused: 6, closed: 9 };
+
+/**
+ * The lifecycle for a project that has no drawn history yet: every step before its Pipeline step is done, its
+ * own step is now, and the rest are next. A paused project is on step 7, waiting on the client.
+ */
+export function lifecycleFromStep(row: PipelineRow): LifecycleEntry[] {
+  const at = stepIndex[row.step];
+  return lifecycleSteps.map((s, i): LifecycleEntry => {
+    if (i < at) return { id: s.id, state: "done", glyph: "done", fact: s.about };
+    if (i === at) return { id: s.id, state: "now", glyph: row.step === "paused" ? "paused" : "active", fact: s.about };
+    return { id: s.id, state: "next", glyph: "draft", fact: s.about };
+  });
+}
+
+/** "Step 6 of 9": the step the project is on, counting from 1. */
+export function lifecyclePosition(entries: readonly LifecycleEntry[]): number | null {
+  const i = entries.findIndex((e) => e.state === "now");
+  return i === -1 ? null : i + 1;
+}

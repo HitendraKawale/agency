@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useFavorites } from "@/lib/platform/favorites";
+import { IconButton } from "@/components/platform/button";
+import { openCommandMenu } from "@/components/platform/command-menu";
 import { Icon } from "@/components/platform/icon";
 import { Avatar, ProjectIcon, SectionLabel } from "@/components/platform/primitives";
 import { adminNav, settingsNav, type NavEntry } from "./nav";
@@ -20,6 +22,7 @@ export function Sidebar({ user, counts }: { user: SidebarUser; counts?: NavCount
     <aside className="pf-side" aria-label="Sidebar">
       <div className="pf-brand">
         <Wordmark />
+        <IconButton icon="search" label="Search" keys={["⌘", "K"]} onClick={openCommandMenu} />
       </div>
       <NavList counts={counts} />
       <UserRow user={user} />
@@ -52,7 +55,14 @@ export function NavList({ onNavigate, counts }: { onNavigate?: () => void; count
           {i > 0 && <div className="pf-gap" />}
           {section.label && <SectionLabel>{section.label}</SectionLabel>}
           {section.items.map((e) => (
-            <NavLink key={e.slug} entry={e} active={pathname === `/admin/${e.slug}`} onNavigate={onNavigate} count={counts?.[e.slug]} />
+            <NavLink
+              key={e.slug}
+              entry={e}
+              // a client page sits under the Pipeline, unless it is pinned and its favorite is the active item
+              active={pathname === `/admin/${e.slug}` || (e.slug === "pipeline" && pathname.startsWith("/admin/clients/") && !favorites.some((f) => pathname === `/admin/clients/${f.id}`))}
+              onNavigate={onNavigate}
+              count={counts?.[e.slug]}
+            />
           ))}
           {i === 0 && favorites.length > 0 && (
             <>

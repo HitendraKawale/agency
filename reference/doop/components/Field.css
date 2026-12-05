@@ -1,0 +1,9 @@
+:where([data-doop-instance="cf6xnw5w9a"]) .fd, .fd:where([data-doop-instance="cf6xnw5w9a"]) {display:flex;flex-direction:column;gap:6px;font-family:var(--font-sans);letter-spacing:var(--tracking-tight)}
+:where([data-doop-instance="cf6xnw5w9a"]) .fdl, .fdl:where([data-doop-instance="cf6xnw5w9a"]) {font-size:var(--text-sm);color:var(--color-ink-3)}
+:where([data-doop-instance="cf6xnw5w9a"]) .fdb, .fdb:where([data-doop-instance="cf6xnw5w9a"]) {display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border:1px solid var(--color-field-edge);border-radius:var(--radius-sm);background:var(--color-raised)}
+:where([data-doop-instance="cf6xnw5w9a"]) .fdv, .fdv:where([data-doop-instance="cf6xnw5w9a"]) {flex:1;min-width:0;font-size:var(--text-base);color:var(--color-ink-1);font-variant-numeric:tabular-nums}
+:where([data-doop-instance="cf6xnw5w9a"]) .fdu, .fdu:where([data-doop-instance="cf6xnw5w9a"]) {flex:none;font-size:var(--text-sm);color:var(--color-ink-3)}
+:where([data-doop-instance="cf6xnw5w9a"]) .fd[data-tone=client] .fdl, .fd[data-tone=client]:where([data-doop-instance="cf6xnw5w9a"]) .fdl {font-size:var(--text-base)}
+:where([data-doop-instance="cf6xnw5w9a"]) .fd[data-tone=client] .fdb, .fd[data-tone=client]:where([data-doop-instance="cf6xnw5w9a"]) .fdb {height:44px;padding:0 12px}
+:where([data-doop-instance="cf6xnw5w9a"]) .fd[data-tone=client] .fdv, .fd[data-tone=client]:where([data-doop-instance="cf6xnw5w9a"]) .fdv {font-size:16px}
+:where([data-doop-instance="cf6xnw5w9a"]) .fd[data-tone=client] .fdu, .fd[data-tone=client]:where([data-doop-instance="cf6xnw5w9a"]) .fdu {font-size:var(--text-base)}

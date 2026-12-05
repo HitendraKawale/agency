@@ -63,6 +63,8 @@ export const micro = {
   copy: 160,
   /** an optimistic message appears in the feed, before the server confirms */
   optimisticSend: 160,
+  /** a scope item's chevron turns as it opens */
+  disclose: 120,
 } as const;
 
 /**
@@ -108,6 +110,7 @@ export const motionVars = {
   "--m-roll": ms(micro.rollingTotal),
   "--m-copy": ms(micro.copy),
   "--m-send": ms(micro.optimisticSend),
+  "--m-disclose": ms(micro.disclose),
   "--m-rise": px(distance.overlayRise),
   "--m-slide": px(distance.peekSlide),
   "--m-sheet-rise": sheetRise,

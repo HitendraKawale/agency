@@ -11,7 +11,8 @@
      ListRow  selected and focused set background   a colour change; an overlay fades in
      ListRow  .lrs focus tick is a static bar       it scales in over --m-focus-tick
      Toggle   transition: background                a colour transition; the on-track is an overlay
-     Toggle   knob background and its transition    the same, on the knob */
+     Toggle   knob background and its transition    the same, on the knob
+     ChecklistItem  transition: transform .12s      the duration comes from --m-disclose; reduced motion snaps it */
 
 /* The root sets the --m-* values inline (lib/platform/motion.ts), and an inline value beats this sheet, so the
    reduction is declared on every descendant: the animated elements are all below the root. */
@@ -328,5 +329,15 @@
 @keyframes pf-fade {
   from {
     opacity: 0;
+  }
+}
+
+/* ---- ChecklistItem: the chevron turns as the item opens ------------------------------------------ */
+.pf .ck[data-pf="ChecklistItem"] .ckc {
+  transition: transform var(--m-disclose) var(--m-ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf .ck[data-pf="ChecklistItem"] .ckc {
+    transition: none;
   }
 }

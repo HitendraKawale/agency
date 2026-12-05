@@ -1,6 +1,6 @@
 {
   "canvas": "5WoRRzCUl8",
-  "pulled": "2026-12-04",
+  "pulled": "2026-12-05",
   "note": "Per-component CSS and sample markup are in components/<Name>.css and components/<Name>.html. Props below are the Doop signatures.",
   "components": [
     {"name": "ActivityItem", "id": "cg2o2inw2t", "signature": "ActivityItem(initials, action, when, quote, show-quote: boolean = false)", "description": "One line in an activity feed: avatar, who did what, when; optional quoted message below."},
@@ -30,6 +30,14 @@
     {"name": "UpdateCard", "id": "c5nkougwkd", "signature": "UpdateCard(initials, author, date, title, excerpt)", "description": "Client: a project update the crew posted."},
     {"name": "UpdatePost", "id": "cced1rvu6e", "signature": "UpdatePost(tone: good|attention|bad = good, health, phase, body, initials, author, when) slot: glyph", "description": "A phase update: health glyph and word, body capped at 280 characters."},
     {"name": "ViewTab", "id": "cubkl081cn", "signature": "ViewTab(active: false|true = false, label)", "description": "Tab in a list header or an object page."},
-    {"name": "WaitingCard", "id": "ci133pfd72", "signature": "WaitingCard(title, body) slots: glyph, action", "description": "Client: one thing waiting on the client, with one action."}
+    {"name": "WaitingCard", "id": "ci133pfd72", "signature": "WaitingCard(tone: client|crew = client, title, body) slots: glyph, action", "description": "One thing waiting on someone, with one action. client: the /c Project page (15px, on ground). crew: the admin Client page (13px, raised on the work area; quiet actions one step lighter)."},
+    {"name": "UpdateComposer", "id": "ctx4szs2vj", "signature": "UpdateComposer(tone: good|attention|bad = good, health, phase, body, note) slots: glyph, actions", "description": "Writing a phase update: health picker and phase, a 280-character note, who sees it, Cancel and Post. Same shape as UpdatePost."},
+    {"name": "LifecycleStep", "id": "c9q5lf34zw", "signature": "LifecycleStep(state: done|now|ongoing|next = now, tone: crew|client = crew, number, name, fact, date) slot: glyph", "description": "One of the nine lifecycle steps: number, glyph, name, one fact, date."},
+    {"name": "ChecklistPoint", "id": "ce8vsml8to", "signature": "ChecklistPoint(done: false|true = false, tone: crew|client = crew, label)", "description": "One point inside a scope item: dot and words."},
+    {"name": "ChecklistItem", "id": "ce2z9acclr", "signature": "ChecklistItem(open: false|true = false, tone: crew|client = crew, name, count, note) slots: glyph, items", "description": "One service or non-negotiable in a project scope, with its points when open."},
+    {"name": "SegmentGauge", "id": "c5z0g30xtj", "signature": "SegmentGauge(filled: 0..14 = 3, value, label)", "description": "A part of a whole as a 14-wedge semicircle, flat."},
+    {"name": "Field", "id": "cf6xnw5w9a", "signature": "Field(tone: crew|client = crew, label, value, unit)", "description": "A labelled input with its unit inside; the field edge is the one allowed border."},
+    {"name": "AgentTurn", "id": "cv0yrkejqo", "signature": "AgentTurn(state: done|waiting|running = waiting, kind, when, body, note) slots: glyph, actions", "description": "One turn an agent took on an issue; a waiting turn carries Approve and Send back."},
+    {"name": "CommandItem", "id": "cy0md4xuti", "signature": "CommandItem(state: rest|selected = rest, label, sub) slots: lead, keys", "description": "One row in the command menu: lead, label, dim second fact, key hints."}
   ]
 }

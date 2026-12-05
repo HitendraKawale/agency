@@ -1,0 +1,15 @@
+:where([data-doop-instance="c9q5lf34zw"]) .lc, .lc:where([data-doop-instance="c9q5lf34zw"]) {list-style:none;display:flex;align-items:center;gap:10px;min-height:32px;font:400 var(--text-base)/1.35 var(--font-sans);letter-spacing:var(--tracking-tight)}
+:where([data-doop-instance="c9q5lf34zw"]) .lcn, .lcn:where([data-doop-instance="c9q5lf34zw"]) {width:14px;flex:none;text-align:right;color:var(--color-ink-4);font-size:var(--text-sm);font-variant-numeric:tabular-nums}
+:where([data-doop-instance="c9q5lf34zw"]) .lcg, .lcg:where([data-doop-instance="c9q5lf34zw"]) {display:inline-flex;flex:none}
+:where([data-doop-instance="c9q5lf34zw"]) .lct, .lct:where([data-doop-instance="c9q5lf34zw"]) {width:168px;flex:none;color:var(--color-ink-1);font-weight:var(--font-weight-medium)}
+:where([data-doop-instance="c9q5lf34zw"]) .lcf, .lcf:where([data-doop-instance="c9q5lf34zw"]) {flex:1;min-width:0;color:var(--color-ink-3)}
+:where([data-doop-instance="c9q5lf34zw"]) .lcd, .lcd:where([data-doop-instance="c9q5lf34zw"]) {flex:none;color:var(--color-ink-3);font-size:var(--text-sm);font-variant-numeric:tabular-nums}
+:where([data-doop-instance="c9q5lf34zw"]) .lc[data-state=done] .lct, .lc[data-state=done]:where([data-doop-instance="c9q5lf34zw"]) .lct {color:var(--color-ink-3);font-weight:var(--font-weight-normal)}
+:where([data-doop-instance="c9q5lf34zw"]) .lc[data-state=now] .lct, .lc[data-state=now]:where([data-doop-instance="c9q5lf34zw"]) .lct {color:var(--color-ink)}
+:where([data-doop-instance="c9q5lf34zw"]) .lc[data-state=now] .lcf, .lc[data-state=now]:where([data-doop-instance="c9q5lf34zw"]) .lcf, :where([data-doop-instance="c9q5lf34zw"]) .lc[data-state=ongoing] .lcf, .lc[data-state=ongoing]:where([data-doop-instance="c9q5lf34zw"]) .lcf {color:var(--color-ink-2)}
+:where([data-doop-instance="c9q5lf34zw"]) .lc[data-state=next] .lct, .lc[data-state=next]:where([data-doop-instance="c9q5lf34zw"]) .lct {color:var(--color-ink-3);font-weight:var(--font-weight-normal)}
+:where([data-doop-instance="c9q5lf34zw"]) .lc[data-state=next] .lcf, .lc[data-state=next]:where([data-doop-instance="c9q5lf34zw"]) .lcf, :where([data-doop-instance="c9q5lf34zw"]) .lc[data-state=next] .lcd, .lc[data-state=next]:where([data-doop-instance="c9q5lf34zw"]) .lcd {color:var(--color-ink-4)}
+:where([data-doop-instance="c9q5lf34zw"]) .lc[data-tone=client], .lc[data-tone=client]:where([data-doop-instance="c9q5lf34zw"]) {flex-wrap:wrap;row-gap:2px;padding:7px 0;font-size:var(--text-md)}
+:where([data-doop-instance="c9q5lf34zw"]) .lc[data-tone=client] .lct, .lc[data-tone=client]:where([data-doop-instance="c9q5lf34zw"]) .lct {width:auto;flex:1}
+:where([data-doop-instance="c9q5lf34zw"]) .lc[data-tone=client] .lcd, .lc[data-tone=client]:where([data-doop-instance="c9q5lf34zw"]) .lcd {order:1}
+:where([data-doop-instance="c9q5lf34zw"]) .lc[data-tone=client] .lcf, .lc[data-tone=client]:where([data-doop-instance="c9q5lf34zw"]) .lcf {order:2;flex-basis:100%;padding-left:48px;font-size:var(--text-base);line-height:var(--leading-normal)}

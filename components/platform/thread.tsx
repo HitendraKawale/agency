@@ -40,7 +40,8 @@ export function Message({
   );
 }
 
-const health = {
+/** A phase update's health: its word and the tone that colours the word. */
+export const health = {
   ontrack: { tone: "good", word: "On track" },
   atrisk: { tone: "attention", word: "At risk" },
   late: { tone: "bad", word: "Late" },

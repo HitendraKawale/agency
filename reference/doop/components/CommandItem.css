@@ -1,0 +1,7 @@
+:where([data-doop-instance="cy0md4xuti"]) .cmi, .cmi:where([data-doop-instance="cy0md4xuti"]) {display:flex;align-items:center;gap:10px;height:36px;padding:0 10px;border-radius:var(--radius-sm);font:400 var(--text-base)/1 var(--font-sans);letter-spacing:var(--tracking-tight);color:var(--color-ink-1);cursor:pointer}
+:where([data-doop-instance="cy0md4xuti"]) .cmi[data-state=selected], .cmi[data-state=selected]:where([data-doop-instance="cy0md4xuti"]) {background:var(--color-raised)}
+:where([data-doop-instance="cy0md4xuti"]) .cmil, .cmil:where([data-doop-instance="cy0md4xuti"]) {display:inline-flex;align-items:center;justify-content:center;width:16px;flex:none;color:var(--color-ink-3)}
+:where([data-doop-instance="cy0md4xuti"]) .cmi[data-state=selected] .cmil, .cmi[data-state=selected]:where([data-doop-instance="cy0md4xuti"]) .cmil {color:var(--color-ink-2)}
+:where([data-doop-instance="cy0md4xuti"]) .cmit, .cmit:where([data-doop-instance="cy0md4xuti"]) {flex:none;white-space:nowrap}
+:where([data-doop-instance="cy0md4xuti"]) .cmis, .cmis:where([data-doop-instance="cy0md4xuti"]) {flex:1;min-width:0;color:var(--color-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:where([data-doop-instance="cy0md4xuti"]) .cmik, .cmik:where([data-doop-instance="cy0md4xuti"]) {display:inline-flex;gap:4px;flex:none}

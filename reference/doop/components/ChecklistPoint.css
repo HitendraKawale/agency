@@ -1,0 +1,5 @@
+:where([data-doop-instance="ce8vsml8to"]) .cp, .cp:where([data-doop-instance="ce8vsml8to"]) {list-style:none;display:flex;align-items:baseline;gap:10px;padding:5px 0;font:400 var(--text-base)/1.45 var(--font-sans);letter-spacing:var(--tracking-tight);color:var(--color-ink-2)}
+:where([data-doop-instance="ce8vsml8to"]) .cpd, .cpd:where([data-doop-instance="ce8vsml8to"]) {width:6px;height:6px;margin:0 4px;border-radius:var(--radius-full);background:var(--color-ink-4);flex:none;transform:translateY(-1px)}
+:where([data-doop-instance="ce8vsml8to"]) .cp[data-done=true] .cpd, .cp[data-done=true]:where([data-doop-instance="ce8vsml8to"]) .cpd {background:var(--color-state-good)}
+:where([data-doop-instance="ce8vsml8to"]) .cp[data-done=true] .cpl, .cp[data-done=true]:where([data-doop-instance="ce8vsml8to"]) .cpl {color:var(--color-ink-3)}
+:where([data-doop-instance="ce8vsml8to"]) .cp[data-tone=client], .cp[data-tone=client]:where([data-doop-instance="ce8vsml8to"]) {font-size:var(--text-md);line-height:var(--leading-normal)}

@@ -69,6 +69,36 @@ export function PropRow({ label, children }: { label: string; children: ReactNod
   );
 }
 
+/**
+ * A labelled input with its unit inside, on the right. The field's edge is the one border the platform draws,
+ * and it brightens while the field has focus.
+ */
+export function Field({
+  label,
+  unit,
+  value,
+  onChange,
+  inputMode = "decimal",
+  tone = "crew",
+}: {
+  tone?: "crew" | "client";
+  label: string;
+  unit: string;
+  value: string;
+  onChange: (value: string) => void;
+  inputMode?: "decimal" | "numeric" | "text";
+}) {
+  return (
+    <label className="fd" data-pf="Field" data-tone={tone}>
+      <span className="fdl">{label}</span>
+      <span className="fdb">
+        <input className="fdv" inputMode={inputMode} value={value} onChange={(e) => onChange(e.target.value)} />
+        <span className="fdu">{unit}</span>
+      </span>
+    </label>
+  );
+}
+
 /** A project's favicon from R2, or the neutral tile when there is none. */
 export function ProjectIcon({ src, size = "sm" }: { src: string | null; size?: "xs" | "sm" | "lg" }) {
   return (

@@ -1,4 +1,7 @@
 import { GoKeys } from "@/components/platform/admin/go-keys";
+import { CommandMenu } from "@/components/platform/command-menu";
+import { globalCommands } from "@/lib/platform/fixtures/commands";
+import { istDate } from "@/lib/platform/format";
 import { MobileNav } from "@/components/platform/admin/mobile-nav";
 import { Sidebar } from "@/components/platform/admin/sidebar";
 import { TooltipGroup } from "@/components/platform/tooltip";
@@ -17,6 +20,7 @@ export default function AdminLayout({ children }: Readonly<{ children: React.Rea
       <MobileNav user={user} counts={counts} />
       <main className="pf-main">{children}</main>
       <GoKeys />
+      <CommandMenu globals={globalCommands(istDate(new Date()))} />
     </TooltipGroup>
   );
 }

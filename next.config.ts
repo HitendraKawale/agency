@@ -21,6 +21,11 @@ const nextConfig: NextConfig = {
       { source: "/_realtime/:path*", destination: "http://localhost:8787/:path*" },
     ];
   },
+  // the invoice PDF reads its fonts from disk at request time, so they ship with that route
+  outputFileTracingIncludes: {
+    "/admin/clients/[id]/invoices/[invoice]": ["./lib/platform/pdf/fonts/**"],
+    "/c/[project]/invoices/[invoice]": ["./lib/platform/pdf/fonts/**"],
+  },
   turbopack: {
     root: projectRoot,
   },

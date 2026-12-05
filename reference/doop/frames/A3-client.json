@@ -1,0 +1,535 @@
+{
+ "id": "gnhLkrN-EZ",
+ "pageId": "HbDxbVsrIG",
+ "name": "A3 Client — Overview, waiting on whom, timeline in the properties column",
+ "approvalStatus": "draft",
+ "approval": null,
+ "x": 0,
+ "y": 2000,
+ "width": 1440,
+ "height": 900,
+ "updatedAt": "2026-12-05T00:57:32.957Z",
+ "updatedBy": "Claude",
+ "htmlBytes": 156165,
+ "image_url": "https://doop.design/i/gnhLkrN-EZ.png?scale=2",
+ "instances": [
+  {
+   "instance_id": "isgu39",
+   "component": "IconButton",
+   "component_id": "cdo828e39m",
+   "props": {},
+   "overridden_parts": [
+    "irib"
+   ]
+  },
+  {
+   "instance_id": "x9ww2g",
+   "component": "IconButton",
+   "component_id": "cdo828e39m",
+   "props": {},
+   "overridden_parts": [
+    "irib"
+   ]
+  },
+  {
+   "instance_id": "hrwmqf",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "count": "4",
+    "label": "Inbox",
+    "show-count": "true"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "k9m3ec",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "active": "true"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "392wx0",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Invoices"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "tn8pr5",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Referrals"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "vld8ei",
+   "component": "SectionLabel",
+   "component_id": "cmwz94hpez",
+   "props": {},
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "9icu8w",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Broadcasts"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "31brii",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "count": "6",
+    "label": "Social",
+    "show-count": "true"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "ul8c8q",
+   "component": "SectionLabel",
+   "component_id": "cmwz94hpez",
+   "props": {
+    "label": "Site"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "3idueb",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Content"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "jtbpjh",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Applications"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "1vjod2",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Decisions"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "29c9as",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Analytics"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "6r1c5q",
+   "component": "SectionLabel",
+   "component_id": "cmwz94hpez",
+   "props": {
+    "label": "System"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "j55075",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Jobs"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "y4f6gl",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Checks"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "ygcrvg",
+   "component": "NavItem",
+   "component_id": "c49zdb4ji3",
+   "props": {
+    "label": "Settings"
+   },
+   "overridden_parts": [
+    "nnah"
+   ]
+  },
+  {
+   "instance_id": "aehtrc",
+   "component": "Avatar",
+   "component_id": "cy87yon2tp",
+   "props": {},
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "bua81v",
+   "component": "Icon",
+   "component_id": "cgtcjpfcx3",
+   "props": {
+    "name": "chevron"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "urgoj8",
+   "component": "ProjectIcon",
+   "component_id": "ccgi1b1wsj",
+   "props": {
+    "size": "xs"
+   },
+   "overridden_parts": [
+    "hpuc"
+   ]
+  },
+  {
+   "instance_id": "ojg73e",
+   "component": "ViewTab",
+   "component_id": "cubkl081cn",
+   "props": {
+    "active": "true",
+    "label": "Overview"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "xhdwpk",
+   "component": "ViewTab",
+   "component_id": "cubkl081cn",
+   "props": {
+    "label": "Proposal"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "jput00",
+   "component": "ViewTab",
+   "component_id": "cubkl081cn",
+   "props": {
+    "label": "Work"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "734x8e",
+   "component": "ViewTab",
+   "component_id": "cubkl081cn",
+   "props": {
+    "label": "Money"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "a8irwm",
+   "component": "IconButton",
+   "component_id": "cdo828e39m",
+   "props": {},
+   "overridden_parts": [
+    "irib"
+   ]
+  },
+  {
+   "instance_id": "6n6g2m",
+   "component": "Button",
+   "component_id": "cvim3d21hc",
+   "props": {
+    "label": "Post update",
+    "tone": "primary"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "196bqj",
+   "component": "StatusGlyph",
+   "component_id": "c0vtntzefe",
+   "props": {
+    "state": "active"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "oa2km5",
+   "component": "WaitingCard",
+   "component_id": "ci133pfd72",
+   "props": {
+    "body": "Due 5 Dec. Without them the doctor pages launch with initials.",
+    "title": "Clinic photos for the doctor pages",
+    "tone": "crew"
+   },
+   "overridden_parts": [
+    "vkhs",
+    "fqgb"
+   ]
+  },
+  {
+   "instance_id": "siqdst",
+   "component": "WaitingCard",
+   "component_id": "ci133pfd72",
+   "props": {
+    "body": "₹1,93,520, overdue 2 days. The reminder to accounts@lumenclinics.in bounced.",
+    "title": "Invoice INV-25-26/014",
+    "tone": "crew"
+   },
+   "overridden_parts": [
+    "vkhs",
+    "fqgb"
+   ]
+  },
+  {
+   "instance_id": "njbsf0",
+   "component": "WaitingCard",
+   "component_id": "ci133pfd72",
+   "props": {
+    "body": "Priced at ₹42,000. Moves launch to 20 Dec. Sent 1 Dec, not opened yet.",
+    "title": "Hindi on the booking flow",
+    "tone": "crew"
+   },
+   "overridden_parts": [
+    "vkhs",
+    "fqgb"
+   ]
+  },
+  {
+   "instance_id": "mc9hhk",
+   "component": "WaitingCard",
+   "component_id": "ci133pfd72",
+   "props": {
+    "body": "Mayank, due 9 Dec. Staging sign-off on 12 Dec waits on it.",
+    "title": "Booking confirmation SMS",
+    "tone": "crew"
+   },
+   "overridden_parts": [
+    "vkhs",
+    "fqgb"
+   ]
+  },
+  {
+   "instance_id": "7akvhk",
+   "component": "WaitingCard",
+   "component_id": "ci133pfd72",
+   "props": {
+    "body": "4 of 6 fixed. Hitendra has the last two, due 10 Dec.",
+    "title": "Priya's staging notes",
+    "tone": "crew"
+   },
+   "overridden_parts": [
+    "vkhs",
+    "fqgb"
+   ]
+  },
+  {
+   "instance_id": "wg0med",
+   "component": "ActivityItem",
+   "component_id": "cg2o2inw2t",
+   "props": {
+    "action": "Mayank sent the price for Hindi on the booking flow",
+    "initials": "MK",
+    "when": "1 Dec"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "1nrouz",
+   "component": "ActivityItem",
+   "component_id": "cg2o2inw2t",
+   "props": {
+    "action": "Priya asked for Hindi on the booking flow",
+    "initials": "PS",
+    "quote": "Can the booking flow be in Hindi? Most of our HSR patients book in Hindi.",
+    "show-quote": "true",
+    "when": "1 Dec"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "gkdphp",
+   "component": "ActivityItem",
+   "component_id": "cg2o2inw2t",
+   "props": {
+    "action": "Aryan chased invoice INV-25-26/014",
+    "initials": "AK",
+    "when": "30 Nov"
+   },
+   "overridden_parts": []
+  },
+  {
+   "instance_id": "a5elht",
+   "component": "PropRow",
+   "component_id": "c9bl0gi5ga",
+   "props": {},
+   "overridden_parts": [
+    "yqle"
+   ]
+  },
+  {
+   "instance_id": "pheth5",
+   "component": "PropRow",
+   "component_id": "c9bl0gi5ga",
+   "props": {
+    "label": "Proposal"
+   },
+   "overridden_parts": [
+    "yqle"
+   ]
+  },
+  {
+   "instance_id": "39mifb",
+   "component": "PropRow",
+   "component_id": "c9bl0gi5ga",
+   "props": {
+    "label": "Value"
+   },
+   "overridden_parts": [
+    "yqle"
+   ]
+  },
+  {
+   "instance_id": "qoa9lc",
+   "component": "PropRow",
+   "component_id": "c9bl0gi5ga",
+   "props": {
+    "label": "Paid"
+   },
+   "overridden_parts": [
+    "yqle"
+   ]
+  },
+  {
+   "instance_id": "81cpmn",
+   "component": "PropRow",
+   "component_id": "c9bl0gi5ga",
+   "props": {
+    "label": "Source"
+   },
+   "overridden_parts": [
+    "yqle"
+   ]
+  },
+  {
+   "instance_id": "a4innw",
+   "component": "PropRow",
+   "component_id": "c9bl0gi5ga",
+   "props": {
+    "label": "Owner"
+   },
+   "overridden_parts": [
+    "yqle"
+   ]
+  },
+  {
+   "instance_id": "31b2km",
+   "component": "PropRow",
+   "component_id": "c9bl0gi5ga",
+   "props": {
+    "label": "Contact"
+   },
+   "overridden_parts": [
+    "yqle"
+   ]
+  },
+  {
+   "instance_id": "7srg2w",
+   "component": "UpdatePost",
+   "component_id": "cced1rvu6e",
+   "props": {
+    "author": "Aryan",
+    "body": "Staging is live. Booking works end to end with real slots from the Indiranagar and HSR clinics.",
+    "health": "On track",
+    "initials": "AK",
+    "when": "30 Nov"
+   },
+   "overridden_parts": [
+    "kuqd"
+   ]
+  },
+  {
+   "instance_id": "jg33f2",
+   "component": "PhaseRow",
+   "component_id": "cb7x6pp53o",
+   "props": {
+    "dates": "6 Oct – 24 Oct",
+    "name": "Discovery"
+   },
+   "overridden_parts": [
+    "xtyk",
+    "ozox"
+   ]
+  },
+  {
+   "instance_id": "b2d0t6",
+   "component": "PhaseRow",
+   "component_id": "cb7x6pp53o",
+   "props": {
+    "dates": "28 Oct – 29 Nov",
+    "name": "Build"
+   },
+   "overridden_parts": [
+    "xtyk",
+    "ozox"
+   ]
+  },
+  {
+   "instance_id": "neq1lg",
+   "component": "PhaseRow",
+   "component_id": "cb7x6pp53o",
+   "props": {
+    "dates": "1 Dec – 16 Dec",
+    "name": "Launch",
+    "note": "Now · 5 of 11 tasks done",
+    "progress": "50"
+   },
+   "overridden_parts": [
+    "xtyk",
+    "ozox"
+   ]
+  }
+ ]
+}

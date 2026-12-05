@@ -4,3 +4,9 @@
 :where([data-doop-instance="ci133pfd72"]) .wcg, .wcg:where([data-doop-instance="ci133pfd72"]) {display:inline-flex}
 :where([data-doop-instance="ci133pfd72"]) .wcb, .wcb:where([data-doop-instance="ci133pfd72"]) {margin:6px 0 0 24px;font-size:var(--text-md);line-height:var(--leading-normal);color:var(--color-ink-2)}
 :where([data-doop-instance="ci133pfd72"]) .wca, .wca:where([data-doop-instance="ci133pfd72"]) {margin:14px 0 0 24px;display:flex;gap:8px}
+:where([data-doop-instance="ci133pfd72"]) .wc[data-tone=crew], .wc[data-tone=crew]:where([data-doop-instance="ci133pfd72"]) {background:var(--color-raised);border-radius:var(--radius-md);padding:14px 14px 12px}
+:where([data-doop-instance="ci133pfd72"]) .wc[data-tone=crew] .wct h3, .wc[data-tone=crew]:where([data-doop-instance="ci133pfd72"]) .wct h3 {font-size:var(--text-base)}
+:where([data-doop-instance="ci133pfd72"]) .wc[data-tone=crew] .wcb, .wc[data-tone=crew]:where([data-doop-instance="ci133pfd72"]) .wcb {margin-top:4px;font-size:var(--text-base)}
+:where([data-doop-instance="ci133pfd72"]) .wc[data-tone=crew] .wca, .wc[data-tone=crew]:where([data-doop-instance="ci133pfd72"]) .wca {margin-top:12px}
+:is(.wc[data-tone=crew] .btn:not([data-tone=primary])):where([data-doop-instance="ci133pfd72"], [data-doop-instance="ci133pfd72"] *) {background:var(--color-raised-hover)}
+:is(.wc[data-tone=crew] .btn:not([data-tone=primary]):hover):where([data-doop-instance="ci133pfd72"], [data-doop-instance="ci133pfd72"] *) {background:var(--color-field-edge)}

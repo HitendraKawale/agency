@@ -653,3 +653,758 @@
     padding: 8px 16px 16px;
   }
 }
+
+/* ---- Client page (A3): title row with tabs, the body, the properties column ---------------------- */
+/* on a desktop the page and its column are the work area's two flex children; on a phone they scroll as one */
+.pf-client {
+  display: contents;
+}
+.pf-crumb {
+  font-size: var(--text-md);
+  color: var(--color-ink-3);
+  text-decoration: none;
+}
+.pf-crumb:hover {
+  color: var(--color-ink-2);
+}
+.pf-crumb-sep {
+  display: inline-flex;
+  color: var(--color-ink-4);
+  transform: rotate(-90deg);
+}
+.pf-head .pf-client-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 14px;
+  white-space: nowrap;
+}
+.pf-client-tabs {
+  display: flex;
+  gap: 6px;
+}
+.pf-client-tabs .vt {
+  text-decoration: none;
+}
+.pf-client-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 28px 40px 48px;
+}
+.pf-client-headline {
+  font-size: var(--text-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+  color: var(--color-ink);
+  text-wrap: balance;
+}
+.pf-client-status {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-base);
+  color: var(--color-ink-2);
+}
+.pf-client-status .dim,
+.pf-sent .dim {
+  color: var(--color-ink-3);
+}
+.pf-h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+.pf-h span {
+  font-weight: var(--font-weight-normal);
+  color: var(--color-ink-3);
+}
+.pf-waiting {
+  margin-top: 32px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+.pf-cards {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pf-none {
+  margin-top: 12px;
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+.pf-sent {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  font-size: var(--text-base);
+  color: var(--color-ink-2);
+  animation: pf-fade var(--m-property) linear both;
+}
+.pf-client-section {
+  margin-top: 36px;
+}
+.pf-feed {
+  margin-top: 14px;
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pf-client-side {
+  width: 360px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: 20px;
+}
+.pf-client-side .pf-peek-props {
+  padding-top: 14px;
+}
+.pf-side-section {
+  margin-top: 22px;
+  padding: 0 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pf-phases {
+  margin-top: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+@media (max-width: 899px) {
+  .pf-client {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+  }
+  .pf-client .pf-client-body {
+    overflow: visible;
+    padding: 20px 16px 24px;
+  }
+  .pf-client-side.pf-peek-col {
+    position: static;
+    width: auto;
+    max-height: none;
+    margin: 0 8px 16px;
+    border-radius: var(--radius-lg);
+    box-shadow: none;
+  }
+}
+@media (max-width: 767px) {
+  .pf-crumb,
+  .pf-crumb-sep {
+    display: none;
+  }
+  /* the name, More and Post update share the first row; the tabs take a row of their own below */
+  .pf-client .pf-head {
+    flex-wrap: wrap;
+    height: auto;
+    row-gap: 4px;
+    padding-top: 10px;
+    padding-bottom: 6px;
+    overflow-x: visible;
+  }
+  .pf-client .pf-head .pf-grow {
+    flex: 1;
+  }
+  .pf-client-tabs {
+    order: 1;
+    flex-basis: 100%;
+    margin-left: -38px;
+  }
+}
+
+/* Post update (A3): the composer opens above the latest update. The card is the field, so its edge is the
+   input border and brightens while the note has focus; the textarea inside draws no ring of its own. */
+.pf .uc[data-pf="UpdateComposer"] {
+  animation: pf-fade var(--m-property) linear both;
+}
+.pf .uc[data-pf="UpdateComposer"]:focus-within {
+  border-color: var(--color-ink-4);
+}
+.pf .uc[data-pf="UpdateComposer"] .uct:focus-visible {
+  outline: 0;
+}
+.pf .uc[data-pf="UpdateComposer"] .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+/* the note grows with what is written (280 characters is at most seven lines here), from the frame's three */
+.pf .uc[data-pf="UpdateComposer"] .uct {
+  field-sizing: content;
+}
+
+/* Lifecycle (A3): the nine steps under the Waiting columns */
+.pf-lifecycle {
+  margin-top: 10px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+@media (max-width: 767px) {
+  /* the fact goes under the name on a phone; the date stays on the name's line */
+  .pf-lifecycle .lc {
+    flex-wrap: wrap;
+    row-gap: 2px;
+    padding: 6px 0;
+  }
+  .pf-lifecycle .lct {
+    width: auto;
+    flex: 1;
+  }
+  .pf-lifecycle .lcd {
+    order: 1;
+  }
+  .pf-lifecycle .lcf {
+    order: 2;
+    flex-basis: 100%;
+    padding-left: 48px;
+  }
+}
+
+/* Scope (A3 Proposal tab): services and non-negotiables, each item a row that opens to its points */
+.pf-scope {
+  margin-top: 10px;
+  padding: 0;
+}
+.pf .ck .ckh {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-family: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pf-scope-out {
+  margin-top: 6px;
+  padding-left: 48px;
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+@media (max-width: 767px) {
+  /* the promise line is cut on a phone; the points say it in full */
+  .pf .ck .ckf {
+    display: none;
+  }
+}
+
+/* Money tab (A3): the gauge beside the figures, the invoice rows, billing by month, maintenance */
+.pf-money-top {
+  display: flex;
+  align-items: center;
+  gap: 56px;
+}
+.pf-money-figs {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.pf-money-figs .mono,
+.pf-money-rows .mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.pf-money-figs .dim {
+  color: var(--color-ink-3);
+}
+.pf-money-rows {
+  margin: 8px -20px 0 -24px;
+}
+.pf-money-rows .lrr .mono {
+  color: var(--color-ink-1);
+}
+.pf-money-rows .lrr .pf-nopdf {
+  width: 45px;
+}
+.pf-bars {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 16px;
+  align-items: end;
+  height: 168px;
+}
+.pf-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  height: 100%;
+}
+.pf-bar-v,
+.pf-bar-m {
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.pf-bar {
+  width: 100%;
+  max-width: 72px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 4px 4px 0 0;
+  overflow: hidden;
+}
+.pf-bar .paid,
+.pf-bar-key .paid {
+  background: var(--color-ink-2);
+}
+.pf-bar .owed,
+.pf-bar-key .owed {
+  background: repeating-linear-gradient(135deg, var(--color-ink-3) 0 2px, transparent 2px 6px);
+}
+.pf-bar .later,
+.pf-bar-key .later {
+  background: var(--color-raised-hover);
+}
+.pf-bar-key {
+  margin-top: 12px;
+  display: flex;
+  gap: 20px;
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+}
+.pf-bar-key span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.pf-bar-key i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.pf-maint {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+}
+@media (max-width: 767px) {
+  .pf-money-top {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 24px;
+  }
+  .pf-money-rows .lrsub {
+    display: none;
+  }
+  .pf-bars {
+    gap: 8px;
+  }
+  .pf-bar-v {
+    display: none;
+  }
+}
+
+/* Estimate (A3 Proposal tab): the client's numbers on the left, the payback and its working on the right */
+.pf-est {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: 300px 1fr;
+  gap: 48px;
+  align-items: start;
+}
+.pf-est-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 12px;
+}
+.pf-est-wide {
+  grid-column: 1 / -1;
+}
+.pf .fd .fdv {
+  width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-family: inherit;
+  letter-spacing: inherit;
+}
+.pf .fd .fdb:focus-within {
+  border-color: var(--color-ink-4);
+}
+.pf-est-fig {
+  font-size: var(--text-3xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-display);
+  color: var(--color-ink);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.pf-est-fig-l {
+  margin-top: 8px;
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+.pf-est-rows {
+  margin-top: 20px;
+}
+.pf-est-foot {
+  margin-top: 16px;
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+@media (max-width: 767px) {
+  .pf-est {
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+}
+
+/* Work tab (A3): issue rows open their agent turns; the waiting turn takes Approve or a note to send back */
+.pf-issue {
+  cursor: pointer;
+}
+.pf-turns {
+  margin-top: 16px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.pf-sendback {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+}
+.pf-sendback .cmp {
+  flex: 1;
+}
+@media (max-width: 767px) {
+  /* a phone row keeps the title and the date; the only chip it keeps is one waiting on someone */
+  .pf-issue .lrt {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pf-issue .lrr {
+    display: none;
+  }
+  .pf-issue:has(.chip[data-tone="attention"]) .lrr {
+    display: inline-flex;
+    flex-shrink: 1;
+    min-width: 0;
+  }
+  .pf-issue .lrr .chip {
+    min-width: 0;
+  }
+  .pf-issue .lrr .chip .cl {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* ---- The client's pages (/c): C2 Project and its sub-pages C4 to C7. Phone first; the values are the frames'.
+   On a wider screen the same column sits in the middle. ---------------------------------------------------- */
+.pf-c {
+  flex: 1;
+  width: 100%;
+  min-height: 100dvh;
+  background: var(--color-ground);
+  color: var(--color-ink-1);
+  letter-spacing: var(--tracking-tight);
+}
+.pf-c-page {
+  max-width: 600px;
+  margin: 0 auto;
+  padding: 0 16px 48px;
+}
+.pf-c-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 56px;
+}
+.pf-c-top img {
+  height: 12px;
+  width: auto;
+}
+.pf-c-intro {
+  padding-top: 20px;
+}
+.pf-c-back {
+  display: flex;
+  align-items: center;
+  height: 56px;
+}
+.pf-c-back a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--color-ink-2);
+  font-size: var(--text-md);
+  text-decoration: none;
+}
+.pf-c-chev {
+  display: inline-flex;
+  transform: rotate(90deg);
+}
+.pf-c-client {
+  margin-top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-md);
+  color: var(--color-ink-3);
+}
+.pf-c-intro .pf-c-client {
+  margin-top: 0;
+}
+.pf-c-title {
+  margin-top: 6px;
+  font-size: var(--text-2xl);
+  line-height: 1.12;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-display);
+  color: var(--color-ink);
+  text-wrap: balance;
+}
+.pf-c-status {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-md);
+  color: var(--color-ink-2);
+}
+.pf-c-section {
+  margin-top: 44px;
+}
+.pf-c-first {
+  margin-top: 40px;
+}
+.pf-c-h {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+.pf-c-h span {
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-ink-3);
+}
+.pf-c-cards {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pf-c-phases {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.pf-c-steps {
+  margin-top: 12px;
+  padding: 0;
+}
+.pf-c-updates {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.pf-c-links {
+  margin-top: 40px;
+  display: flex;
+  flex-direction: column;
+}
+.pf-c-foot {
+  margin-top: 36px;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-3);
+}
+.pf-c-sent {
+  height: 32px;
+  font-size: var(--text-md);
+}
+/* C4: the estimate stacks, the scope follows */
+.pf-c .pf-est[data-tone="client"] {
+  display: block;
+}
+.pf-c .pf-est[data-tone="client"] .pf-est-fig {
+  margin-top: 28px;
+}
+.pf-c .pf-est[data-tone="client"] .pf-est-fig-l {
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+}
+.pf-c .pf-est[data-tone="client"] .pf-est-rows {
+  margin-top: 18px;
+}
+.pf-c .pf-est-foot {
+  margin-top: 14px;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+.pf-c .pf-est[data-tone="client"] + .pf-est-foot {
+  margin-top: 14px;
+}
+.pf-c-scope .pf-scope {
+  margin-top: 8px;
+}
+.pf-c-scope .pf-client-section {
+  margin-top: 36px;
+}
+/* C5 */
+.pf-c-gauge {
+  margin-top: 28px;
+  display: flex;
+  justify-content: center;
+}
+.pf-c-figs {
+  margin-top: 20px;
+}
+.pf-c-list {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+}
+.pf-c-text {
+  margin-top: 10px;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-2);
+}
+.pf-c-text .dim,
+.pf-c-sent .dim {
+  color: var(--color-ink-3);
+}
+.pf-c-action {
+  margin-top: 14px;
+}
+.pf-c-address {
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pf-c-buttons {
+  display: flex;
+  gap: 8px;
+}
+/* C6 */
+.pf-c-big {
+  margin-top: 28px;
+  font-size: var(--text-3xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-display);
+  color: var(--color-ink);
+  line-height: 1;
+}
+.pf-c-big span {
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-normal);
+  letter-spacing: var(--tracking-tight);
+  color: var(--color-ink-3);
+}
+.pf-c-dim {
+  color: var(--color-ink-3);
+}
+.pf-c-big + .pf-c-text + .pf-c-figs {
+  margin-top: 24px;
+}
+/* C7 */
+.pf-c-changes {
+  margin-top: 24px;
+  padding: 6px 16px;
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+}
+.pf-c-note {
+  margin-top: 20px;
+}
+.pf-c-page > .pf-c-buttons,
+.pf-c-page > .pf-c-sent {
+  margin-top: 28px;
+}
+.pf-c-small {
+  margin-top: 16px;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-3);
+}
+/* a sub-page's sections sit closer than C2's */
+.pf-c-section.pf-c-sub {
+  margin-top: 36px;
+}
+
+/* ---- Command menu (Cmd K, the Doop frame "A4 Command menu"): a panel high on the page over the dimmed
+   app. The input carries no edge of its own: the panel is the field. ------------------------------------- */
+.pf-cmd-backdrop {
+  z-index: 69;
+}
+.pf-cmd {
+  position: fixed;
+  z-index: 70;
+  top: max(48px, 12vh);
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: min(640px, calc(100vw - 32px));
+  overflow: hidden;
+  transform-origin: top center;
+}
+.pf-cmd-input {
+  display: block;
+  width: 100%;
+  height: 52px;
+  padding: 0 16px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-ink-1);
+  font: 400 var(--text-md) / 1 var(--font-sans);
+  letter-spacing: var(--tracking-tight);
+}
+.pf .pf-cmd-input:focus-visible,
+.pf-layer .pf-cmd-input:focus-visible {
+  outline: 0;
+}
+.pf-cmd-input::placeholder {
+  color: var(--color-ink-3);
+}
+.pf-cmd-list {
+  max-height: min(480px, calc(100dvh - max(48px, 12vh) - 100px));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 6px 6px;
+}
+.pf-cmd-group + .pf-cmd-group {
+  margin-top: 6px;
+}
+.pf-cmd-label {
+  padding: 8px 10px 4px;
+}
+.pf-cmd-none {
+  padding: 12px 10px 14px;
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}

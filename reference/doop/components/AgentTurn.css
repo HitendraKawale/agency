@@ -1,0 +1,12 @@
+:where([data-doop-instance="cv0yrkejqo"]) .at, .at:where([data-doop-instance="cv0yrkejqo"]) {list-style:none;display:flex;gap:12px;font:400 var(--text-base)/1.45 var(--font-sans);letter-spacing:var(--tracking-tight)}
+:where([data-doop-instance="cv0yrkejqo"]) .atg, .atg:where([data-doop-instance="cv0yrkejqo"]) {display:inline-flex;flex:none;padding-top:2px}
+:where([data-doop-instance="cv0yrkejqo"]) .atb, .atb:where([data-doop-instance="cv0yrkejqo"]) {flex:1;min-width:0}
+:where([data-doop-instance="cv0yrkejqo"]) .ath, .ath:where([data-doop-instance="cv0yrkejqo"]) {display:flex;align-items:baseline;gap:8px}
+:where([data-doop-instance="cv0yrkejqo"]) .atk, .atk:where([data-doop-instance="cv0yrkejqo"]) {font-weight:var(--font-weight-medium);color:var(--color-ink)}
+:where([data-doop-instance="cv0yrkejqo"]) .atw, .atw:where([data-doop-instance="cv0yrkejqo"]) {color:var(--color-ink-3);font-size:var(--text-sm);font-variant-numeric:tabular-nums}
+:where([data-doop-instance="cv0yrkejqo"]) .atd, .atd:where([data-doop-instance="cv0yrkejqo"]) {margin:4px 0 0;color:var(--color-ink-2)}
+:where([data-doop-instance="cv0yrkejqo"]) .atn, .atn:where([data-doop-instance="cv0yrkejqo"]) {margin:4px 0 0;font-size:var(--text-sm);color:var(--color-ink-3)}
+:where([data-doop-instance="cv0yrkejqo"]) .at[data-state=waiting] .atn, .at[data-state=waiting]:where([data-doop-instance="cv0yrkejqo"]) .atn {color:var(--color-state-attention)}
+:where([data-doop-instance="cv0yrkejqo"]) .ata, .ata:where([data-doop-instance="cv0yrkejqo"]) {display:flex;gap:6px;margin-top:10px}
+:where([data-doop-instance="cv0yrkejqo"]) .ata:empty, .ata:where([data-doop-instance="cv0yrkejqo"]):empty {display:none}
+:where([data-doop-instance="cv0yrkejqo"]) .at[data-state=done] .atd, .at[data-state=done]:where([data-doop-instance="cv0yrkejqo"]) .atd {color:var(--color-ink-3)}

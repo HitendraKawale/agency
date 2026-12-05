@@ -1,0 +1,13 @@
+:where([data-doop-instance="ce2z9acclr"]) .ck, .ck:where([data-doop-instance="ce2z9acclr"]) {list-style:none;font-family:var(--font-sans);letter-spacing:var(--tracking-tight)}
+:where([data-doop-instance="ce2z9acclr"]) .ckh, .ckh:where([data-doop-instance="ce2z9acclr"]) {display:flex;align-items:center;gap:10px;min-height:32px;font-size:var(--text-base)}
+:where([data-doop-instance="ce2z9acclr"]) .ckc, .ckc:where([data-doop-instance="ce2z9acclr"]) {width:14px;height:14px;flex:none;fill:none;stroke:var(--color-ink-3);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .12s}
+:where([data-doop-instance="ce2z9acclr"]) .ck[data-open=true] .ckc, .ck[data-open=true]:where([data-doop-instance="ce2z9acclr"]) .ckc {transform:rotate(90deg)}
+:where([data-doop-instance="ce2z9acclr"]) .ckg, .ckg:where([data-doop-instance="ce2z9acclr"]) {display:inline-flex;flex:none}
+:where([data-doop-instance="ce2z9acclr"]) .ckt, .ckt:where([data-doop-instance="ce2z9acclr"]) {flex:none;color:var(--color-ink-1);font-weight:var(--font-weight-medium)}
+:where([data-doop-instance="ce2z9acclr"]) .ckn, .ckn:where([data-doop-instance="ce2z9acclr"]) {flex:none;color:var(--color-ink-3);font-size:var(--text-sm);font-variant-numeric:tabular-nums}
+:where([data-doop-instance="ce2z9acclr"]) .ckf, .ckf:where([data-doop-instance="ce2z9acclr"]) {flex:1;min-width:0;color:var(--color-ink-3);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+:where([data-doop-instance="ce2z9acclr"]) .cki, .cki:where([data-doop-instance="ce2z9acclr"]) {display:none;margin:2px 0 10px 48px;padding:0}
+:where([data-doop-instance="ce2z9acclr"]) .ck[data-open=true] .cki, .ck[data-open=true]:where([data-doop-instance="ce2z9acclr"]) .cki {display:block}
+:where([data-doop-instance="ce2z9acclr"]) .ck[data-tone=client] .ckh, .ck[data-tone=client]:where([data-doop-instance="ce2z9acclr"]) .ckh {min-height:44px;font-size:var(--text-md)}
+:where([data-doop-instance="ce2z9acclr"]) .ck[data-tone=client] .ckt, .ck[data-tone=client]:where([data-doop-instance="ce2z9acclr"]) .ckt {flex:1;min-width:0}
+:where([data-doop-instance="ce2z9acclr"]) .ck[data-tone=client] .ckf, .ck[data-tone=client]:where([data-doop-instance="ce2z9acclr"]) .ckf {display:none}

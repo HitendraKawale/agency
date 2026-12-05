@@ -47,3 +47,6 @@ next-env.d.ts
 
 # lab recordings (clips live on Vercel Blob)
 /.lab/
+
+# the platform direction, kept local (CLAUDE.md and code comments refer to it)
+/DIRECTION.md
