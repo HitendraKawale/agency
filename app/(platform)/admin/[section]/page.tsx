@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { navBySlug } from "@/components/platform/admin/nav";
+import { requireCrew } from "@/lib/auth/server";
 
 type Props = { params: Promise<{ section: string }> };
 
@@ -11,7 +12,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 // The pages after Pipeline are designed in Doop one at a time. Until each is built, its route says so.
 export default async function Section({ params }: Props) {
-  const { section } = await params;
+  const [, { section }] = await Promise.all([requireCrew(), params]);
   const entry = navBySlug.get(section);
   if (!entry) notFound();
   return (

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { Icon, type IconName } from "./icon";
 
@@ -80,20 +80,22 @@ export function Field({
   onChange,
   inputMode = "decimal",
   tone = "crew",
+  ...input
 }: {
   tone?: "crew" | "client";
   label: string;
-  unit: string;
+  /** shown inside, on the right; none for a field like an email */
+  unit?: string;
   value: string;
   onChange: (value: string) => void;
-  inputMode?: "decimal" | "numeric" | "text";
-}) {
+  inputMode?: "decimal" | "numeric" | "text" | "email";
+} & Pick<ComponentProps<"input">, "type" | "name" | "autoComplete" | "autoFocus" | "required" | "disabled">) {
   return (
     <label className="fd" data-pf="Field" data-tone={tone}>
       <span className="fdl">{label}</span>
       <span className="fdb">
-        <input className="fdv" inputMode={inputMode} value={value} onChange={(e) => onChange(e.target.value)} />
-        <span className="fdu">{unit}</span>
+        <input className="fdv" inputMode={inputMode} value={value} onChange={(e) => onChange(e.target.value)} {...input} />
+        {unit && <span className="fdu">{unit}</span>}
       </span>
     </label>
   );

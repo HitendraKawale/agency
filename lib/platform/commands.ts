@@ -9,10 +9,10 @@ import type { GlyphState } from "@/components/platform/status-glyph";
 export type CommandLead = { kind: "icon"; name: IconName } | { kind: "glyph"; state: GlyphState } | { kind: "favicon"; src: string | null };
 
 /**
- * What a command does: go somewhere, open a file in a new tab, or ask the page to do something. A page command
+ * What a command does: go somewhere, open a file in a new tab, sign out, or ask the page to do something. A page command
  * is sent as a `pf:page-command` event with its id, and the page that registered it runs it with its current state.
  */
-export type CommandRun = { kind: "go"; href: string } | { kind: "open"; href: string } | { kind: "page"; id: string };
+export type CommandRun = { kind: "go"; href: string } | { kind: "open"; href: string } | { kind: "page"; id: string } | { kind: "sign-out" };
 
 export type Command = {
   id: string;
@@ -31,7 +31,7 @@ export type Command = {
 export type StaticCommand = Command & { run: Exclude<CommandRun, { kind: "page" }> };
 
 /** How many of each global group show before anything is typed. */
-export const emptyLimits: Record<string, number> = { "Go to": 2, Clients: 3, Invoices: 0 };
+export const emptyLimits: Record<string, number> = { "Go to": 2, Clients: 3, Invoices: 0, Account: 0 };
 
 const words = (s: string) => s.toLowerCase().split(/\s+/).filter(Boolean);
 

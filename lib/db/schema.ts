@@ -6,11 +6,12 @@
 // this slice a project is a Request unless it has been paused or closed; proposals (M2) and work (M3)
 // add the other steps.
 import { sql } from "drizzle-orm";
-import { bigint, date, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, boolean, date, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
 
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
-/** The people who run the agency. Better Auth (M2) signs them in by email; an email is filled in then. */
+/** The people who run the agency. Whoever signs in with a crew row's email is that crew member (lib/auth). The
+ * addresses are set with `blank crew email`, not in a migration, because the repo is public. Stored lowercase. */
 export const crew = pgTable("crew", {
   id: text().primaryKey(),
   name: text().notNull(),
@@ -127,3 +128,86 @@ export const outbox = pgTable(
   },
   (t) => [index("outbox_pending").on(t.runAfter).where(sql`${t.doneAt} is null and ${t.deadAt} is null`)],
 );
+
+// Better Auth's tables (lib/auth/auth.ts), its user, session, account, verification and rate limit models
+// under our names. The adapter finds them by model name through the map in lib/auth/auth.ts; the columns
+// are the ones Better Auth 1.7 expects (`npx auth generate` writes the same).
+
+const updated = (name: string) =>
+  at(name)
+    .notNull()
+    .defaultNow()
+    .$onUpdate(() => new Date());
+
+/** Someone who has signed in. Only crew emails get a row until clients sign in (M2). */
+export const authUser = pgTable("auth_user", {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  email: text().notNull().unique(),
+  emailVerified: boolean().notNull().default(false),
+  image: text(),
+  createdAt: at("created_at").notNull().defaultNow(),
+  updatedAt: updated("updated_at"),
+});
+
+export const authSession = pgTable(
+  "auth_session",
+  {
+    id: text().primaryKey(),
+    expiresAt: at("expires_at").notNull(),
+    token: text().notNull().unique(),
+    createdAt: at("created_at").notNull().defaultNow(),
+    updatedAt: updated("updated_at"),
+    ipAddress: text(),
+    userAgent: text(),
+    userId: text()
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+  },
+  (t) => [index("auth_session_user").on(t.userId)],
+);
+
+export const authAccount = pgTable(
+  "auth_account",
+  {
+    id: text().primaryKey(),
+    accountId: text().notNull(),
+    providerId: text().notNull(),
+    userId: text()
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    accessToken: text(),
+    refreshToken: text(),
+    idToken: text(),
+    accessTokenExpiresAt: at("access_token_expires_at"),
+    refreshTokenExpiresAt: at("refresh_token_expires_at"),
+    scope: text(),
+    password: text(),
+    createdAt: at("created_at").notNull().defaultNow(),
+    updatedAt: updated("updated_at"),
+  },
+  (t) => [index("auth_account_user").on(t.userId)],
+);
+
+/** Sign-in links waiting to be used: `identifier` is the token, `value` the email. */
+export const authVerification = pgTable(
+  "auth_verification",
+  {
+    id: text().primaryKey(),
+    identifier: text().notNull(),
+    value: text().notNull(),
+    expiresAt: at("expires_at").notNull(),
+    createdAt: at("created_at").notNull().defaultNow(),
+    updatedAt: updated("updated_at"),
+  },
+  (t) => [index("auth_verification_identifier").on(t.identifier)],
+);
+
+/** Better Auth's request counts, kept here because a function instance's memory isn't shared. */
+export const authRateLimit = pgTable("auth_rate_limit", {
+  id: text().primaryKey(),
+  key: text().notNull().unique(),
+  count: integer().notNull(),
+  /** milliseconds since the epoch */
+  lastRequest: bigint({ mode: "number" }).notNull(),
+});

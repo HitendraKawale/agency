@@ -1,5 +1,5 @@
 // The command menu's global groups, built on the server: every page in the sidebar, every client in the Pipeline
-// data it is given (Postgres or the fixtures, lib/server/pipeline.ts), and every invoice (still fixtures).
+// data it is given (Postgres or the fixtures, lib/server/pipeline.ts), every invoice (still fixtures), and Sign out.
 import { allNav } from "@/components/platform/admin/nav";
 import type { StaticCommand } from "@/lib/platform/commands";
 import { clientFixture } from "@/lib/platform/fixtures/client";
@@ -60,5 +60,7 @@ export function globalCommands(data: PipelineData): StaticCommand[] {
     });
   });
 
-  return [...go, ...clients, ...invoices];
+  const account: StaticCommand = { id: "sign-out", group: "Account", label: "Sign out", keywords: "log out", lead: { kind: "icon", name: "user" }, run: { kind: "sign-out" } };
+
+  return [...go, ...clients, ...invoices, account];
 }

@@ -1408,3 +1408,44 @@
   font-size: var(--text-base);
   color: var(--color-ink-3);
 }
+
+/* /sign-in: the wordmark, the email field and the button, alone in the middle of the ground. */
+.pf-signin {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow: auto;
+}
+.pf-signin-box,
+.pf-signin-box form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: min(320px, 100%);
+}
+.pf-signin-box h1 {
+  margin-bottom: 8px;
+}
+.pf-signin-box h1 img {
+  height: 14px;
+  width: auto;
+}
+.pf-signin-box p {
+  color: var(--color-ink-2);
+  font-size: var(--text-base);
+  line-height: 1.5;
+}
+.pf-signin-box p[role="alert"] {
+  color: var(--color-ink-1);
+}
+/* a ghost button's text lines up with the line above it */
+.pf-signin-box .btn[data-tone="ghost"] {
+  margin-left: -10px;
+}
+@media (max-width: 640px) {
+  /* 16px or iOS zooms the page when the field takes focus */
+  .pf-signin .fdv {
+    font-size: 16px;
+  }
+}

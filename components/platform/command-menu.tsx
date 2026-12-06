@@ -7,6 +7,7 @@ import { pfPortal } from "@/components/platform/fonts";
 import { Icon } from "@/components/platform/icon";
 import { Kbd, ProjectIcon, SectionLabel } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
+import { signOut } from "@/lib/auth/client";
 import { searchCommands, type Command, type CommandLead, type StaticCommand } from "@/lib/platform/commands";
 import { usePageCommands } from "@/lib/platform/page-commands";
 
@@ -84,6 +85,7 @@ export function CommandMenu({ globals }: { globals: StaticCommand[] }) {
     close(false);
     if (c.run.kind === "go") router.push(c.run.href);
     else if (c.run.kind === "open") window.open(c.run.href, "_blank", "noopener");
+    else if (c.run.kind === "sign-out") void signOut();
     else window.dispatchEvent(new CustomEvent("pf:page-command", { detail: c.run.id }));
   };
 

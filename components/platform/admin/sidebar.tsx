@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { signOut } from "@/lib/auth/client";
 import { useFavorites } from "@/lib/platform/favorites";
-import { IconButton } from "@/components/platform/button";
+import { Button, IconButton } from "@/components/platform/button";
 import { openCommandMenu } from "@/components/platform/command-menu";
 import { Icon } from "@/components/platform/icon";
 import { Avatar, ProjectIcon, SectionLabel } from "@/components/platform/primitives";
@@ -35,11 +36,15 @@ export function Wordmark() {
   return <img src="/platform/wordmark.svg" alt="Blank" />;
 }
 
+/** Who is signed in, and the way out. */
 export function UserRow({ user }: { user: SidebarUser }) {
   return (
     <div className="pf-user">
       <Avatar initials={user.initials} />
-      {user.name}
+      <span className="pf-grow">{user.name}</span>
+      <Button tone="ghost" onClick={() => void signOut()}>
+        Sign out
+      </Button>
     </div>
   );
 }

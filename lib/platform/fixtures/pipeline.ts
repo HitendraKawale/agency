@@ -10,7 +10,7 @@ export const crew: Crew[] = [
   { id: "hitendra", name: "Hitendra", initials: "HK" },
 ];
 
-/** Who is signed in. Replaced by the session when Better Auth lands. */
+/** Who /admin runs as in development without a database, where there is no sign-in (lib/auth/server.ts). */
 export const currentCrewId = "aryan";
 
 type Seed = Omit<PipelineRow, "dueIso" | "activityIso" | "createdIso" | "activity" | "favicon"> & {

@@ -4,7 +4,7 @@ import { ClientView } from "@/components/platform/client/client-view";
 import { parseClientTab } from "@/lib/platform/client";
 import { clientFixture } from "@/lib/platform/fixtures/client";
 import { issuer } from "@/lib/platform/fixtures/invoices";
-import { currentCrewId } from "@/lib/platform/fixtures/pipeline";
+import { requireCrew } from "@/lib/auth/server";
 import { pipelineData } from "@/lib/server/pipeline";
 
 type Props = {
@@ -26,7 +26,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 // The Client page (A3). The tab lives in the URL (?tab=proposal), so a tab can be linked and reloaded.
 export default async function Client({ params, searchParams }: Props) {
-  const [{ id }, { tab, today }] = await Promise.all([params, searchParams]);
+  const [me, { id }, { tab, today }] = await Promise.all([requireCrew(), params, searchParams]);
   const found = await load(id, typeof today === "string" ? today : undefined);
   if (!found) notFound();
   const { row, data } = found;
@@ -35,7 +35,7 @@ export default async function Client({ params, searchParams }: Props) {
       row={row}
       overview={clientFixture(row, data.todayIso)}
       owner={data.crew.find((c) => c.id === row.ownerId)}
-      me={data.crew.find((c) => c.id === currentCrewId)}
+      me={data.crew.find((c) => c.id === me.id)}
       issuer={issuer}
       tab={parseClientTab(tab)}
       todayIso={data.todayIso}

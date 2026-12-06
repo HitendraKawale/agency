@@ -1,12 +1,13 @@
 // blank: the platform's control CLI. `pnpm blank <command>` runs against DATABASE_URL from .env.local (the
 // local Postgres); `pnpm blank:prod <command>` runs against production's, with Vercel's env for it.
 // Every listing takes --json for machine-readable output. `pnpm blank help` lists the commands.
-import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { Effect, Layer, ManagedRuntime } from "effect";
+import { authOrigins, makeAuth } from "@/lib/auth/auth";
 import { Db } from "@/lib/db/db";
 import { createLocalDatabase, localUrl, startLocal } from "@/lib/db/local";
 import { migrateDatabase } from "@/lib/db/migrate";
-import { activity, client, outbox, project } from "@/lib/db/schema";
+import { activity, client, crew, outbox, project } from "@/lib/db/schema";
 import { Mailer } from "@/lib/jobs/mail";
 import { redrive } from "@/lib/jobs/outbox";
 import { tick } from "@/lib/jobs/tick";
@@ -29,6 +30,12 @@ const HELP = `blank <command> [options]
   tick [--at ISO]       run one tick now (or as if it were ISO): enqueue what is due, drain the outbox
   import-worker [--dry-run]
                         copy the requests the realtime Worker stored into Postgres (REQUESTS_TOKEN)
+
+  crew [--json]         the crew and the email each signs in with
+  crew email <id> <address>
+                        set the address a crew member signs in with ("-" clears it and locks them out)
+  sign-in-link <email>  print a sign-in link instead of emailing it (BETTER_AUTH_SECRET, BETTER_AUTH_URL);
+                        for agents and local testing, and only for a crew address
 
 Runs against DATABASE_URL. pnpm blank:prod <command> uses production's.`;
 
@@ -142,6 +149,33 @@ async function main() {
           if (result.saved) saved++;
         }
         return console.log(`Imported ${saved} of ${stored.length} (the rest were already here).`);
+      }
+
+      case "crew": {
+        if (sub === "email") {
+          const [, , id, address] = args;
+          if (!id || !address) fail("crew email <id> <address>: an id from `blank crew`, and an address or - to clear it");
+          const email = address === "-" ? null : address.trim().toLowerCase();
+          if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(`${address} isn't an email address`);
+          const [row] = await db.update(crew).set({ email }).where(eq(crew.id, id)).returning({ id: crew.id });
+          if (!row) fail(`no crew member ${id} (blank crew lists them)`);
+          return console.log(email ? `${id} signs in with ${email}.` : `${id} has no address now and can't sign in.`);
+        }
+        if (sub) fail(`unknown: crew ${sub}`);
+        const rows = await db.select().from(crew).orderBy(asc(crew.id));
+        return print(rows, () => rows.map((c) => `${c.id.padEnd(10)} ${c.initials}  ${c.name.padEnd(10)} ${c.email ?? "no address, can't sign in"}`).join("\n"));
+      }
+
+      case "sign-in-link": {
+        const email = sub;
+        if (!email) fail("sign-in-link <email>");
+        const secret = process.env.BETTER_AUTH_SECRET;
+        if (!secret) fail("BETTER_AUTH_SECRET is not set");
+        let link: string | undefined;
+        const auth = makeAuth({ db, secret, ...authOrigins(), sendLink: async (_to, url) => void (link = url) });
+        await auth.api.signInMagicLink({ body: { email, callbackURL: "/admin" }, headers: new Headers() });
+        if (!link) fail(`${email} isn't on the crew (blank crew lists who is)`);
+        return console.log(link);
       }
 
       case "db": {
