@@ -29,7 +29,7 @@ export function PeopleWall() {
       w.__scroll = Math.min(Math.max(-r.top / travel, 0), 1);
       w.__paused = !onScreen || w.__scroll >= 1;
     };
-    const io = new IntersectionObserver(([e]) => { onScreen = e.isIntersecting; sync(); });
+    const io = new IntersectionObserver(([e]) => { onScreen = !!e?.isIntersecting; sync(); });
     io.observe(section);
     frame.addEventListener("load", sync);
     window.addEventListener("scroll", sync, { passive: true });

@@ -1,9 +1,10 @@
 // The daily digest of project requests (mail.ts sends it). Black on white, the BI monogram at the top,
-// one block per request with a button that starts the reply. Preview with `pnpm email` (realtime/).
+// one block per request with a button that starts the reply. `requests` are the newest few; `total`
+// counts every request since the last digest. Preview with `pnpm email` (realtime/).
 import { Body, Button, Container, Head, Heading, Html, Img, Link, Preview, Section, Text } from "react-email";
 import type { Stored } from "../requests";
 
-export type DigestProps = { requests: readonly Stored[] };
+export type DigestProps = { requests: readonly Stored[]; total: number };
 
 const font = '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif';
 const grey = "#6b6b6b";
@@ -14,8 +15,9 @@ const time = (iso: string) =>
 const replyTo = (r: Stored) =>
   `mailto:${r.email}?subject=${encodeURIComponent("Your project request")}&body=${encodeURIComponent(`Hi ${first(r.name)},\n\n`)}`;
 
-export default function Digest({ requests }: DigestProps) {
-  const n = requests.length;
+export default function Digest({ requests, total }: DigestProps) {
+  const n = total;
+  const rest = total - requests.length;
   return (
     <Html lang="en">
       <Head />
@@ -26,7 +28,11 @@ export default function Digest({ requests }: DigestProps) {
           <Heading as="h1" style={{ margin: "40px 0 8px", fontSize: 24, lineHeight: "30px", fontWeight: 600, letterSpacing: "-0.02em" }}>
             {n} project request{n === 1 ? "" : "s"}
           </Heading>
-          <Text style={{ margin: 0, fontSize: 14, lineHeight: "20px", color: grey }}>From the last 24 hours, newest first.</Text>
+          <Text style={{ margin: 0, fontSize: 14, lineHeight: "20px", color: grey }}>
+            {rest > 0
+              ? `Since the last digest. The newest ${requests.length} are below; the other ${rest} are in pnpm requests.`
+              : "Since the last digest, newest first."}
+          </Text>
 
           {requests.map((r) => (
             <Section key={r.id} style={{ marginTop: 40 }}>
@@ -60,10 +66,12 @@ export default function Digest({ requests }: DigestProps) {
 }
 
 Digest.PreviewProps = {
+  total: 2,
   requests: [
     {
       id: 3,
       at: "2026-11-29T12:56:00.000Z",
+      mailed: null,
       name: "hitendra",
       email: "hitendraliladharkawale@gmail.com",
       company: "hitu",
@@ -75,6 +83,7 @@ Digest.PreviewProps = {
     {
       id: 2,
       at: "2026-11-29T05:57:00.000Z",
+      mailed: null,
       name: "Arietty",
       email: "hello@arieety.com",
       company: "Yes",

@@ -44,10 +44,10 @@ export function LabClip({ item, className, full = false }: { item: LabItem; clas
       v.preload = "auto";
       v.load();
     };
-    const warm = new IntersectionObserver(([e]) => e.isIntersecting && prime(), { rootMargin: "100% 0px" });
+    const warm = new IntersectionObserver(([e]) => e?.isIntersecting && prime(), { rootMargin: "100% 0px" });
     const play = new IntersectionObserver(
       ([e]) => {
-        if (e.intersectionRatio < 0.33) return v.pause();
+        if (!e || e.intersectionRatio < 0.33) return v.pause();
         prime();
         v.play().catch(() => {});
       },

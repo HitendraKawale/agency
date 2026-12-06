@@ -41,7 +41,7 @@ function tween(el: HTMLElement, kind: Kind, phase: "intro" | "reveal") {
 }
 
 function countUp(el: HTMLElement) {
-  const [a, b] = (el.dataset.count ?? "0,0").split(",").map(Number);
+  const [a = 0, b = 0] = (el.dataset.count ?? "0,0").split(",").map(Number);
   const sign = el.dataset.sign ?? "";
   const n = { k: 0 };
   gsap.to(n, {

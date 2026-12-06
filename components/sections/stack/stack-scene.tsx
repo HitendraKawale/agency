@@ -51,7 +51,7 @@ export function StackScene({ marks, label }: { marks: readonly Mark[]; label: st
     let cleanup = () => {};
 
     const near = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
+      if (!e?.isIntersecting) return;
       near.disconnect();
       load();
     }, { rootMargin: "150% 0px" });

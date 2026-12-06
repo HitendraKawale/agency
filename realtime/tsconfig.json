@@ -6,9 +6,10 @@
     "jsx": "react-jsx",
     "moduleResolution": "bundler",
     "strict": true,
+    "noUncheckedIndexedAccess": true,
     "noEmit": true,
     "skipLibCheck": true,
     "types": ["@cloudflare/workers-types", "node"]
   },
-  "include": ["alchemy.run.ts", "worker.ts", "room.ts", "ask.ts", "emails"]
+  "include": ["*.ts", "emails", "test"]
 }

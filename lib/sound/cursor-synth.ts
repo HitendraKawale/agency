@@ -218,8 +218,8 @@ export function createCursorSynth(options: CursorSynthOptions = {}): CursorSynth
     }
     let p = 0;
     for (let n = 0; n < len; n++) {
-      const a = ring[p];
-      const nx = ring[(p + 1) % P];
+      const a = ring[p] ?? 0;
+      const nx = ring[(p + 1) % P] ?? 0;
       d[n] = a;
       ring[p] = damp * (bright * 0.35 * a + (1 - bright * 0.35) * 0.5 * (a + nx));
       p = (p + 1) % P;
@@ -297,7 +297,7 @@ export function createCursorSynth(options: CursorSynthOptions = {}): CursorSynth
     lastNote = now;
     notesThisFrame++;
     const deg = (((i + (N[1] - j) * 2) % 15) + 15) % 15;
-    const f = 98 * 2 ** ((SCALE[deg % 5] + 12 * Math.floor(deg / 5)) / 12);
+    const f = 98 * 2 ** (((SCALE[deg % 5] ?? 0) + 12 * Math.floor(deg / 5)) / 12);
     let out: AudioNode = bus;
     if (ctx.createStereoPanner) {
       const pan = ctx.createStereoPanner();
@@ -322,13 +322,13 @@ export function createCursorSynth(options: CursorSynthOptions = {}): CursorSynth
       lp.frequency.value = 900 + (1 - j / N[1]) * 4200;
       lp.Q.value = 0.8;
       lp.connect(g);
-      const kind = PLUCKS[((Math.floor(i / 5) % PLUCKS.length) + PLUCKS.length) % PLUCKS.length];
+      const kind = PLUCKS[((Math.floor(i / 5) % PLUCKS.length) + PLUCKS.length) % PLUCKS.length] ?? "string";
       pluckVariant(ctx, kind, fr, vel, now, lp);
       if (Math.random() < 0.18) pluckVariant(ctx, kind, fr * 1.5, vel * 0.45, now + 0.055, lp); // occasional strummed fifth
     } else if (S.voice === "mist") {
       // Soft and slow: detuned sines on a major pentatonic, gentle attack, long fade into reverb.
       const dg = deg % 10;
-      const fm = 146.83 * 2 ** ((MAJ[dg % 5] + 12 * Math.floor(dg / 5)) / 12);
+      const fm = 146.83 * 2 ** (((MAJ[dg % 5] ?? 0) + 12 * Math.floor(dg / 5)) / 12);
       const vel = 0.6 + Math.random() * 0.4;
       const lp = ctx.createBiquadFilter();
       lp.type = "lowpass";
@@ -421,7 +421,7 @@ export function createCursorSynth(options: CursorSynthOptions = {}): CursorSynth
     const stiff = 0.22 - 0.14 * S.smooth;
     const speed = Math.hypot(bx - ax, by - ay) / Math.max(dt, 0.001);
     const rv = S.reach * (1 + Math.min(0.6, speed * 0.02)); // fast strokes reach a little wider
-    for (let r = ripples.length - 1; r >= 0; r--) if (now - ripples[r].t > 2400) ripples.splice(r, 1);
+    for (let r = ripples.length - 1; r >= 0; r--) if (now - (ripples[r]?.t ?? 0) > 2400) ripples.splice(r, 1);
     if (hov || ripples.length) mv = 1;
     notesThisFrame = 0;
     const nx = N[0];
@@ -431,11 +431,11 @@ export function createCursorSynth(options: CursorSynthOptions = {}): CursorSynth
         const k = j * nx + i;
         let tg = 0;
         const h = hov ? sstep(1 - Math.max(0, segDist(i + 0.5, j + 0.5, ax, ay, bx, by) - 0.25) / rv) * amt : 0;
-        H[k] = Math.max(h, H[k] * decay);
-        if (H[k] > tg) tg = H[k];
+        const held = Math.max(h, (H[k] ?? 0) * decay);
+        H[k] = held;
+        if (held > tg) tg = held;
         let rip = 0;
-        for (let r = 0; r < ripples.length; r++) {
-          const R = ripples[r];
+        for (const R of ripples) {
           const age = (now - R.t) / 1000;
           const d = Math.hypot(i + 0.5 - R.x, j + 0.5 - R.y);
           const w = sstep(1 - Math.abs(d - age * 8) / 1.1) * (1 - age / 2.4);
@@ -446,28 +446,33 @@ export function createCursorSynth(options: CursorSynthOptions = {}): CursorSynth
         if (!JN[k] && tg > 0.42) JN[k] = 1;
         else if (JN[k] && tg < 0.2) JN[k] = 0;
         tg = JN[k] ? 0.62 + 0.38 * sstep((tg - 0.2) / 0.8) : 0.16 * sstep(tg / 0.42);
+        // the cell's spring, worked on in locals (Math.fround keeps each step's float32 rounding) and stored once
+        let e = E[k] ?? 0;
+        let v = V[k] ?? 0;
         if (reduce) {
-          const de = (tg - E[k]) * Math.min(1, 0.25 * f);
-          E[k] += de;
+          const de = (tg - e) * Math.min(1, 0.25 * f);
+          e = Math.fround(e + de);
           if (de > 1e-4 || de < -1e-4) mv = 1;
-        } else if (tg >= E[k]) {
-          V[k] += (tg - E[k]) * stiff * f;
-          V[k] *= damp;
-          E[k] += V[k] * f;
-          if (V[k] > 1e-4 || V[k] < -1e-4) mv = 1;
+        } else if (tg >= e) {
+          v = Math.fround(v + (tg - e) * stiff * f);
+          v = Math.fround(v * damp);
+          e = Math.fround(e + v * f);
+          if (v > 1e-4 || v < -1e-4) mv = 1;
         } else {
-          V[k] *= 0.55 ** f;
-          const rate = (E[k] > 0.5 ? 6.5 : 2.6) * (1.35 - 0.7 * S.smooth);
-          const de = (tg - E[k]) * (1 - Math.exp(-dt * rate));
-          E[k] += de + V[k] * f;
-          if (E[k] < tg) E[k] = tg;
-          if (de < -1e-4 || V[k] > 1e-4 || V[k] < -1e-4) mv = 1;
+          v = Math.fround(v * 0.55 ** f);
+          const rate = (e > 0.5 ? 6.5 : 2.6) * (1.35 - 0.7 * S.smooth);
+          const de = (tg - e) * (1 - Math.exp(-dt * rate));
+          e = Math.fround(e + de + v * f);
+          if (e < tg) e = Math.fround(tg);
+          if (de < -1e-4 || v > 1e-4 || v < -1e-4) mv = 1;
         }
+        E[k] = e;
+        V[k] = v;
         // Note on when the stubs meet, reset once they have pulled well apart.
-        if (!onState[k] && E[k] > 0.52) {
+        if (!onState[k] && e > 0.52) {
           onState[k] = 1;
           playVoice(i, j);
-        } else if (onState[k] && E[k] < 0.38) onState[k] = 0;
+        } else if (onState[k] && e < 0.38) onState[k] = 0;
       }
   }
 

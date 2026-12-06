@@ -170,7 +170,9 @@ void main() {
 // Catmull-Rom along a blob's path
 function along(path: Point[], s: number): Point {
   const n = path.length - 1, x = Math.min(Math.max(s, 0), 1) * n, i = Math.min(Math.floor(x), n - 1), f = x - i;
-  const p0 = path[Math.max(i - 1, 0)], p1 = path[i], p2 = path[i + 1], p3 = path[Math.min(i + 2, n)];
+  // every index is inside the path; the fallback only satisfies the type
+  const pt = (k: number): Point => path[k] ?? [0, 0];
+  const p0 = pt(Math.max(i - 1, 0)), p1 = pt(i), p2 = pt(i + 1), p3 = pt(Math.min(i + 2, n));
   const c = (a: number, b: number, c2: number, d: number) =>
     0.5 * (2 * b + (c2 - a) * f + (2 * a - 5 * b + 4 * c2 - d) * f * f + (3 * b - a - 3 * c2 + d) * f * f * f);
   return [c(p0[0], p1[0], p2[0], p3[0]), c(p0[1], p1[1], p2[1], p3[1])];
@@ -186,7 +188,7 @@ function swept(t: number): [Float32Array, number] {
   let n = 0;
   WRITERS.forEach((w, i) => {
     const b = BLOBS[w], share = i === 0 ? 40 : SWEEP - 40; // the main blob travels furthest
-    if (t <= b.t0) return;
+    if (!b || t <= b.t0) return;
     const now = Math.min(1, (t - b.t0) / (b.t1 - b.t0));
     for (let k = 0; k < share; k++) {
       const s = (now * k) / (share - 1), p = along(b.path, ease(s));
@@ -387,7 +389,7 @@ export function attachHeatLogo(
   else { el.addEventListener("pointerenter", enter); el.addEventListener("pointerleave", leave); }
   // the reveal plays once, when most of the mark is on screen
   const io = new IntersectionObserver(([e]) => {
-    if (!e.isIntersecting) return;
+    if (!e?.isIntersecting) return;
     io.disconnect();
     play();
   }, { threshold: 0.5 });

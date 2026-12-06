@@ -12,9 +12,12 @@ npx tsc --noEmit  # typecheck
 pnpm test         # node:test on lib/**/*.test.ts (money formatting, Pipeline grouping and totals)
 pnpm doop:check   # the platform's generated CSS, icons and colours still match reference/doop
 pnpm doop:sync    # regenerate components/platform/{platform.css,tokens.css,icon-shapes.ts}
+pnpm realtime:test # the realtime Worker on local workerd (realtime/test), needs port 8787 free
 ```
 
-pnpm is the package manager. The only tests are the ones under `lib/platform`.
+pnpm is the package manager. Tests live under `lib/platform` and `realtime/test`. Both tsconfigs have `noUncheckedIndexedAccess` on.
+
+The realtime Worker (`realtime/`, Effect + Alchemy) deploys with `pnpm realtime:deploy`, which reads its secrets from `realtime/.env.prod` (REQUESTS_TOKEN, RESEND_API_KEY, CONTACT_FORWARD_SECRET) and fails if that file is missing. The /contact form posts to `app/api/contact/route.ts`, which runs Vercel BotID (`botid`, marked in `instrumentation-client.ts`) and passes the request to the Worker with CONTACT_FORWARD_SECRET; the site needs the same value in its env. BotID always says "human" in `next dev`.
 
 ## Platform (`/admin`, `/c`)
 

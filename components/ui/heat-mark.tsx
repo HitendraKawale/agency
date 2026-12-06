@@ -32,7 +32,7 @@ export function HeatMark({ heat, svgProps, ...link }: Props) {
     // the main thread for hundreds of ms, so it waits until the mark is within a screen of view and
     // the browser has a free moment. The footer's mark is built when you scroll down to it, not on load.
     const near = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
+      if (!e?.isIntersecting) return;
       near.disconnect();
       idle = whenIdle(attach);
     }, { rootMargin: "100% 0px" });

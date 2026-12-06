@@ -22,7 +22,7 @@ export function Reel({ columns, className }: { columns: readonly (readonly ReelI
     ro.observe(reel);
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     const io = new IntersectionObserver(([e]) =>
-      videos.forEach((v) => (e.isIntersecting && !still ? v.play().catch(() => {}) : v.pause())),
+      videos.forEach((v) => (e?.isIntersecting && !still ? v.play().catch(() => {}) : v.pause())),
     );
     io.observe(reel);
     return () => {

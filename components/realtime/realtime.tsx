@@ -163,11 +163,11 @@ function Me() {
                 e.stopPropagation();
                 if (e.key === "Escape") close();
                 if (e.key !== "Enter") return;
-                const text = draft.trim(), named = text.match(/^@(.+)/);
+                const text = draft.trim(), named = text.match(/^@(.+)/)?.[1];
                 if (named) {
-                  setName(named[1]);
+                  setName(named);
                   setDraft("");
-                  setNote(`Name set to ${named[1].trim().slice(0, 20).toUpperCase()}`);
+                  setNote(`Name set to ${named.trim().slice(0, 20).toUpperCase()}`);
                 } else {
                   if (text) setChat(text);
                   close();

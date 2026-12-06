@@ -52,7 +52,7 @@ const homeDoc: Doc = {
           kind: "items",
           items: services.services.map((s) => ({
             title: [{ text: s.title, page: "services", hash: s.id }],
-            body: [[s.text[0]]],
+            body: [[s.text[0] ?? ""]],
             tags: s.scope,
           })),
         },
@@ -142,7 +142,7 @@ const showcaseDoc: Doc = {
 const caseDoc = (p: CaseProject, i: number): Doc => {
   const site = "site" in p ? p.site : undefined;
   // the case page's next two projects, wrapping round
-  const more = [1, 2].map((n) => caseStudies[(i + n) % caseStudies.length]);
+  const more = [1, 2].flatMap((n) => caseStudies[(i + n) % caseStudies.length] ?? []);
   const sections: Section[] = [{ name: "PROJECT", blocks: [{ kind: "text", lines: p.story.map((t) => [t]) }] }];
   if ("brief" in p)
     sections.push({

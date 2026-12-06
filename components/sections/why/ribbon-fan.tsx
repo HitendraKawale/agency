@@ -20,7 +20,7 @@ export function RibbonFan({ className }: { className?: string }) {
     const cv = canvas.current!, bar = host.current!;
     let cleanup = () => {};
     const near = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting) return;
+      if (!e?.isIntersecting) return;
       near.disconnect();
       cleanup = init() ?? cleanup;
     }, { rootMargin: "150% 0px" });

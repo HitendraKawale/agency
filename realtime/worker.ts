@@ -3,13 +3,15 @@
 //   WebSocket /?id=&tab=   joins the room: the nav's "Online (n)", everyone's cursors and chat (room.ts)
 //   POST /ask              a question about Blank, answered as streamed plain text (ask.ts)
 //   POST /concierge        a line of the /contact form written for this visitor, streamed (concierge.ts)
-//   POST /contact          a project request from /contact, saved (requests.ts)
-//   cron 03:30 UTC         the day's requests emailed as one digest (mail.ts)
+//   POST /contact          a project request from /contact, saved (requests.ts), sent on by the site's
+//                          /api/contact once Vercel BotID has passed it
+//   cron 03:30 UTC         the requests since the last digest emailed as one (mail.ts)
 //   GET  /requests         the saved requests as JSON, with `Authorization: Bearer <REQUESTS_TOKEN>`
 //
 // Only our own pages may use the first four: the Origin must be one of ORIGINS, exact origins or
 // "*.domain" for any subdomain (Vercel previews). `alchemy dev` reads realtime/.env.dev, which swaps
-// in the local site; deploys read no env file, so they get the list below.
+// in the local site; deploys read only realtime/.env.prod, the secrets, so they get the list below
+// (alchemy.run.ts).
 //
 // Bodies are text/plain (JSON inside for /concierge and /contact), so the browser sends them without
 // a CORS preflight. /ask answers 200 with the text as it is written, 400 for an empty or long
@@ -18,10 +20,19 @@
 //
 // /concierge and /contact are limited per IP and per Origin by token buckets (limiter.ts, RULES):
 // the Origin bucket caps the whole site, so a script faking our Origin can't spend the day's AI
-// allowance or fill the store. /concierge answers 200 with the line (possibly empty: the form then
-// keeps its fixed line), 429 when a bucket is empty. /contact answers 200 once saved, 400 for a
-// missing name, email or project, 429 when a bucket is empty, 503 when saving fails. A request with
-// the hidden `website` field filled in is a bot: it gets 200 and is not saved.
+// allowance or fill the store. When the Origin bucket refuses, the IP's token is given back.
+//
+// The Origin check is not authentication: anyone can send that header. The real gate for /contact is
+// Vercel BotID on the site's /api/contact, which passes the request on with CONTACT_FORWARD_SECRET in
+// x-forward-secret and the visitor's IP, country and page origin in x-visitor-*. A request with the
+// secret skips the Origin check and is charged only to the visitor's IP bucket, so a busy hour on the
+// site can't turn away a real person. A request posted straight here still works, under both buckets.
+//
+// /concierge answers 200 with the line (possibly empty: the form then keeps its fixed line), 429 when
+// a bucket is empty. /contact answers 200 once saved, 400 for a missing name, email or project, 429
+// when a bucket is empty, 503 when saving fails. A
+// request with the hidden `website` field filled in is a bot: it gets 200 and is not saved. Sending
+// the same answers again from the same visit saves nothing new and answers 200 (requests.ts).
 //
 // Run locally: `pnpm realtime:dev`. Deploy: `pnpm realtime:deploy`.
 import * as Cloudflare from "@alchemy.run/cloudflare";
@@ -34,7 +45,7 @@ import { conciergeBriefs, type ConciergeMoment } from "../content/contact";
 import { Ask } from "./ask";
 import Concierge, { type Answers } from "./concierge";
 import Limiter, { type Rule } from "./limiter";
-import { mailDigest } from "./mail";
+import { DIGEST_ROWS, mailDigest, RESEND } from "./mail";
 import Requests from "./requests";
 import Room from "./room";
 
@@ -80,25 +91,45 @@ export default class Realtime extends Cloudflare.Worker<Realtime>()(
     const token = yield* Config.String("REQUESTS_TOKEN").pipe(Config.withDefault(""));
     // unset in alchemy dev, so local runs never send email
     const resendKey = yield* Config.String("RESEND_API_KEY").pipe(Config.withDefault(""));
+    // only the tests set it, to a server of their own
+    const resendApi = yield* Config.String("RESEND_URL").pipe(Config.withDefault(RESEND));
+    // what the site's /api/contact sends once BotID has passed a request; unset, nothing is trusted
+    const forwardSecret = yield* Config.String("CONTACT_FORWARD_SECRET").pipe(Config.withDefault(""));
 
-    // the daily digest at 03:30 UTC, 09:00 in India: the last 24 hours of requests, none sent on an empty day
+    // the daily digest at 03:30 UTC, 09:00 in India: every request no digest has included yet, none sent
+    // on an empty day. They're marked mailed only once Resend has the email, so a failed day goes out
+    // with the next one.
     yield* Cloudflare.Workers.cron("30 3 * * *", (controller) =>
       Effect.gen(function* () {
-        const until = controller.scheduledTime;
-        const recent = yield* requests.getByName("all").between(until - 24 * 60 * 60 * 1000, until);
-        if (!resendKey || recent.length === 0) return;
-        yield* mailDigest(resendKey, until, recent);
-      }).pipe(Effect.catchCause((cause) => Effect.logError("digest: failed", cause))),
+        const store = requests.getByName("all");
+        const pending = yield* store.unmailed(DIGEST_ROWS);
+        if (!resendKey || pending.total === 0) return;
+        yield* mailDigest(resendKey, controller.scheduledTime, pending.requests, pending.total, resendApi);
+        yield* store.markMailed(pending.last, controller.scheduledTime);
+      }).pipe(Effect.catchCause((cause) => Effect.logError("digest: failed, these requests go out with the next one", cause))),
     );
     const allowed = (origin: string) =>
       origins.some((o) => origin === o || (o.startsWith("*") && origin.endsWith(o.slice(1))));
 
-    /** Spend a token from this IP's bucket and this Origin's for `kind`; false when either is empty. */
-    const within = (kind: keyof typeof RULES, ip: string, origin: string) =>
+    /**
+     * Spend a token from this IP's bucket for `kind`, and from this Origin's unless BotID `passed` it;
+     * false when either is empty. The IP's token is given back when the Origin's bucket refuses.
+     */
+    const within = (kind: keyof typeof RULES, ip: string, origin: string, passed = false) =>
       Effect.gen(function* () {
-        if (!(yield* limiters.getByName(`${kind}:ip:${ip}`).take(RULES[kind].ip))) return false;
-        return yield* limiters.getByName(`${kind}:origin:${origin}`).take(RULES[kind].origin);
+        const rule = RULES[kind];
+        const own = limiters.getByName(`${kind}:ip:${ip}`);
+        if (!(yield* own.take(rule.ip))) return false;
+        if (passed || (yield* limiters.getByName(`${kind}:origin:${origin}`).take(rule.origin))) return true;
+        yield* own.refund(rule.ip);
+        return false;
       });
+
+    /** The request's idempotency key: the visit, and a hash of what was written. */
+    const idemKey = (visit: string, answers: Answers) =>
+      Effect.promise(() => crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(answers)))).pipe(
+        Effect.map((hash) => `${visit}:${[...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, "0")).join("")}`),
+      );
 
     /** The JSON object in a text/plain body, or null. */
     const json = (request: HttpServerRequest.HttpServerRequest) =>
@@ -170,8 +201,11 @@ export default class Realtime extends Cloudflare.Worker<Realtime>()(
         ),
       );
 
+    /** Who sent a /contact request, and whether BotID passed it on the way. */
+    type Sender = { ip: string; origin: string; country: string; passed: boolean };
+
     /** POST /contact {visit, name, email, company, details, website}: save the request. */
-    const contact = (request: HttpServerRequest.HttpServerRequest, origin: string, country: string) =>
+    const contact = (request: HttpServerRequest.HttpServerRequest, { ip, origin, country, passed }: Sender) =>
       Effect.gen(function* () {
         const headers = { "access-control-allow-origin": origin, vary: "Origin" };
         const reply = (status: number, body: string) => HttpServerResponse.text(body, { status, headers });
@@ -183,14 +217,15 @@ export default class Realtime extends Cloudflare.Worker<Realtime>()(
         const answers = readAnswers(body);
         if (!answers.name || !EMAIL.test(answers.email) || !answers.details) return reply(400, "name, email and details are needed");
 
-        const ip = request.headers["cf-connecting-ip"] ?? "unknown";
-        if (!(yield* within("send", ip, origin))) return reply(429, "too many requests");
+        if (!(yield* within("send", ip, origin, passed))) return reply(429, "too many requests");
 
         const visit = text(body.visit, 64);
-        const lines = VISIT.test(visit)
+        const known = VISIT.test(visit);
+        const lines = known
           ? yield* concierges.getByName(visit).lines().pipe(Effect.orElseSucceed((): Record<string, string> => ({})))
           : {};
-        yield* requests.getByName("all").add({ ...answers, lines, origin, country });
+        const idem = known ? yield* idemKey(visit, answers) : null;
+        yield* requests.getByName("all").add({ ...answers, lines, origin, country }, idem);
         return reply(200, "ok");
       }).pipe(
         Effect.catchCause((cause) =>
@@ -214,6 +249,11 @@ export default class Realtime extends Cloudflare.Worker<Realtime>()(
         const request = yield* HttpServerRequest.HttpServerRequest;
         const path = new URL(request.url, "http://realtime").pathname;
         if (path === "/requests") return yield* list(request);
+        if (path === "/contact" && forwardSecret && request.headers["x-forward-secret"] === forwardSecret) {
+          const h = request.headers;
+          const sender = { ip: h["x-visitor-ip"] || "unknown", origin: h["x-visitor-origin"] ?? "", country: h["x-visitor-country"] ?? "", passed: true };
+          return yield* contact(request, sender);
+        }
 
         const origin = request.headers.origin ?? "";
         if (!allowed(origin)) return HttpServerResponse.text("origin not allowed", { status: 403 });
@@ -223,7 +263,8 @@ export default class Realtime extends Cloudflare.Worker<Realtime>()(
         const raw = yield* Cloudflare.Workers.Request;
         const country = typeof raw.cf?.country === "string" ? raw.cf.country : "";
         if (path === "/concierge") return yield* concierge(request, origin);
-        if (path === "/contact") return yield* contact(request, origin, country);
+        const ip = request.headers["cf-connecting-ip"] ?? "unknown";
+        if (path === "/contact") return yield* contact(request, { ip, origin, country, passed: false });
         if (request.headers.upgrade !== "websocket") return HttpServerResponse.text("blank-realtime", { status: 426 });
 
         const forwarded = request.modify({ headers: Headers.set(request.headers, "x-country", country) });

@@ -12,7 +12,7 @@ export function RunVideo({ src, poster, width, height, alt, className }: Props) 
   useEffect(() => {
     const video = ref.current!;
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const io = new IntersectionObserver(([e]) => (e.isIntersecting && !still ? video.play().catch(() => {}) : video.pause()));
+    const io = new IntersectionObserver(([e]) => (e?.isIntersecting && !still ? video.play().catch(() => {}) : video.pause()));
     io.observe(video);
     return () => io.disconnect();
   }, []);

@@ -21,6 +21,9 @@
 // Return adds a line in the project field, Backspace in an empty field goes back, and clicking the
 // faded line returns to it. ?name=&email=&company=&details= prefills the answers: that is the link a
 // visitor's own agent builds from /contact.md.
+//
+// Send posts to /api/contact on our own server, which runs Vercel BotID before passing the request to
+// the realtime worker (app/api/contact/route.ts). Nothing of the check shows on the page.
 import Image from "next/image";
 import { ArrowBigUp, CornerDownLeft, type LucideIcon } from "lucide-react";
 import { useReducedMotion } from "motion/react";
@@ -39,6 +42,13 @@ const WORD = 70; // ms per word as a line is written out
 const MAX_LINE = 140; // characters; anything longer from the model is cut off
 const EASE = "cubic-bezier(.22,.8,.25,1)";
 const NBSP = " ";
+
+/** Step `i`. Every caller passes one of STEPS' indexes, so a missing step is a bug, not a state. */
+function stepAt(i: number): Step {
+  const step = STEPS[i];
+  if (!step) throw new Error(`no step ${i}`);
+  return step;
+}
 
 /** What stops `step` being accepted with these answers, or null when nothing does. */
 function problem(step: Step, a: Answers): string | null {
@@ -115,7 +125,10 @@ export function RequestForm() {
   const [answers, setAnswers] = useState<Answers>({ name: "", email: "", company: "", details: "" });
   const [active, setActive] = useState(0);
   /** each step's line as written so far */
-  const [shown, setShown] = useState<Record<number, string>>({ 0: contact.steps[0].line as string });
+  const [shown, setShown] = useState<Record<number, string>>(() => {
+    const first = stepAt(0);
+    return { 0: first.kind === "ask" ? first.line : "" };
+  });
   /** steps whose line is fully written, so their field and buttons can show */
   const [written, setWritten] = useState<Record<number, boolean>>({ 0: true });
   const [msg, setMsg] = useState<string | null>(null);
@@ -178,7 +191,7 @@ export function RequestForm() {
   }, [placed, active]);
   useEffect(() => {
     if (!moved.current || !ready) return;
-    const step = STEPS[active];
+    const step = stepAt(active);
     const el = step.kind === "ask" ? fields.current[step.field] : hint.current?.querySelector("button");
     const timer = setTimeout(() => el?.focus({ preventScroll: true }), 60);
     return () => clearTimeout(timer);
@@ -228,7 +241,7 @@ export function RequestForm() {
   const speak = (i: number, a: Answers) => {
     const set = (text: string) => setShown((m) => ({ ...m, [i]: text }));
     const done = () => setWritten((m) => ({ ...m, [i]: true }));
-    const step = STEPS[i];
+    const step = stepAt(i);
     set("");
     if (step.kind === "close") {
       // the Concierge names the project if there's enough to name; the paragraph is ours
@@ -252,7 +265,7 @@ export function RequestForm() {
     if (i < 0 || i > LAST || i === active || status !== "form") return;
     if (i > active) {
       for (let k = active; k < i; k++) {
-        const p = problem(STEPS[k], answers);
+        const p = problem(stepAt(k), answers);
         if (p === null) continue;
         setActive(k);
         shake(k);
@@ -266,7 +279,7 @@ export function RequestForm() {
     setMsg(null);
     setActive(i);
     let a = answers;
-    const step = STEPS[i];
+    const step = stepAt(i);
     if (step.kind === "ask" && step.field === "company" && !a.company.trim()) {
       a = { ...a, company: organisationFromEmail(a.email) };
       setAnswers(a);
@@ -283,7 +296,7 @@ export function RequestForm() {
     if (missing >= 0) {
       setActive(missing);
       shake(missing);
-      setMsg(problem(STEPS[missing], answers));
+      setMsg(problem(stepAt(missing), answers));
       return;
     }
     setStatus("sending");
@@ -321,7 +334,7 @@ export function RequestForm() {
     }
   };
 
-  const step = STEPS[active];
+  const step = stepAt(active);
   const accepted = step.kind === "close" || (problem(step, answers) === null && (step.optional || answers[step.field].trim() !== ""));
   const h = heights[active] ?? 0;
   /** heights are known only after the first layout; until then nothing below a line may show */

@@ -1,5 +1,5 @@
 // The project requests saved from /contact, newest first: `pnpm requests` (add --json for the raw list).
-// Reads REQUESTS_TOKEN from .env.local; the same token is what `pnpm realtime:deploy` gives the worker.
+// Reads REQUESTS_TOKEN from .env.local; the worker checks it against the same token in realtime/.env.prod.
 const URL_ = "https://blank-realtime.blank-account-8e0.workers.dev/requests";
 
 const token = process.env.REQUESTS_TOKEN;

@@ -18,7 +18,7 @@ export function CaseStudy({ project }: { project: CaseProject }) {
   const others = caseStudies;
   const at = others.findIndex((p) => p.slug === project.slug);
   // the next two projects in index order, wrapping round
-  const more = [1, 2].map((n) => others[(at + n) % others.length]);
+  const more = [1, 2].flatMap((n) => others[(at + n) % others.length] ?? []);
   const site = "site" in project ? project.site : undefined;
 
   return (

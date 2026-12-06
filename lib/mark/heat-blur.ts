@@ -8,13 +8,13 @@
  */
 export function blurLevels(rgba: Uint8ClampedArray, w: number, h: number, sigmas: number[]): Uint8Array[] {
   let cur: Float32Array = new Float32Array(w * h), prev = 0;
-  for (let i = 0; i < w * h; i++) cur[i] = rgba[i * 4];
+  for (let i = 0; i < w * h; i++) cur[i] = rgba[i * 4] ?? 0;
   return sigmas.map((sigma) => {
     // each level blurs the previous one by what it lacks
     cur = gauss(cur, w, h, Math.sqrt(sigma * sigma - prev * prev));
     prev = sigma;
     const b = new Uint8Array(cur.length);
-    for (let i = 0; i < b.length; i++) b[i] = cur[i] + 0.5;
+    for (let i = 0; i < b.length; i++) b[i] = (cur[i] ?? 0) + 0.5;
     return b;
   });
 }
@@ -42,13 +42,13 @@ function box(src: Float32Array, dst: Float32Array, w: number, h: number, r: numb
   const len = horizontal ? w : h, lines = horizontal ? h : w, step = horizontal ? 1 : w, stride = horizontal ? w : 1;
   const inv = 1 / (2 * r + 1);
   for (let L = 0; L < lines; L++) {
-    const base = L * stride, first = src[base], last = src[base + (len - 1) * step];
+    const base = L * stride, first = src[base] ?? 0, last = src[base + (len - 1) * step] ?? 0;
     let sum = (r + 1) * first;
-    for (let i = 1; i <= r; i++) sum += src[base + Math.min(i, len - 1) * step];
+    for (let i = 1; i <= r; i++) sum += src[base + Math.min(i, len - 1) * step] ?? 0;
     for (let i = 0; i < len; i++) {
       dst[base + i * step] = sum * inv;
       const add = i + r + 1, sub = i - r;
-      sum += (add < len ? src[base + add * step] : last) - (sub >= 0 ? src[base + sub * step] : first);
+      sum += (add < len ? (src[base + add * step] ?? 0) : last) - (sub >= 0 ? (src[base + sub * step] ?? 0) : first);
     }
   }
 }

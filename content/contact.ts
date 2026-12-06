@@ -65,6 +65,7 @@ export const contact = {
     email: "That email looks incomplete",
     limit: "That's a lot of requests from here. Try again in a few minutes.",
     down: "It didn't send. Write to aryan@blankinterfaces.com instead.",
+    check: "Our bot check stopped this one. Write to aryan@blankinterfaces.com instead.",
   },
 } as const;
 
@@ -81,7 +82,7 @@ export function organisationFromEmail(email: string): string {
   return name
     .split(/[-_]/)
     .filter(Boolean)
-    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
     .join(" ");
 }
 
