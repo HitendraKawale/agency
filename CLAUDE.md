@@ -13,11 +13,21 @@ pnpm test         # node:test on lib/**/*.test.ts (money formatting, Pipeline gr
 pnpm doop:check   # the platform's generated CSS, icons and colours still match reference/doop
 pnpm doop:sync    # regenerate components/platform/{platform.css,tokens.css,icon-shapes.ts}
 pnpm realtime:test # the realtime Worker on local workerd (realtime/test), needs port 8787 free
+pnpm test:db      # requests and the outbox on a throwaway Postgres (test/db), needs Docker
+pnpm blank help   # the control CLI (bin/blank.ts): db up/migrate/seed, requests, outbox, dead, redrive, tick
+pnpm db:generate  # write a migration from lib/db/schema.ts into lib/db/migrations
 ```
 
-pnpm is the package manager. Tests live under `lib/platform` and `realtime/test`. Both tsconfigs have `noUncheckedIndexedAccess` on.
+pnpm is the package manager. Tests live under `lib/` (`*.test.ts`), `test/db` and `realtime/test`. Both tsconfigs have `noUncheckedIndexedAccess` on.
 
-The realtime Worker (`realtime/`, Effect + Alchemy) deploys with `pnpm realtime:deploy`, which reads its secrets from `realtime/.env.prod` (REQUESTS_TOKEN, RESEND_API_KEY, CONTACT_FORWARD_SECRET) and fails if that file is missing. The /contact form posts to `app/api/contact/route.ts`, which runs Vercel BotID (`botid`, marked in `instrumentation-client.ts`) and passes the request to the Worker with CONTACT_FORWARD_SECRET; the site needs the same value in its env. BotID always says "human" in `next dev`.
+The realtime Worker (`realtime/`, Effect + Alchemy) deploys with `pnpm realtime:deploy`, which reads its secrets from `realtime/.env.prod` (REQUESTS_TOKEN, RESEND_API_KEY, CONTACT_FORWARD_SECRET) and fails if that file is missing. The /contact form posts to `app/api/contact/route.ts`, which runs Vercel BotID (`botid`, marked in `instrumentation-client.ts`), asks the Worker's `/admit` to charge the visitor's IP and hand over the Concierge's lines (CONTACT_FORWARD_SECRET, the same value on both sides), then saves the request, its client and a Pipeline project in one transaction (`lib/requests/save.ts`). BotID always says "human" in `next dev`.
+
+## Database and jobs (M1)
+
+- Postgres is Neon (free plan, connected through the Vercel Marketplace, so `DATABASE_URL` is in the project's env). Locally it is Docker: `pnpm blank db up` starts `blank-postgres` (Postgres 18 on 127.0.0.1:5432) and prints the `DATABASE_URL` for `.env.local`; `pnpm blank db seed` fills it with the Pipeline fixtures.
+- Schema in `lib/db/schema.ts` (Drizzle, snake_case columns). `pnpm db:generate` writes migrations; every build runs them first (`scripts/migrate.ts`), so they must be expand then contract. Code reaches the database through the Effect service `Db` (`lib/db/db.ts`), on the one runtime in `lib/server/runtime.ts`.
+- Jobs: the Worker's minute cron posts to `/api/jobs/tick`, signed with TICK_SECRET (`lib/jobs/signature.ts`). A tick enqueues what is due (`lib/jobs/due.ts`, the 09:00 IST digest) and drains the `outbox` table (`lib/jobs/outbox.ts`): retries at 1, 2, 4, 8 minutes, dead after 5, `pnpm blank redrive <id>` sends a dead job back.
+- `/admin` reads Postgres when `DATABASE_URL` is set, the fixtures otherwise; `?today=` in development always reads the fixtures (`lib/server/pipeline.ts`). Pipeline edits, the Inbox, the client side and invoices are still fixtures.
 
 ## Platform (`/admin`, `/c`)
 
@@ -29,7 +39,7 @@ The crew dashboard and the client dashboard, built from the Doop canvas pinned i
 - Motion: every duration, distance and delay is in `lib/platform/motion.ts` and reaches CSS as `--m-*` custom properties. Transform and opacity only; reduced motion removes distance and scale.
 - Command menu: Cmd K or Ctrl K, or the sidebar's search button (`components/platform/command-menu.tsx`, mounted in the /admin layout). Global groups (go to, clients, invoices) are built on the server in `lib/platform/fixtures/commands.ts`; a page adds its own group with `useRegisterPageCommands` (`lib/platform/page-commands.ts`) and runs those commands itself. Search is `searchCommands` in `lib/platform/commands.ts`, which has tests.
 - Invoices: tax, TDS and the amount in words are computed in `lib/platform/invoice.ts` from the client's kind and state (research in `reference/invoicing.md`). The PDF is `lib/platform/pdf/invoice-document.tsx` (`@react-pdf/renderer`), with its fonts in `lib/platform/pdf/fonts`. Route handlers skip the platform layout, so they check `platformHidden` from `lib/platform/gate.ts` themselves.
-- Data: until the database exists (M1), the Pipeline and the Inbox read `lib/platform/fixtures/`. Writes go to `lib/platform/fake-server.ts`, which only waits a round trip, so optimistic UI has a confirmation to wait on; nothing survives a reload. Money is integer paise; `lib/platform/format.ts` is the only place that turns it into rupees.
+- Data: the Pipeline reads Postgres when there is one (see Database and jobs); the Inbox reads `lib/platform/fixtures/`. Writes go to `lib/platform/fake-server.ts`, which only waits a round trip, so optimistic UI has a confirmation to wait on; nothing survives a reload. Money is integer paise; `lib/platform/format.ts` is the only place that turns it into rupees.
 - Dev: `/admin/pipeline?today=2026-12-02` and `/admin/inbox?now=2026-12-02T11:00` pin the fixtures to the moment the Doop frames show, for comparing against them. `/admin/pipeline?peek=<id>` opens one project. `/admin/clients/lumen-clinics?today=2026-12-02` is the Client page as the Doop frame "A3 Client" shows it; add `&tab=proposal`, `work` or `money` for the other tabs. `/admin/clients/lumen-clinics/invoices/INV-25-26-014?today=2026-12-02` is an invoice as a PDF. `/c?today=2026-12-02` is the client's side as the C2 to C7 frames show it.
 
 ## State

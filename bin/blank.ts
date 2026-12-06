@@ -1,0 +1,190 @@
+// blank: the platform's control CLI. `pnpm blank <command>` runs against DATABASE_URL from .env.local (the
+// local Postgres); `pnpm blank:prod <command>` runs against production's, with Vercel's env for it.
+// Every listing takes --json for machine-readable output. `pnpm blank help` lists the commands.
+import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { Effect, Layer, ManagedRuntime } from "effect";
+import { Db } from "@/lib/db/db";
+import { createLocalDatabase, localUrl, startLocal } from "@/lib/db/local";
+import { migrateDatabase } from "@/lib/db/migrate";
+import { activity, client, outbox, project } from "@/lib/db/schema";
+import { Mailer } from "@/lib/jobs/mail";
+import { redrive } from "@/lib/jobs/outbox";
+import { tick } from "@/lib/jobs/tick";
+import { pipelineFixture } from "@/lib/platform/fixtures/pipeline";
+import { istDate } from "@/lib/platform/format";
+import { listRequests, saveRequest } from "@/lib/requests/save";
+
+const HELP = `blank <command> [options]
+
+  db up                 start the local Postgres (Docker), create the blank database, migrate it
+  db migrate            apply lib/db/migrations to DATABASE_URL
+  db seed [--today D]   fill an empty database with the Pipeline fixtures, dated from D (default today)
+
+  requests [--json]     the newest 200 requests, newest first
+  outbox [--all] [--json]
+                        pending and dead jobs (--all adds done ones)
+  dead [--json]         dead jobs, with their last error
+  redrive <id> [--dry-run]
+                        send a dead job back to the outbox
+  tick [--at ISO]       run one tick now (or as if it were ISO): enqueue what is due, drain the outbox
+  import-worker [--dry-run]
+                        copy the requests the realtime Worker stored into Postgres (REQUESTS_TOKEN)
+
+Runs against DATABASE_URL. pnpm blank:prod <command> uses production's.`;
+
+const WORKER_REQUESTS = "https://blank-realtime.blank-account-8e0.workers.dev/requests";
+
+const args = process.argv.slice(2);
+const flag = (name: string) => args.includes(`--${name}`);
+const option = (name: string) => {
+  const i = args.indexOf(`--${name}`);
+  return i >= 0 ? args[i + 1] : undefined;
+};
+const json = flag("json");
+const print = (value: unknown, human: () => string) => console.log(json ? JSON.stringify(value, null, 2) : human());
+const when = (d: Date | null) => (d ? d.toISOString().slice(0, 16).replace("T", " ") + " UTC" : "-");
+
+function fail(message: string): never {
+  console.error(`blank: ${message}`);
+  process.exit(1);
+}
+
+async function main() {
+  const [command, sub] = args;
+  if (!command || command === "help" || flag("help")) return console.log(HELP);
+
+  if (command === "db" && sub === "up") {
+    startLocal();
+    createLocalDatabase("blank");
+    await migrateDatabase(localUrl("blank"));
+    return console.log(`Postgres is up and migrated. In .env.local:\nDATABASE_URL=${localUrl("blank")}`);
+  }
+
+  const url = process.env.DATABASE_URL;
+  if (!url) fail("DATABASE_URL is not set (pnpm blank db up prints the local one for .env.local)");
+  if (command === "db" && sub === "migrate") {
+    await migrateDatabase(url);
+    return console.log("Migrated.");
+  }
+
+  const runtime = ManagedRuntime.make(Layer.mergeAll(Db.fromUrl(url), Mailer.layer));
+  const run = <A, E>(effect: Effect.Effect<A, E, Db | Mailer>) => runtime.runPromise(effect);
+  const db = await run(
+    Effect.gen(function* () {
+      return (yield* Db).drizzle;
+    }),
+  );
+
+  try {
+    switch (command) {
+      case "requests": {
+        const list = await run(listRequests());
+        return print(list, () =>
+          list.length === 0
+            ? "No requests yet."
+            : list
+                .map((r) => `#${r.id}  ${when(r.at)}  ${r.country}  ${r.mailedAt ? "mailed" : "not mailed"}  → ${r.projectId}\n${r.name} <${r.email}>${r.company ? `, ${r.company}` : ""}\n${r.details}\n`)
+                .join("\n"),
+        );
+      }
+
+      case "outbox":
+      case "dead": {
+        const where = command === "dead" ? isNotNull(outbox.deadAt) : flag("all") ? undefined : isNull(outbox.doneAt);
+        const jobs = await db.select().from(outbox).where(where).orderBy(desc(outbox.id)).limit(200);
+        return print(jobs, () =>
+          jobs.length === 0
+            ? command === "dead"
+              ? "No dead jobs."
+              : "The outbox is empty."
+            : jobs
+                .map((j) => {
+                  const state = j.deadAt ? `dead ${when(j.deadAt)}` : j.doneAt ? `done ${when(j.doneAt)}` : `due ${when(j.runAfter)}`;
+                  return `#${j.id}  ${j.key}  ${state}  attempts ${j.attempts}${j.lastError ? `\n    ${j.lastError}` : ""}`;
+                })
+                .join("\n"),
+        );
+      }
+
+      case "redrive": {
+        const id = Number(sub);
+        if (!Number.isInteger(id)) fail("redrive <id>: the job's number from `blank dead`");
+        const [job] = await db.select({ id: outbox.id }).from(outbox).where(and(eq(outbox.id, id), isNotNull(outbox.deadAt)));
+        if (flag("dry-run")) return console.log(job ? `Would send job #${id} back to the outbox.` : `Job #${id} is not dead.`);
+        const done = await run(redrive(id));
+        if (!done) fail(`job #${id} is not dead (blank dead lists the dead ones)`);
+        return console.log(`Job #${id} is back in the outbox; the next tick runs it.`);
+      }
+
+      case "tick": {
+        const at = option("at");
+        const result = await run(tick(at ? new Date(at) : undefined));
+        return print(result, () => `Done ${result.done}, retried ${result.retried}, dead ${result.dead}.`);
+      }
+
+      case "import-worker": {
+        const token = process.env.REQUESTS_TOKEN;
+        if (!token) fail("REQUESTS_TOKEN is not set");
+        const res = await fetch(WORKER_REQUESTS, { headers: { authorization: `Bearer ${token}` } });
+        if (!res.ok) fail(`the Worker answered ${res.status}`);
+        type Stored = { id: number; at: string; mailed: string | null; name: string; email: string; company: string; details: string; lines: Record<string, string>; origin: string; country: string };
+        const stored = ((await res.json()) as Stored[]).reverse(); // oldest first, so ids keep their order
+        if (flag("dry-run")) return console.log(`Would import ${stored.length} requests (already imported ones are skipped).`);
+        let saved = 0;
+        for (const r of stored) {
+          const result = await run(
+            saveRequest("", r, { origin: r.origin, country: r.country, lines: r.lines }, {
+              at: new Date(r.at),
+              idem: `worker:${r.id}`,
+              mailedAt: r.mailed ? new Date(r.mailed) : null,
+            }),
+          );
+          if (result.saved) saved++;
+        }
+        return console.log(`Imported ${saved} of ${stored.length} (the rest were already here).`);
+      }
+
+      case "db": {
+        if (sub !== "seed") fail(`unknown: db ${sub ?? ""}`);
+        const [any] = await db.select({ id: project.id }).from(project).limit(1);
+        if (any) fail("the database already has projects; seed only fills an empty one");
+        const today = option("today") ?? istDate(new Date());
+        const fixture = pipelineFixture(today);
+        const at = (iso: string) => new Date(`${iso}T10:00:00+05:30`);
+        await db.transaction(async (tx) => {
+          for (const r of fixture.rows) {
+            await tx.insert(client).values({ id: r.clientId, name: r.name, contactName: r.contact.name, contactRole: r.contact.role, createdAt: at(r.createdIso) }).onConflictDoNothing();
+            await tx.insert(project).values({
+              id: r.id,
+              clientId: r.clientId,
+              name: r.name,
+              summary: r.summary,
+              description: r.description,
+              ownerId: r.ownerId,
+              ball: r.ball,
+              sourceLabel: r.source.label,
+              referrer: r.source.referrer,
+              valuePaise: r.valuePaise,
+              dueOn: r.dueIso,
+              createdAt: at(r.createdIso),
+              closedAt: r.step === "closed" ? at(r.activityIso) : null,
+              pausedAt: r.step === "paused" ? at(r.activityIso) : null,
+            });
+            for (const a of r.activity) await tx.insert(activity).values({ projectId: r.id, initials: a.initials, text: a.text, quote: a.quote, at: at(a.whenIso) });
+          }
+        });
+        return console.log(
+          `Seeded ${fixture.rows.length} projects dated from ${today}. Steps past Request (proposals, active work) show as Request until M2 and M3 store them.`,
+        );
+      }
+
+      default:
+        fail(`unknown command: ${command}\n\n${HELP}`);
+    }
+  } finally {
+    await runtime.dispose();
+  }
+}
+
+main().catch((error: unknown) => fail(error instanceof Error ? error.message : String(error)));
+

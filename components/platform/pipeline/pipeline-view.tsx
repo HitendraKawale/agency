@@ -240,7 +240,7 @@ export function PipelineView({ data, view, initialPeek }: { data: PipelineData; 
       {peek.mounted && peekRow && (
         <Peek
           row={peekRow}
-          owner={crewById.get(peekRow.ownerId)}
+          owner={peekRow.ownerId ? crewById.get(peekRow.ownerId) : undefined}
           todayIso={data.todayIso}
           open={peek.shown && peekOpen}
           favorite={favorites.some((f) => f.id === peekRow.id)}
@@ -301,7 +301,7 @@ function GroupBlock({
             <PipelineListRow
               key={row.id}
               row={row}
-              owner={crewById.get(row.ownerId)}
+              owner={row.ownerId ? crewById.get(row.ownerId) : undefined}
               properties={display.properties}
               showStep={display.grouping !== "step"}
               state={selected.has(row.id) ? "selected" : "rest"}

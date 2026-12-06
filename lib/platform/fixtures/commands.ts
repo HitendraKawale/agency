@@ -1,19 +1,17 @@
-// The command menu's global groups, built on the server from the fixtures until the database exists (M1): every
-// page in the sidebar, every client, and every invoice.
+// The command menu's global groups, built on the server: every page in the sidebar, every client in the Pipeline
+// data it is given (Postgres or the fixtures, lib/server/pipeline.ts), and every invoice (still fixtures).
 import { allNav } from "@/components/platform/admin/nav";
 import type { StaticCommand } from "@/lib/platform/commands";
 import { clientFixture } from "@/lib/platform/fixtures/client";
 import { issuer } from "@/lib/platform/fixtures/invoices";
-import { pipelineFixture } from "@/lib/platform/fixtures/pipeline";
 import { formatRupees, daysBetween } from "@/lib/platform/format";
 import { invoiceSlug, invoiceStatus, invoiceTotals } from "@/lib/platform/invoice";
-import { stepLabel } from "@/lib/platform/pipeline";
+import { stepLabel, type PipelineData } from "@/lib/platform/pipeline";
 
 /** The pages that exist first (Inbox, Pipeline), then the rest of the sidebar in its order. */
 const goOrder = ["inbox", "pipeline"];
 
-export function globalCommands(todayIso: string): StaticCommand[] {
-  const data = pipelineFixture(todayIso);
+export function globalCommands(data: PipelineData): StaticCommand[] {
   const go: StaticCommand[] = [...allNav]
     .sort((a, b) => {
       const ia = goOrder.indexOf(a.slug);

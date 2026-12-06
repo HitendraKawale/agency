@@ -1,0 +1,19 @@
+// Apply lib/db/migrations to the database at `url`, skipping the ones already applied (Drizzle keeps the
+// list in drizzle.__drizzle_migrations). Used by `pnpm blank db migrate`, the tests, and every Vercel
+// build (scripts/migrate.ts). Migrations follow expand then contract, so a build that migrates before its
+// deploy goes live never breaks the deploy still serving.
+import { join } from "node:path";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { Pool } from "pg";
+
+export const MIGRATIONS = join(process.cwd(), "lib/db/migrations");
+
+export async function migrateDatabase(url: string) {
+  const pool = new Pool({ connectionString: url, max: 1 });
+  try {
+    await migrate(drizzle(pool), { migrationsFolder: MIGRATIONS });
+  } finally {
+    await pool.end();
+  }
+}

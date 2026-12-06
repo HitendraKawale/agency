@@ -5,8 +5,15 @@
 //   POST /concierge        a line of the /contact form written for this visitor, streamed (concierge.ts)
 //   POST /contact          a project request from /contact, saved (requests.ts), sent on by the site's
 //                          /api/contact once Vercel BotID has passed it
+//   POST /admit            the site's /api/contact, before it saves a request in Postgres: charges the
+//                          visitor's IP one send and returns the Concierge's lines for the visit
 //   cron 03:30 UTC         the requests since the last digest emailed as one (mail.ts)
+//   cron every minute      POST to the site's /api/jobs/tick (TICK_URL), signed with TICK_SECRET
 //   GET  /requests         the saved requests as JSON, with `Authorization: Bearer <REQUESTS_TOKEN>`
+//
+// /contact, /requests, the Requests store and the 03:30 digest stay until the site saving to Postgres is
+// live and the stored requests are imported (`pnpm blank import-worker`); the site's tick sends the digest
+// after that.
 //
 // Only our own pages may use the first four: the Origin must be one of ORIGINS, exact origins or
 // "*.domain" for any subdomain (Vercel previews). `alchemy dev` reads realtime/.env.dev, which swaps
@@ -95,6 +102,28 @@ export default class Realtime extends Cloudflare.Worker<Realtime>()(
     const resendApi = yield* Config.String("RESEND_URL").pipe(Config.withDefault(RESEND));
     // what the site's /api/contact sends once BotID has passed a request; unset, nothing is trusted
     const forwardSecret = yield* Config.String("CONTACT_FORWARD_SECRET").pipe(Config.withDefault(""));
+    // the site's job runner and the secret both sides sign the tick with; either unset, no tick is sent
+    const tickUrl = yield* Config.String("TICK_URL").pipe(Config.withDefault(""));
+    const tickSecret = yield* Config.String("TICK_SECRET").pipe(Config.withDefault(""));
+
+    // every minute: tell the site to run what is due (lib/jobs/tick.ts there). The signature is
+    // `t=<ms>,v1=<HMAC-SHA256 of t>`, checked by lib/jobs/signature.ts. A failed tick is logged; the next
+    // minute's tick picks up whatever this one missed.
+    yield* Cloudflare.Workers.cron("* * * * *", (controller) =>
+      Effect.gen(function* () {
+        if (!tickUrl || !tickSecret) return;
+        const t = controller.scheduledTime;
+        const signature = yield* Effect.promise(async () => {
+          const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(tickSecret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+          const mac = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(String(t)));
+          return `t=${t},v1=${[...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+        });
+        const res = yield* Effect.tryPromise(() =>
+          fetch(tickUrl, { method: "POST", headers: { "x-tick-signature": signature }, signal: AbortSignal.timeout(55_000) }),
+        );
+        if (!res.ok) yield* Effect.logError(`tick: the site answered ${res.status}`);
+      }).pipe(Effect.catchCause((cause) => Effect.logError("tick: failed", cause))),
+    );
 
     // the daily digest at 03:30 UTC, 09:00 in India: every request no digest has included yet, none sent
     // on an empty day. They're marked mailed only once Resend has the email, so a failed day goes out
@@ -235,6 +264,22 @@ export default class Realtime extends Cloudflare.Worker<Realtime>()(
         ),
       );
 
+    /**
+     * POST /admit {visit}, from the site with CONTACT_FORWARD_SECRET and the visitor's IP in x-visitor-ip:
+     * 200 {lines} once the IP's send bucket gives a token, 429 when it's empty.
+     */
+    const admit = (request: HttpServerRequest.HttpServerRequest) =>
+      Effect.gen(function* () {
+        if (request.method !== "POST") return HttpServerResponse.text("POST {visit}", { status: 405 });
+        const ip = request.headers["x-visitor-ip"] || "unknown";
+        if (!(yield* limiters.getByName(`send:ip:${ip}`).take(RULES.send.ip))) return HttpServerResponse.text("too many requests", { status: 429 });
+        const visit = text((yield* json(request))?.visit, 64);
+        const lines = VISIT.test(visit)
+          ? yield* concierges.getByName(visit).lines().pipe(Effect.orElseSucceed((): Record<string, string> => ({})))
+          : {};
+        return yield* HttpServerResponse.json({ lines });
+      });
+
     /** GET /requests: the newest 200 requests, for whoever holds REQUESTS_TOKEN. 404 without a token set. */
     const list = (request: HttpServerRequest.HttpServerRequest) =>
       Effect.gen(function* () {
@@ -249,6 +294,10 @@ export default class Realtime extends Cloudflare.Worker<Realtime>()(
         const request = yield* HttpServerRequest.HttpServerRequest;
         const path = new URL(request.url, "http://realtime").pathname;
         if (path === "/requests") return yield* list(request);
+        if (path === "/admit") {
+          if (!forwardSecret || request.headers["x-forward-secret"] !== forwardSecret) return HttpServerResponse.text("forbidden", { status: 403 });
+          return yield* admit(request);
+        }
         if (path === "/contact" && forwardSecret && request.headers["x-forward-secret"] === forwardSecret) {
           const h = request.headers;
           const sender = { ip: h["x-visitor-ip"] || "unknown", origin: h["x-visitor-origin"] ?? "", country: h["x-visitor-country"] ?? "", passed: true };

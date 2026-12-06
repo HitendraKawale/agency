@@ -1,12 +1,12 @@
 // The /contact form's calls: the Concierge's lines straight from the realtime worker (POST /concierge,
 // realtime/worker.ts, the same worker and URL as Ask anything), and the request itself through our own
-// /api/contact, which checks for bots first. Bodies are JSON sent as text/plain, which the browser sends
+// /api/contact, which checks for bots and saves it in Postgres. Bodies are JSON sent as text/plain, which the browser sends
 // without a CORS preflight.
 import type { Answers, ConciergeMoment } from "@/content/contact";
 
 const URL_ = process.env.NEXT_PUBLIC_REALTIME_URL?.replace(/^ws/, "http");
 
-/** False without NEXT_PUBLIC_REALTIME_URL: the form then shows its fixed lines and cannot send. */
+/** False without NEXT_PUBLIC_REALTIME_URL: the form then shows its fixed lines (it can still send). */
 export const realtimeEnabled = Boolean(URL_);
 
 export type { Answers };
@@ -38,16 +38,15 @@ export async function conciergeLine(
   }
 }
 
-/** Why a request did not send: too many from here (429), BotID took it for a bot (403), or the worker is down or missing. */
+/** Why a request did not send: too many from here (429), BotID took it for a bot (403), or the server couldn't save it. */
 export type SendFailure = "limit" | "check" | "down";
 
 /**
  * Send the request. It goes to /api/contact on our own server, which checks it with Vercel BotID and
- * passes it to the worker (app/api/contact/route.ts). `website` is the hidden field only bots fill in.
- * Resolves null once saved.
+ * saves it (app/api/contact/route.ts). `website` is the hidden field only bots fill in. Resolves null
+ * once saved.
  */
 export async function sendRequest(visit: string, answers: Answers, website: string): Promise<SendFailure | null> {
-  if (!URL_) return "down";
   try {
     const res = await fetch("/api/contact", { method: "POST", body: JSON.stringify({ visit, website, ...answers }) });
     if (res.status === 429) return "limit";

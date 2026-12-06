@@ -48,7 +48,8 @@ export type PipelineRow = {
   source: { label: string; referrer?: string };
   /** integer paise, excluding GST; null before a proposal exists */
   valuePaise: number | null;
-  ownerId: string;
+  /** null until someone in the crew takes it */
+  ownerId: string | null;
   /** `YYYY-MM-DD` on the India calendar */
   dueIso: string;
   activityIso: string;
@@ -193,7 +194,7 @@ export function buildGroups(data: PipelineData, view: ViewId, display: Display):
         return { key: r.step, label: stepLabel[r.step], lead: { kind: "glyph", state: stepGlyph[r.step] } };
       case "owner": {
         const o = ownerOf(r);
-        return { key: r.ownerId, label: o?.name ?? "Nobody has it", lead: o ? { kind: "avatar", initials: o.initials } : null };
+        return { key: r.ownerId ?? "", label: o?.name ?? "Nobody has it", lead: o ? { kind: "avatar", initials: o.initials } : null };
       }
       case "source":
         return { key: r.source.label, label: r.source.label, lead: null };

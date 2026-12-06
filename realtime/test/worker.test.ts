@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
+import { createHmac } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
@@ -20,6 +21,7 @@ const WORKER = "http://localhost:8787";
 const ORIGIN = "http://site.test";
 const TOKEN = "test-token";
 const FORWARD = "test-forward-secret";
+const TICK = "test-tick-secret";
 
 const portTaken = () =>
   new Promise<boolean>((resolve) => {
@@ -35,7 +37,7 @@ async function startWorker(env: Record<string, string>) {
   const child: ChildProcess = spawn(ALCHEMY, ["dev", STACK, "--stage", "test", "--no-input"], {
     cwd: dir,
     // set every key the Worker reads, so the developer's shell can't change what is tested
-    env: { ...process.env, ORIGINS: ORIGIN, REQUESTS_TOKEN: TOKEN, RESEND_API_KEY: "", RESEND_URL: "", CONTACT_FORWARD_SECRET: "", ...env },
+    env: { ...process.env, ORIGINS: ORIGIN, REQUESTS_TOKEN: TOKEN, RESEND_API_KEY: "", RESEND_URL: "", CONTACT_FORWARD_SECRET: "", TICK_URL: "", TICK_SECRET: "", ...env },
     detached: true,
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -82,11 +84,17 @@ const forward = (body: Answers, secret: string, ip = `10.1.0.${++ipCount}`) =>
     body: JSON.stringify(body),
   });
 const digest = () => fetch(`${WORKER}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent("30 3 * * *")}`);
+const minute = () => fetch(`${WORKER}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent("* * * * *")}`);
+/** The site's /api/contact asking before it saves a request in Postgres. */
+const admit = (visit: string, secret: string, ip = `10.2.0.${++ipCount}`) =>
+  fetch(`${WORKER}/admit`, { method: "POST", headers: { "x-forward-secret": secret, "x-visitor-ip": ip }, body: JSON.stringify({ visit }) });
 
 describe("the Worker", () => {
   /** What the fake Resend answers next, in order; then 200. And what it was sent. */
   const answers: number[] = [];
   const sent: { subject: string; text: string }[] = [];
+  /** The x-tick-signature of each tick the Worker posted to the site. */
+  const ticks: string[] = [];
   let resend: Server;
   let stop: () => Promise<void>;
 
@@ -95,6 +103,10 @@ describe("the Worker", () => {
       let body = "";
       req.on("data", (c: Buffer) => (body += c.toString()));
       req.on("end", () => {
+        if (req.url === "/tick") {
+          ticks.push(String(req.headers["x-tick-signature"]));
+          return res.writeHead(200).end("{}");
+        }
         const status = answers.shift() ?? 200;
         if (status === 200) sent.push(JSON.parse(body) as { subject: string; text: string });
         else sent.push({ subject: `refused ${status}`, text: "" });
@@ -104,7 +116,13 @@ describe("the Worker", () => {
     await new Promise<void>((resolve) => resend.listen(0, "127.0.0.1", resolve));
     const address = resend.address();
     const port = typeof address === "object" && address ? address.port : 0;
-    stop = await startWorker({ RESEND_API_KEY: "re_test", RESEND_URL: `http://127.0.0.1:${port}`, CONTACT_FORWARD_SECRET: FORWARD });
+    stop = await startWorker({
+      RESEND_API_KEY: "re_test",
+      RESEND_URL: `http://127.0.0.1:${port}`,
+      CONTACT_FORWARD_SECRET: FORWARD,
+      TICK_URL: `http://127.0.0.1:${port}/tick`,
+      TICK_SECRET: TICK,
+    });
   });
   after(async () => {
     await stop?.();
@@ -183,5 +201,23 @@ describe("the Worker", () => {
   test("a digest with nothing new sends nothing", async () => {
     await digest();
     assert.equal(sent.length, 3);
+  });
+
+  test("/admit needs the secret, gives a known visit's lines, and charges the visitor's IP", async () => {
+    assert.equal((await admit("visit-admit-0001", "guess")).status, 403);
+    const first = await admit("visit-admit-0001", FORWARD, "10.7.7.7");
+    assert.equal(first.status, 200);
+    assert.deepEqual(await first.json(), { lines: {} });
+    const codes = [];
+    for (let i = 0; i < 3; i++) codes.push((await admit(`visit-admit-000${i + 2}`, FORWARD, "10.7.7.7")).status);
+    assert.deepEqual(codes, [200, 200, 429]);
+  });
+
+  test("the minute cron posts a tick the site can verify", async () => {
+    await minute();
+    const header = ticks.at(-1) ?? "";
+    const [, t = "", v1 = ""] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(header) ?? [];
+    assert.ok(t, header);
+    assert.equal(v1, createHmac("sha256", TICK).update(t).digest("hex"));
   });
 });

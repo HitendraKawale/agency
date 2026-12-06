@@ -1,24 +1,24 @@
-// POST /api/contact: the /contact form's request, checked by Vercel BotID, then passed to the realtime
-// worker's /contact (realtime/worker.ts), which saves it. The form posts here instead of to the worker so
-// BotID can see the request; instrumentation-client.ts marks this route for the check.
+// POST /api/contact: the /contact form's request. Vercel BotID checks it (instrumentation-client.ts marks
+// this route), the realtime Worker charges the visitor's IP one send and hands over the Concierge's lines
+// (lib/requests/admit.ts), then one transaction saves it in Postgres as a request and a Pipeline project
+// (lib/requests/save.ts). The form sends JSON as text/plain.
 //
-// The worker trusts what comes with CONTACT_FORWARD_SECRET: it reads the visitor's IP, country and page
-// origin from the headers below (it can't see them itself, the request now comes from our server) and
-// charges only that IP's bucket, not the one the whole site shares. Its answer goes back to the form as it
-// is: 200 saved, 400 something missing, 429 too many from this IP, 503 not saved.
-//
-// 403 when BotID says bot. 503 when the worker URL or the secret isn't set, or the worker doesn't answer.
+// 200 saved (or a repeat of one already saved, or the honeypot), 400 something missing, 403 BotID says bot,
+// 429 too many from this IP, 503 the database isn't set up or didn't save it.
 import { checkBotId } from "botid/server";
+import { Effect, Option, Schema } from "effect";
+import { admit } from "@/lib/requests/admit";
+import { Complete, decodeBody } from "@/lib/requests/body";
+import { saveRequest } from "@/lib/requests/save";
+import { hasDatabase, run } from "@/lib/server/runtime";
 
-const WORKER = process.env.NEXT_PUBLIC_REALTIME_URL?.replace(/^ws/, "http");
-const SECRET = process.env.CONTACT_FORWARD_SECRET;
-/** A request is a few kilobytes of text; anything bigger is cut, and the worker cuts each field again. */
+/** A request is a few kilobytes of text; anything bigger is cut, and each field is cut again. */
 const MAX_BODY = 16_000;
 
 const text = (body: string, status: number) => new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 
 export async function POST(request: Request) {
-  if (!WORKER || !SECRET) return text("not set up", 503);
+  if (!hasDatabase()) return text("not set up", 503);
 
   const { isBot } = await checkBotId();
   if (isBot) return text("bot", 403);
@@ -26,18 +26,21 @@ export async function POST(request: Request) {
   const h = request.headers;
   // Vercel sets both; the first x-forwarded-for entry is the visitor
   const ip = h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
-  const body = (await request.text()).slice(0, MAX_BODY);
-  const res = await fetch(`${WORKER}/contact`, {
-    method: "POST",
-    body,
-    headers: {
-      "x-forward-secret": SECRET,
-      "x-visitor-ip": ip,
-      "x-visitor-country": h.get("x-vercel-ip-country") ?? "",
-      "x-visitor-origin": h.get("origin") ?? "",
-    },
-    signal: AbortSignal.timeout(10_000),
-  }).catch(() => null);
-  if (!res) return text("not saved", 503);
-  return text(await res.text(), res.status);
+  const raw = (await request.text()).slice(0, MAX_BODY);
+
+  const program = Effect.gen(function* () {
+    const decoded = yield* decodeBody(raw);
+    if (Option.isNone(decoded)) return text("expected a JSON body", 400);
+    const body = decoded.value;
+    if (body.website) return text("ok", 200); // the honeypot: a person never sees this field
+    if (Schema.decodeUnknownExit(Complete)(body)._tag === "Failure") return text("name, email and details are needed", 400);
+
+    const admission = yield* admit(body.visit, ip);
+    if (admission.kind === "limited") return text("too many requests", 429);
+
+    yield* saveRequest(body.visit, body, { origin: h.get("origin") ?? "", country: h.get("x-vercel-ip-country") ?? "", lines: admission.lines });
+    return text("ok", 200);
+  }).pipe(Effect.catchTag("DbError", (e) => Effect.logError("contact: not saved", e.cause).pipe(Effect.as(text("not saved", 503)))));
+
+  return run(program);
 }

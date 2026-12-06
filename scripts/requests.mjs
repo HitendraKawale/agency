@@ -1,4 +1,5 @@
-// The project requests saved from /contact, newest first: `pnpm requests` (add --json for the raw list).
+// The project requests the realtime Worker stored, newest first: `pnpm requests` (add --json for the raw list).
+// Requests saved in Postgres are in `pnpm blank requests`; this goes once the Worker's are imported.
 // Reads REQUESTS_TOKEN from .env.local; the worker checks it against the same token in realtime/.env.prod.
 const URL_ = "https://blank-realtime.blank-account-8e0.workers.dev/requests";
 
