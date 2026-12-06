@@ -6,11 +6,12 @@ import { join } from "node:path";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
+import { pgUrl } from "./db";
 
 export const MIGRATIONS = join(process.cwd(), "lib/db/migrations");
 
 export async function migrateDatabase(url: string) {
-  const pool = new Pool({ connectionString: url, max: 1 });
+  const pool = new Pool({ connectionString: pgUrl(url), max: 1 });
   try {
     await migrate(drizzle(pool), { migrationsFolder: MIGRATIONS });
   } finally {

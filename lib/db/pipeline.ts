@@ -45,8 +45,9 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         favicon: null,
         contact: { name: c?.contactName ?? p.name, role: c?.contactRole ?? undefined },
         activity: mine.slice(0, 20).map((a) => ({ initials: a.initials, text: a.text, whenIso: istDate(a.at), quote: a.quote ?? undefined })),
+        rev: p.rev,
       };
     });
-    return { rows, crew: people.map(({ id, name, initials }) => ({ id, name, initials })), todayIso };
+    return { rows, crew: people.map(({ id, name, initials }) => ({ id, name, initials })), todayIso, live: true };
   });
 });

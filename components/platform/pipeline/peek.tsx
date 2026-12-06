@@ -7,9 +7,17 @@ import { ActivityItem, Avatar, Chip, Kbd, PropRow } from "@/components/platform/
 import { MorphGlyph } from "@/components/platform/status-glyph";
 import { agoLabel, daysBetween, formatRupees, shortDate } from "@/lib/platform/format";
 import { rowGlyph, stepLabel, type Crew, type PipelineRow } from "@/lib/platform/pipeline";
+import { stepActions, type ProjectChange } from "@/lib/projects/change";
 
 type Props = {
   row: PipelineRow;
+  /** the signed-in crew member's id, for Take it */
+  me: string;
+  /** on Postgres: the owner, whose move, pause, close and reopen can be changed here */
+  editable: boolean;
+  onEdit: (change: ProjectChange) => void;
+  /** open Set owner beside `anchor` (the Owner row) */
+  onSetOwner: (anchor: Element) => void;
   owner: Crew | undefined;
   todayIso: string;
   open: boolean;
@@ -24,7 +32,7 @@ type Props = {
  * The peek (Space): one project's properties, activity and its one primary action, beside the list. It
  * follows the keyboard cursor while it is open, so J and K read down the pipeline without leaving it.
  */
-export function Peek({ row, owner, todayIso, open, favorite, favoriteFlash, onToggleFavorite, onClose }: Props) {
+export function Peek({ row, me, editable, onEdit, onSetOwner, owner, todayIso, open, favorite, favoriteFlash, onToggleFavorite, onClose }: Props) {
   const validUntil = row.proposal?.validUntilIso;
   const untilDays = validUntil ? daysBetween(todayIso, validUntil) : null;
   return (
@@ -38,6 +46,26 @@ export function Peek({ row, owner, todayIso, open, favorite, favoriteFlash, onTo
           <Menu.Portal>
             <Menu.Positioner side="bottom" align="end" sideOffset={6} {...pfPortal}>
               <Menu.Popup className="pf-pop pop pop-menu">
+                {editable && (
+                  <>
+                    {row.ownerId !== me && (
+                      <Menu.Item className="menu-item" onClick={() => onEdit({ kind: "owner", ownerId: me })}>
+                        <span className="grow">Take it</span>
+                        <Kbd k="I" />
+                      </Menu.Item>
+                    )}
+                    <Menu.Item className="menu-item" onClick={() => onEdit({ kind: "ball", ball: row.ball === "us" ? "client" : "us" })}>
+                      <span className="grow">{row.ball === "us" ? "Mark as waiting on client" : "Mark as needing us"}</span>
+                      <Kbd k="B" />
+                    </Menu.Item>
+                    {stepActions(row.step).map((a) => (
+                      <Menu.Item key={a} className="menu-item" onClick={() => onEdit({ kind: a })}>
+                        <span className="grow">{a === "pause" ? "Pause" : a === "close" ? "Close" : "Reopen"}</span>
+                      </Menu.Item>
+                    ))}
+                    <Menu.Separator className="pf-menu-gap" />
+                  </>
+                )}
                 <Menu.Item className="menu-item" onClick={onToggleFavorite}>
                   <span className="grow">{favorite ? "Remove from favorites" : "Add to favorites"}</span>
                   <Kbd k="F" />
@@ -80,7 +108,18 @@ export function Peek({ row, owner, todayIso, open, favorite, favoriteFlash, onTo
           <Chip label={row.source.label} value={row.source.referrer} />
         </PropRow>
         <PropRow label="Owner">
-          {owner ? (
+          {editable ? (
+            <button type="button" className="pf-prop-edit" aria-label={`Owner: ${owner?.name ?? "nobody"}. Change`} onClick={(e) => onSetOwner(e.currentTarget)}>
+              {owner ? (
+                <>
+                  <Avatar initials={owner.initials} />
+                  {owner.name}
+                </>
+              ) : (
+                <span className="dim">Nobody has it</span>
+              )}
+            </button>
+          ) : owner ? (
             <>
               <Avatar initials={owner.initials} />
               {owner.name}

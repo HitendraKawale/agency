@@ -1449,3 +1449,62 @@
     font-size: 16px;
   }
 }
+
+/* the toast: one at a time, bottom centre, on the popover surface */
+.pf-toasts {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 60;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100vw - 32px);
+}
+.pf-toast {
+  padding: 10px 14px;
+  font-size: var(--text-base);
+  color: var(--color-ink-1);
+  border-radius: var(--radius-md);
+  transition:
+    opacity var(--m-overlay-open) var(--m-ease),
+    transform var(--m-overlay-open) var(--m-ease);
+}
+.pf-toast[data-starting-style],
+.pf-toast[data-ending-style] {
+  opacity: 0;
+  transform: translateY(var(--m-rise));
+}
+
+/* the owner picker's Nobody: an empty avatar-sized space so the names line up */
+.pf-owner-none {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+/* a peek property that opens a picker: the value itself is the button */
+.pf .pf-prop-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: -3px -6px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pf .pf-prop-edit:hover {
+  background: var(--color-raised);
+}
+/* space between groups of menu items, instead of a rule */
+.pf .pf-menu-gap {
+  height: 6px;
+}
+/* a menu opened by a key takes focus itself; the open menu is the indicator, and items highlight as the
+   arrow keys reach them, so the popup draws no ring of its own */
+.pf .pop[role="menu"]:focus-visible {
+  outline: 0;
+}

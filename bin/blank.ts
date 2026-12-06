@@ -7,7 +7,7 @@ import { authOrigins, makeAuth } from "@/lib/auth/auth";
 import { Db } from "@/lib/db/db";
 import { createLocalDatabase, localUrl, startLocal } from "@/lib/db/local";
 import { migrateDatabase } from "@/lib/db/migrate";
-import { activity, client, crew, outbox, project } from "@/lib/db/schema";
+import { activity, audit, client, crew, outbox, project } from "@/lib/db/schema";
 import { Mailer } from "@/lib/jobs/mail";
 import { redrive } from "@/lib/jobs/outbox";
 import { tick } from "@/lib/jobs/tick";
@@ -31,6 +31,8 @@ const HELP = `blank <command> [options]
   import-worker [--dry-run]
                         copy the requests the realtime Worker stored into Postgres (REQUESTS_TOKEN)
 
+  audit [--project ID] [--json]
+                        the newest 200 edits made in /admin: who, what, before and after
   crew [--json]         the crew and the email each signs in with
   crew email <id> <address>
                         set the address a crew member signs in with ("-" clears it and locks them out)
@@ -154,6 +156,26 @@ async function main() {
         return console.log(`Imported ${saved} of ${stored.length} (the rest were already here).`);
       }
 
+      case "audit": {
+        const id = option("project");
+        const rows = await db
+          .select({ id: audit.id, at: audit.at, crew: crew.name, project: audit.projectId, action: audit.action, before: audit.before, after: audit.after })
+          .from(audit)
+          .innerJoin(crew, eq(crew.id, audit.crewId))
+          .where(id ? eq(audit.projectId, id) : undefined)
+          .orderBy(desc(audit.id))
+          .limit(200);
+        return print(rows, () => {
+          if (rows.length === 0) return "No edits yet.";
+          const changed = (r: (typeof rows)[number]) =>
+            Object.keys(r.after)
+              .filter((k) => JSON.stringify(r.before[k]) !== JSON.stringify(r.after[k]))
+              .map((k) => `${k} ${JSON.stringify(r.before[k])} -> ${JSON.stringify(r.after[k])}`)
+              .join(", ");
+          return rows.map((r) => `#${r.id}  ${when(r.at)}  ${r.crew.padEnd(9)} ${r.project}  ${r.action}: ${changed(r)}`).join("\n");
+        });
+      }
+
       case "crew": {
         if (sub === "email") {
           const [, , id, address] = args;
@@ -175,7 +197,7 @@ async function main() {
         const secret = process.env.BETTER_AUTH_SECRET;
         if (!secret) fail("BETTER_AUTH_SECRET is not set");
         let link: string | undefined;
-        const auth = makeAuth({ db, secret, ...authOrigins(), sendLink: async (_to, url) => void (link = url) });
+        const auth = makeAuth({ db, secret, ...authOrigins(), log: () => {}, sendLink: async (_to, url) => void (link = url) });
         await auth.api.signInMagicLink({ body: { email, callbackURL: "/admin" }, headers: new Headers() });
         if (!link) fail(`${email} isn't on the crew (blank crew lists who is)`);
         return console.log(link);

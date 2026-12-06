@@ -2,32 +2,49 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
+import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
+import { isGoSequence } from "@/components/platform/admin/go-keys";
 import { Amount } from "@/components/platform/amount";
 import { Button } from "@/components/platform/button";
 import { Avatar } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
+import { toast } from "@/components/platform/toast";
+import type { Command } from "@/lib/platform/commands";
+import { useRegisterPageCommands } from "@/lib/platform/page-commands";
+import { applyToRow, stepActions, type ProjectChange } from "@/lib/projects/change";
 import { toggleFavorite, useFavorites } from "@/lib/platform/favorites";
 import { onInteractive } from "@/lib/platform/keys";
 import { table } from "@/lib/platform/motion";
 import { buildGroups, subGroups, views, visibleOrder, type Group, type PipelineData, type PipelineRow, type ViewId } from "@/lib/platform/pipeline";
 import { DisplayOptions } from "./display-options";
+import { OwnerPicker } from "./owner-picker";
 import { Peek } from "./peek";
 import { PipelineListRow } from "./row";
 import { useDisplay } from "./use-display";
 import { usePresence } from "./use-presence";
 
+const actionLabel = { pause: "Pause", close: "Close", reopen: "Reopen" } as const;
+
 /**
  * A2 Pipeline. Projects grouped by their computed step, with totals in the group headers. The keyboard
  * moves a cursor (J and K), selects (X), peeks (Space), opens (Enter), pins a favorite (F) and opens
- * Display options (Shift V). Filters live in the URL; display choices are kept per person. `initialPeek`
- * (from ?peek=) opens on one project, for links from the Inbox.
+ * Display options (Shift V). On Postgres (`data.live`) it also edits: I takes the project, A sets its owner,
+ * B switches whose move it is, and pause, close and reopen are in the peek and Cmd K. Each acts on the
+ * selection when there is one. A change shows at once; if the server refuses it, it rolls back with a toast.
+ * Filters live in the URL; display choices are kept per person. `initialPeek` (from ?peek=) opens on one
+ * project, for links from the Inbox. `me` is the signed-in crew member's id.
  */
-export function PipelineView({ data, view, initialPeek }: { data: PipelineData; view: ViewId; initialPeek?: string }) {
+export function PipelineView({ data: served, view, initialPeek, me }: { data: PipelineData; view: ViewId; initialPeek?: string; me: string }) {
   const router = useRouter();
   const [display, updateDisplay, resetDisplay] = useDisplay();
   const favorites = useFavorites();
+  // the rows with any change still on its way to the server already applied
+  const [rows, applyChange] = useOptimistic(served.rows, (rows, { ids, change }: { ids: readonly string[]; change: ProjectChange }) =>
+    rows.map((r) => (ids.includes(r.id) ? applyToRow(r, change) : r)),
+  );
+  const data = useMemo(() => ({ ...served, rows }), [served, rows]);
   const groups = useMemo(() => buildGroups(data, view, display), [data, view, display]);
   const order = useMemo(() => visibleOrder(groups), [groups]);
   const crewById = useMemo(() => new Map(data.crew.map((c) => [c.id, c])), [data.crew]);
@@ -42,12 +59,48 @@ export function PipelineView({ data, view, initialPeek }: { data: PipelineData; 
 
   const focusedRow: PipelineRow | undefined = order.find((r) => r.id === focusId);
   const selectedRows = order.filter((r) => selected.has(r.id));
+  /** what an edit applies to: the selection, or the row under the cursor */
+  const targets = useMemo(() => (selectedRows.length > 0 ? selectedRows : focusedRow ? [focusedRow] : []), [selectedRows, focusedRow]);
+
+  const [, startTransition] = useTransition();
+  const edit = useCallback(
+    (on: readonly PipelineRow[], change: ProjectChange) => {
+      const editable = on.filter((r): r is PipelineRow & { rev: number } => r.rev !== undefined);
+      if (!data.live || editable.length === 0) return;
+      startTransition(async () => {
+        applyChange({ ids: editable.map((r) => r.id), change });
+        const results = await Promise.all(editable.map((r) => editProjectAction({ projectId: r.id, rev: r.rev, change })));
+        const failed = results.find((r) => !r.ok);
+        if (failed && !failed.ok) toast(failed.message);
+      });
+    },
+    [data.live, applyChange],
+  );
+
+  // Set owner (A): opens beside the focused row, or beside the peek's Owner row when that opened it
+  const [ownerPicker, setOwnerPicker] = useState<{ on: PipelineRow[]; anchor: Element | null } | null>(null);
+  const openOwnerPicker = useCallback(
+    (anchor?: Element | null) => {
+      if (!data.live || targets.length === 0) return;
+      const at = anchor ?? scroller.current?.querySelector(`[data-row-id="${CSS.escape(targets[0]?.id ?? "")}"] .lrr`) ?? null;
+      setOwnerPicker({ on: targets, anchor: at });
+    },
+    [data.live, targets],
+  );
+  const takeIt = useCallback(() => edit(targets, { kind: "owner", ownerId: me }), [edit, targets, me]);
+  const switchBall = useCallback(() => {
+    const first = targets[0];
+    if (first) edit(targets, { kind: "ball", ball: first.ball === "us" ? "client" : "us" });
+  }, [edit, targets]);
   const peek = usePresence(peekOpen && focusedRow !== undefined, table.peek);
   const bulk = usePresence(selectedRows.length > 0, table.overlayOpen);
 
   // both keep their last content for the length of their exit, so the peek and the bar fade out with what they showed
   const [peekRow, setPeekRow] = useState<PipelineRow | undefined>(undefined);
-  if (focusedRow && focusedRow !== peekRow) setPeekRow(focusedRow);
+  // by id: an edit on its way makes new row objects every render, and the peek reads the current row from `rows`
+  if (focusedRow && focusedRow.id !== peekRow?.id) setPeekRow(focusedRow);
+  /** the peeked project as it is now, edits included; the snapshot only while it fades out of a view */
+  const peekShown = peekRow && (rows.find((r) => r.id === peekRow.id) ?? peekRow);
   const [bulkFigures, setBulkFigures] = useState<{ count: number; paise: number | null }>({ count: 0, paise: null });
   if (selectedRows.length > 0) {
     const priced = selectedRows.filter((r) => r.valuePaise !== null);
@@ -86,7 +139,62 @@ export function PipelineView({ data, view, initialPeek }: { data: PipelineData; 
     });
   }, []);
 
-  const keys = { enabled: !displayOpen, enableOnFormTags: false } as const;
+  const keys = { enabled: !displayOpen && ownerPicker === null, enableOnFormTags: false } as const;
+  const editKeys = { ...keys, enabled: keys.enabled && data.live } as const;
+  useHotkeys(
+    "i",
+    (e) => {
+      if (!isGoSequence(e)) takeIt();
+    },
+    editKeys,
+    [takeIt],
+  );
+  useHotkeys(
+    "a",
+    (e) => {
+      if (isGoSequence(e)) return;
+      e.preventDefault();
+      openOwnerPicker();
+    },
+    editKeys,
+    [openOwnerPicker],
+  );
+  useHotkeys(
+    "b",
+    (e) => {
+      if (!isGoSequence(e)) switchBall();
+    },
+    editKeys,
+    [switchBall],
+  );
+
+  // Cmd K: the same edits, for the selection or the focused project
+  const pageCommands = useMemo(() => {
+    if (!data.live || targets.length === 0) return null;
+    const group = targets.length > 1 ? `${targets.length} projects` : (targets[0]?.name ?? "");
+    const first = targets[0];
+    const commands: Command[] = [];
+    if (targets.some((r) => r.ownerId !== me)) commands.push({ id: "page-take", group, label: "Take it", lead: { kind: "icon", name: "user" }, keys: ["I"], run: { kind: "page", id: "take" } });
+    commands.push({ id: "page-owner", group, label: "Set owner", lead: { kind: "icon", name: "user" }, keys: ["A"], run: { kind: "page", id: "owner" } });
+    if (first)
+      commands.push({
+        id: "page-ball",
+        group,
+        label: first.ball === "us" ? "Mark as waiting on client" : "Mark as needing us",
+        lead: { kind: "icon", name: "arrow" },
+        keys: ["B"],
+        run: { kind: "page", id: "ball" },
+      });
+    const allowed = first ? stepActions(first.step) : [];
+    for (const a of allowed) commands.push({ id: `page-${a}`, group, label: actionLabel[a], lead: { kind: "glyph", state: a === "pause" ? "paused" : a === "close" ? "closed" : "request" }, run: { kind: "page", id: a } });
+    return { group, commands, hides: [] };
+  }, [data.live, targets, me]);
+  useRegisterPageCommands(pageCommands, (id) => {
+    if (id === "take") takeIt();
+    else if (id === "owner") openOwnerPicker();
+    else if (id === "ball") switchBall();
+    else if (id === "pause" || id === "close" || id === "reopen") edit(targets, { kind: id });
+  });
   useHotkeys(
     "j, down",
     (e) => {
@@ -237,15 +345,35 @@ export function PipelineView({ data, view, initialPeek }: { data: PipelineData; 
         )}
       </section>
 
-      {peek.mounted && peekRow && (
+      {ownerPicker && (
+        <OwnerPicker
+          open
+          onOpenChange={(o) => {
+            if (!o) setOwnerPicker(null);
+          }}
+          anchor={ownerPicker.anchor}
+          crew={data.crew}
+          current={new Set(ownerPicker.on.map((r) => r.ownerId)).size === 1 ? (ownerPicker.on[0]?.ownerId ?? null) : undefined}
+          onPick={(ownerId) => {
+            edit(ownerPicker.on, { kind: "owner", ownerId });
+            setOwnerPicker(null);
+          }}
+        />
+      )}
+
+      {peek.mounted && peekShown && (
         <Peek
-          row={peekRow}
-          owner={peekRow.ownerId ? crewById.get(peekRow.ownerId) : undefined}
+          row={peekShown}
+          me={me}
+          editable={data.live && peekShown.rev !== undefined}
+          onEdit={(change) => edit([peekShown], change)}
+          onSetOwner={(anchor) => setOwnerPicker({ on: [peekShown], anchor })}
+          owner={peekShown.ownerId ? crewById.get(peekShown.ownerId) : undefined}
           todayIso={data.todayIso}
           open={peek.shown && peekOpen}
-          favorite={favorites.some((f) => f.id === peekRow.id)}
+          favorite={favorites.some((f) => f.id === peekShown.id)}
           favoriteFlash={favoriteFlash}
-          onToggleFavorite={() => pin(peekRow)}
+          onToggleFavorite={() => pin(peekShown)}
           onClose={() => setPeekOpen(false)}
         />
       )}

@@ -1,4 +1,5 @@
 import { GoKeys } from "@/components/platform/admin/go-keys";
+import { Toaster } from "@/components/platform/toast";
 import { CommandMenu } from "@/components/platform/command-menu";
 import { globalCommands } from "@/lib/platform/fixtures/commands";
 import { MobileNav } from "@/components/platform/admin/mobile-nav";
@@ -21,6 +22,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
       <MobileNav user={user} counts={counts} />
       <main className="pf-main">{children}</main>
       <GoKeys />
+      <Toaster />
       <CommandMenu globals={globalCommands(await pipelineData())} />
     </TooltipGroup>
   );

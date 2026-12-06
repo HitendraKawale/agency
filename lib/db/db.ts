@@ -9,6 +9,17 @@ import * as schema from "./schema";
 
 export type Database = NodePgDatabase<typeof schema>;
 
+/**
+ * `url` with sslmode=require (Neon's) spelled verify-full. pg already treats require as verify-full and
+ * warns about it on every new pool, which Vercel logs as an error; this is the same behaviour, said plainly.
+ */
+export function pgUrl(url: string): string {
+  const u = new URL(url);
+  const mode = u.searchParams.get("sslmode");
+  if (mode === "require" || mode === "prefer" || mode === "verify-ca") u.searchParams.set("sslmode", "verify-full");
+  return u.toString();
+}
+
 export class DbError extends Schema.TaggedError<DbError>()("DbError", {
   cause: Schema.Defect(),
 }) {}
@@ -28,7 +39,7 @@ export class Db extends Context.Service<
       Effect.gen(function* () {
         const pool = yield* Effect.acquireRelease(
           // Fluid Compute keeps an instance between requests; short idle times let it suspend cleanly
-          Effect.sync(() => new Pool({ connectionString: url, max: 5, idleTimeoutMillis: 5_000 })),
+          Effect.sync(() => new Pool({ connectionString: pgUrl(url), max: 5, idleTimeoutMillis: 5_000 })),
           (pool) => Effect.promise(() => pool.end()),
         );
         attachDatabasePool(pool);

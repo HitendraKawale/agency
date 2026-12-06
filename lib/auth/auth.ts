@@ -46,9 +46,11 @@ export type AuthDeps = {
   baseURL: string;
   /** other origins the form may post from (a preview's own deployment URL) */
   trustedOrigins?: string[];
+  /** where the one line per sign-in request goes; the server's log unless given */
+  log?: (line: string) => void;
 };
 
-export function makeAuth({ db, sendLink, secret, baseURL, trustedOrigins = [] }: AuthDeps) {
+export function makeAuth({ db, sendLink, secret, baseURL, trustedOrigins = [], log = console.info }: AuthDeps) {
   return betterAuth({
     appName: "Blank",
     secret,
@@ -78,7 +80,14 @@ export function makeAuth({ db, sendLink, secret, baseURL, trustedOrigins = [] }:
         expiresIn: LINK_MINUTES * 60,
         storeToken: "hashed",
         sendMagicLink: async ({ email, url }) => {
-          if (await crewByEmail(db, email)) await sendLink(email, url);
+          // one line per request, so a link that never arrived can be told apart from one never sent; a
+          // stranger's address is logged by its domain only
+          if (await crewByEmail(db, email)) {
+            await sendLink(email, url);
+            log(`sign-in: link sent to ${email}`);
+          } else {
+            log(`sign-in: an address at ${email.split("@")[1] ?? "?"} is not on the crew, nothing sent`);
+          }
         },
       }),
       nextCookies(), // last, so a server action's Set-Cookie reaches the browser

@@ -60,9 +60,12 @@ export type PipelineRow = {
   /** proposal facts for the peek, once a proposal exists; it has a validity date only once it is sent */
   proposal?: { label: string; validUntilIso?: string };
   activity: ActivityEntry[];
+  /** the stored row's version, sent back with an edit (lib/projects/edit.ts); fixtures have none */
+  rev?: number;
 };
 
-export type PipelineData = { rows: PipelineRow[]; crew: Crew[]; todayIso: string };
+/** `live` is true when the rows come from Postgres and can be edited; the fixtures are read-only. */
+export type PipelineData = { rows: PipelineRow[]; crew: Crew[]; todayIso: string; live: boolean };
 
 export const views = [
   { id: "all", label: "All" },

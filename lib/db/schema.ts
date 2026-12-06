@@ -57,6 +57,8 @@ export const project = pgTable(
     createdAt: at("created_at").notNull().defaultNow(),
     pausedAt: at("paused_at"),
     closedAt: at("closed_at"),
+    /** goes up by one with every edit; an edit made against an older rev is refused (lib/projects/edit.ts) */
+    rev: integer().notNull().default(0),
   },
   (t) => [index("project_client").on(t.clientId)],
 );
@@ -127,6 +129,28 @@ export const outbox = pgTable(
     createdAt: at("created_at").notNull().defaultNow(),
   },
   (t) => [index("outbox_pending").on(t.runAfter).where(sql`${t.doneAt} is null and ${t.deadAt} is null`)],
+);
+
+/**
+ * Who changed what, one row per edit from /admin: the crew member, the project, the action and the fields
+ * before and after. Written in the same transaction as the change. `pnpm blank audit` reads it.
+ */
+export const audit = pgTable(
+  "audit",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    at: at("at").notNull().defaultNow(),
+    crewId: text()
+      .notNull()
+      .references(() => crew.id),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    action: text().notNull(),
+    before: jsonb().$type<Record<string, unknown>>().notNull(),
+    after: jsonb().$type<Record<string, unknown>>().notNull(),
+  },
+  (t) => [index("audit_project_at").on(t.projectId, t.at)],
 );
 
 // Better Auth's tables (lib/auth/auth.ts), its user, session, account, verification and rate limit models

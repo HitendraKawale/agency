@@ -27,7 +27,7 @@ describe("crew sign-in", () => {
     h = await startHarness();
     db = await h.db();
     await db.update(crew).set({ email: "aryan@blank.test" }).where(eq(crew.id, "aryan"));
-    auth = makeAuth({ db, secret: "a-test-secret-that-is-long-enough-123", baseURL: BASE, sendLink: async (email, url) => void links.push({ email, url }) });
+    auth = makeAuth({ db, secret: "a-test-secret-that-is-long-enough-123", baseURL: BASE, log: () => {}, sendLink: async (email, url) => void links.push({ email, url }) });
   });
   after(async () => {
     await h?.stop();

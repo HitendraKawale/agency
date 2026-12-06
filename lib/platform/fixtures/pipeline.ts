@@ -106,5 +106,5 @@ export function pipelineFixture(todayIso: string): PipelineData {
     proposal: proposal ? { label: proposal.label, validUntilIso: r.step === "proposal" ? addDays(todayIso, due) : undefined } : undefined,
     activity: activity.map((a) => ({ initials: a.initials, text: a.text, whenIso: addDays(todayIso, -a.ago), quote: a.quote })),
   }));
-  return { rows, crew, todayIso };
+  return { rows, crew, todayIso, live: false };
 }
