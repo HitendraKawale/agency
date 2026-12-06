@@ -69,6 +69,9 @@ async function main() {
 
   const url = process.env.DATABASE_URL;
   if (!url) fail("DATABASE_URL is not set (pnpm blank db up prints the local one for .env.local)");
+  // which database this is, on stderr so --json output stays clean
+  const host = new URL(url).hostname;
+  console.error(`blank: ${host === "127.0.0.1" || host === "localhost" ? "local database" : `database at ${host.split(".")[0]}`}`);
   if (command === "db" && sub === "migrate") {
     await migrateDatabase(url);
     return console.log("Migrated.");

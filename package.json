@@ -16,7 +16,7 @@
     "realtime:deploy": "pnpm --filter blank-realtime run deploy",
     "realtime:test": "pnpm --filter blank-realtime test",
     "blank": "node --import tsx --disable-warning=DEP0205 --env-file-if-exists=.env.local bin/blank.ts",
-    "blank:prod": "vercel env run -e production -- node --import tsx --disable-warning=DEP0205 bin/blank.ts",
+    "blank:prod": "sh scripts/blank-prod.sh",
     "requests": "node --env-file=.env.local scripts/requests.mjs",
     "db:generate": "drizzle-kit generate"
   },

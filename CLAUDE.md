@@ -15,6 +15,7 @@ pnpm doop:sync    # regenerate components/platform/{platform.css,tokens.css,icon
 pnpm realtime:test # the realtime Worker on local workerd (realtime/test), needs port 8787 free
 pnpm test:db      # requests and the outbox on a throwaway Postgres (test/db), needs Docker
 pnpm blank help   # the control CLI (bin/blank.ts): db up/migrate/seed, requests, outbox, dead, redrive, tick, crew, sign-in-link
+pnpm blank:prod <command>  # the same against production's Neon database (scripts/blank-prod.sh); it prints which database first
 pnpm db:generate  # write a migration from lib/db/schema.ts into lib/db/migrations
 ```
 
