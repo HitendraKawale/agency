@@ -54,12 +54,15 @@ export type SignedIn = { id: string; name: string; initials: string };
 
 /** The crew member signed in on this request, or null. Asked once per request however many callers. */
 export const currentCrew = cache(async (): Promise<SignedIn | null> => {
+  // first, before anything else: reading the request makes the page dynamic, so `next build` never tries
+  // to prerender a signed-in page (and never needs BETTER_AUTH_SECRET to build)
+  const requestHeaders = await headers();
   // no database in development: /admin runs on the fixtures as Aryan, as it did before sign-in
   if (!hasDatabase()) {
     if (process.env.NODE_ENV === "production") return null;
     return fixtureCrew.find((c) => c.id === currentCrewId) ?? null;
   }
-  const session = await (await getAuth()).api.getSession({ headers: await headers() });
+  const session = await (await getAuth()).api.getSession({ headers: requestHeaders });
   if (!session) return null;
   const member = await run(
     Effect.gen(function* () {
