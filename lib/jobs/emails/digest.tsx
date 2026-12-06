@@ -1,7 +1,6 @@
 // The daily digest of project requests (lib/jobs/digest.ts sends it). Black on white, the BI monogram at the
 // top, one block per request with a button that starts the reply. `requests` are the newest few; `total`
-// counts every request since the last digest. The Worker sends the same email for the requests it still
-// stores (realtime/emails/digest.tsx) until the site saves every request in Postgres.
+// counts every request since the last digest.
 import { Body, Button, Container, Head, Heading, Html, Img, Link, Preview, Section, Text } from "react-email";
 
 export type DigestRequest = { id: number; at: Date; name: string; email: string; company: string; details: string; country: string };

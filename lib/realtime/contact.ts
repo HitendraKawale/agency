@@ -1,7 +1,7 @@
 // The /contact form's calls: the Concierge's lines straight from the realtime worker (POST /concierge,
 // realtime/worker.ts, the same worker and URL as Ask anything), and the request itself through our own
-// /api/contact, which checks for bots and saves it in Postgres. Bodies are JSON sent as text/plain, which the browser sends
-// without a CORS preflight.
+// /api/contact, which checks for bots and saves it in Postgres. Bodies are JSON sent as text/plain, which
+// the browser sends without a CORS preflight.
 import type { Answers, ConciergeMoment } from "@/content/contact";
 
 const URL_ = process.env.NEXT_PUBLIC_REALTIME_URL?.replace(/^ws/, "http");

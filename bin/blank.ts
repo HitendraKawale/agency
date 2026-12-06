@@ -1,6 +1,7 @@
 // blank: the platform's control CLI. `pnpm blank <command>` runs against DATABASE_URL from .env.local (the
 // local Postgres); `pnpm blank:prod <command>` runs against production's, with Vercel's env for it.
 // Every listing takes --json for machine-readable output. `pnpm blank help` lists the commands.
+import { inspect } from "node:util";
 import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { authOrigins, makeAuth } from "@/lib/auth/auth";
@@ -13,7 +14,7 @@ import { redrive } from "@/lib/jobs/outbox";
 import { tick } from "@/lib/jobs/tick";
 import { pipelineFixture } from "@/lib/platform/fixtures/pipeline";
 import { istDate } from "@/lib/platform/format";
-import { listRequests, saveRequest } from "@/lib/requests/save";
+import { listRequests } from "@/lib/requests/save";
 
 const HELP = `blank <command> [options]
 
@@ -28,8 +29,6 @@ const HELP = `blank <command> [options]
   redrive <id> [--dry-run]
                         send a dead job back to the outbox
   tick [--at ISO]       run one tick now (or as if it were ISO): enqueue what is due, drain the outbox
-  import-worker [--dry-run]
-                        copy the requests the realtime Worker stored into Postgres (REQUESTS_TOKEN)
 
   audit [--project ID] [--json]
                         the newest 200 edits made in /admin: who, what, before and after
@@ -40,8 +39,6 @@ const HELP = `blank <command> [options]
                         for agents and local testing, and only for a crew address
 
 Runs against DATABASE_URL. pnpm blank:prod <command> uses production's.`;
-
-const WORKER_REQUESTS = "https://blank-realtime.blank-account-8e0.workers.dev/requests";
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
@@ -134,28 +131,6 @@ async function main() {
         return print(result, () => `Done ${result.done}, retried ${result.retried}, dead ${result.dead}.`);
       }
 
-      case "import-worker": {
-        const token = process.env.REQUESTS_TOKEN;
-        if (!token) fail("REQUESTS_TOKEN is not set");
-        const res = await fetch(WORKER_REQUESTS, { headers: { authorization: `Bearer ${token}` } });
-        if (!res.ok) fail(`the Worker answered ${res.status}`);
-        type Stored = { id: number; at: string; mailed: string | null; name: string; email: string; company: string; details: string; lines: Record<string, string>; origin: string; country: string };
-        const stored = ((await res.json()) as Stored[]).reverse(); // oldest first, so ids keep their order
-        if (flag("dry-run")) return console.log(`Would import ${stored.length} requests (already imported ones are skipped).`);
-        let saved = 0;
-        for (const r of stored) {
-          const result = await run(
-            saveRequest("", r, { origin: r.origin, country: r.country, lines: r.lines }, {
-              at: new Date(r.at),
-              idem: `worker:${r.id}`,
-              mailedAt: r.mailed ? new Date(r.mailed) : null,
-            }),
-          );
-          if (result.saved) saved++;
-        }
-        return console.log(`Imported ${saved} of ${stored.length} (the rest were already here).`);
-      }
-
       case "audit": {
         const id = option("project");
         const rows = await db
@@ -245,5 +220,6 @@ async function main() {
   }
 }
 
-main().catch((error: unknown) => fail(error instanceof Error ? error.message : String(error)));
+// an Effect error (DbError, MailFailed) keeps its detail in `cause`, not in `message`
+main().catch((error: unknown) => fail(error instanceof Error && error.message ? error.message : inspect(error, { depth: 4 })));
 

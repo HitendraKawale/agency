@@ -3,11 +3,10 @@
 // deploys it, keeping its state in the Cloudflare account.
 //
 // Where the Worker's Config comes from, by stage (the shell's own environment overrides both):
-// - prod reads realtime/.env.prod, which holds only the secrets: REQUESTS_TOKEN, RESEND_API_KEY,
-//   CONTACT_FORWARD_SECRET (the same value the site has, see app/api/contact/route.ts), and, once the
-//   site runs jobs, TICK_URL and TICK_SECRET (the minute tick, lib/jobs/signature.ts). The file must
-//   exist, so a deploy without it fails instead of binding "" (which would turn /requests into a 404
-//   and stop the digest).
+// - prod reads realtime/.env.prod, which holds only the secrets: CONTACT_FORWARD_SECRET (the same value
+//   the site has, see app/api/contact/route.ts), TICK_URL and TICK_SECRET (the minute tick, the site's
+//   lib/jobs/signature.ts). The file must exist, so a deploy without it fails instead of binding "", which
+//   would close /admit and stop the tick.
 // - any other stage reads realtime/.env.dev if there is one (ORIGINS with the local site in it).
 import * as Cloudflare from "@alchemy.run/cloudflare";
 import * as Alchemy from "alchemy";

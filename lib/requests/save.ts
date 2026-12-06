@@ -124,7 +124,20 @@ export const saveRequest = Effect.fn("saveRequest")(function* (
 
       const [saved] = await tx
         .insert(request)
-        .values({ idem, ...answers, ...sender, at, mailedAt: options.mailedAt ?? null, projectId })
+        // field by field: a caller's object can carry more (the Worker's stored requests have their own id)
+        .values({
+          idem,
+          name: answers.name,
+          email: answers.email,
+          company: answers.company,
+          details: answers.details,
+          origin: sender.origin,
+          country: sender.country,
+          lines: sender.lines,
+          at,
+          mailedAt: options.mailedAt ?? null,
+          projectId,
+        })
         .returning({ id: request.id, projectId: request.projectId });
       if (!saved) throw new Error("the request insert returned nothing");
       return { ...saved, saved: true };

@@ -22,8 +22,8 @@
 // faded line returns to it. ?name=&email=&company=&details= prefills the answers: that is the link a
 // visitor's own agent builds from /contact.md.
 //
-// Send posts to /api/contact on our own server, which runs Vercel BotID before passing the request to
-// the realtime worker (app/api/contact/route.ts). Nothing of the check shows on the page.
+// Send posts to /api/contact on our own server, which runs Vercel BotID and saves the request in Postgres
+// (app/api/contact/route.ts). Nothing of the check shows on the page.
 import Image from "next/image";
 import { ArrowBigUp, CornerDownLeft, type LucideIcon } from "lucide-react";
 import { useReducedMotion } from "motion/react";

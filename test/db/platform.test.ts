@@ -141,4 +141,11 @@ describe("requests and the outbox on Postgres", () => {
     const [job] = await db.select().from(outbox).where(eq(outbox.key, "digest:2026-12-09"));
     assert.equal(job?.attempts, MAX_ATTEMPTS);
   });
+
+  test("a stored request with fields of its own (the Worker's id) saves only the answers", async () => {
+    const stored = { id: 1, at: "2026-11-29T05:40:06.617Z", ...answers("Imported from the Worker", { email: "w@x.in", name: "Wren" }) };
+    const r = await h.run(saveRequest("", stored, sender, { idem: "worker:1" }));
+    assert.equal(r.saved, true);
+    assert.notEqual(r.id, 1);
+  });
 });

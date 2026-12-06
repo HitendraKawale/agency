@@ -21,7 +21,7 @@ pnpm db:generate  # write a migration from lib/db/schema.ts into lib/db/migratio
 
 pnpm is the package manager. Tests live under `lib/` (`*.test.ts`), `test/db` and `realtime/test`. Both tsconfigs have `noUncheckedIndexedAccess` on.
 
-The realtime Worker (`realtime/`, Effect + Alchemy) deploys with `pnpm realtime:deploy`, which reads its secrets from `realtime/.env.prod` (REQUESTS_TOKEN, RESEND_API_KEY, CONTACT_FORWARD_SECRET) and fails if that file is missing. The /contact form posts to `app/api/contact/route.ts`, which runs Vercel BotID (`botid`, marked in `instrumentation-client.ts`), asks the Worker's `/admit` to charge the visitor's IP and hand over the Concierge's lines (CONTACT_FORWARD_SECRET, the same value on both sides), then saves the request, its client and a Pipeline project in one transaction (`lib/requests/save.ts`). BotID always says "human" in `next dev`.
+The realtime Worker (`realtime/`, Effect + Alchemy) deploys with `pnpm realtime:deploy`, which reads its secrets from `realtime/.env.prod` (CONTACT_FORWARD_SECRET, TICK_URL, TICK_SECRET) and fails if that file is missing. Its minute cron calls the site's `/api/jobs/tick`; the site saves requests and sends the 09:00 digest itself. The /contact form posts to `app/api/contact/route.ts`, which runs Vercel BotID (`botid`, marked in `instrumentation-client.ts`), asks the Worker's `/admit` to charge the visitor's IP and hand over the Concierge's lines (CONTACT_FORWARD_SECRET, the same value on both sides), then saves the request, its client and a Pipeline project in one transaction (`lib/requests/save.ts`). BotID always says "human" in `next dev`.
 
 ## Database and jobs (M1)
 

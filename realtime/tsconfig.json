@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "types": ["@cloudflare/workers-types", "node"]
   },
-  "include": ["*.ts", "emails", "test"]
+  "include": ["*.ts", "test"]
 }

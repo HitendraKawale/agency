@@ -13,16 +13,11 @@
     "@alchemy.run/cloudflare": "2.0.0-beta.87",
     "@effect/platform-node": "4.1.4",
     "alchemy": "2.0.0-beta.87",
-    "effect": "4.1.4",
-    "react": "19.2.4",
-    "react-dom": "19.2.4",
-    "react-email": "6.11.17"
+    "effect": "4.1.4"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261116.1",
-    "@react-email/ui": "6.11.17",
     "@types/node": "^24.19.2",
-    "@types/react": "^19.2.17",
     "typescript": "^5.9.3"
   }
 }
