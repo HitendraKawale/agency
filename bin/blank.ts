@@ -4,7 +4,7 @@
 import { inspect } from "node:util";
 import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { Effect, Layer, ManagedRuntime } from "effect";
-import { authOrigins, makeAuth } from "@/lib/auth/auth";
+import { authOrigins, makeAuth, whoIs } from "@/lib/auth/auth";
 import { Db } from "@/lib/db/db";
 import { createLocalDatabase, localUrl, startLocal } from "@/lib/db/local";
 import { migrateDatabase } from "@/lib/db/migrate";
@@ -14,6 +14,7 @@ import { redrive } from "@/lib/jobs/outbox";
 import { tick } from "@/lib/jobs/tick";
 import { pipelineFixture } from "@/lib/platform/fixtures/pipeline";
 import { istDate } from "@/lib/platform/format";
+import { editProject } from "@/lib/projects/edit";
 import { listRequests } from "@/lib/requests/save";
 
 const HELP = `blank <command> [options]
@@ -35,8 +36,12 @@ const HELP = `blank <command> [options]
   crew [--json]         the crew and the email each signs in with
   crew email <id> <address>
                         set the address a crew member signs in with ("-" clears it and locks them out)
+  share <project> on|off --as <crew-id>
+                        open a project to its client in /c, or close it again, as that crew member
+                        (the same edit as the peek's Share with client: an activity line and an audit row)
   sign-in-link <email>  print a sign-in link instead of emailing it (BETTER_AUTH_SECRET, BETTER_AUTH_URL);
-                        for agents and local testing, and only for a crew address
+                        for agents and local testing, and only for a crew address or a client with a
+                        shared project
 
 Runs against DATABASE_URL. pnpm blank:prod <command> uses production's.`;
 
@@ -166,15 +171,29 @@ async function main() {
         return print(rows, () => rows.map((c) => `${c.id.padEnd(10)} ${c.initials}  ${c.name.padEnd(10)} ${c.email ?? "no address, can't sign in"}`).join("\n"));
       }
 
+      case "share": {
+        const [, id, state] = args;
+        const as = option("as");
+        if (!id || (state !== "on" && state !== "off") || !as) fail("share <project> on|off --as <crew-id>");
+        const [by] = await db.select().from(crew).where(eq(crew.id, as));
+        if (!by) fail(`no crew member ${as} (blank crew lists them)`);
+        const [p] = await db.select({ rev: project.rev }).from(project).where(eq(project.id, id));
+        if (!p) fail(`no project ${id}`);
+        await run(editProject({ projectId: id, rev: p.rev, change: { kind: state === "on" ? "share" : "unshare" }, by }));
+        return console.log(state === "on" ? `${id} is shared with its client in /c.` : `${id} is crew-only again.`);
+      }
+
       case "sign-in-link": {
         const email = sub;
         if (!email) fail("sign-in-link <email>");
         const secret = process.env.BETTER_AUTH_SECRET;
         if (!secret) fail("BETTER_AUTH_SECRET is not set");
+        const who = await whoIs(db, email);
+        if (!who) fail(`${email} isn't on the crew or a client with a shared project (blank crew, blank share)`);
         let link: string | undefined;
         const auth = makeAuth({ db, secret, ...authOrigins(), log: () => {}, sendLink: async (_to, url) => void (link = url) });
-        await auth.api.signInMagicLink({ body: { email, callbackURL: "/admin" }, headers: new Headers() });
-        if (!link) fail(`${email} isn't on the crew (blank crew lists who is)`);
+        await auth.api.signInMagicLink({ body: { email, callbackURL: who.kind === "crew" ? "/admin" : "/c" }, headers: new Headers() });
+        if (!link) fail(`no link came back for ${email}`);
         return console.log(link);
       }
 

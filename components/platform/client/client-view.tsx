@@ -2,9 +2,11 @@
 
 import { Menu } from "@base-ui/react/menu";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
+import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
+import { ClientViewProp, shareAction, shareLabel } from "@/components/platform/client-share";
 import { pfPortal } from "@/components/platform/fonts";
 import { Icon } from "@/components/platform/icon";
 import { ActivityItem, Avatar, Chip, Kbd, ProjectIcon, PropRow } from "@/components/platform/primitives";
@@ -23,9 +25,21 @@ import { useRegisterPageCommands } from "@/lib/platform/page-commands";
 import { lifecyclePosition, lifecycleSteps } from "@/lib/platform/lifecycle";
 import { toggleFavorite, useFavorites } from "@/lib/platform/favorites";
 import { agoLabel, daysBetween, formatRupees } from "@/lib/platform/format";
-import { stepGlyph, stepLabel, type Crew, type PipelineRow } from "@/lib/platform/pipeline";
+import { activityKey, stepGlyph, stepLabel, type Crew, type PipelineRow } from "@/lib/platform/pipeline";
+import { applyToRow, type ProjectChange } from "@/lib/projects/change";
+import { toast } from "@/components/platform/toast";
 
-type Props = { row: PipelineRow; overview: ClientOverview; owner: Crew | undefined; me: Crew | undefined; issuer: Issuer; tab: ClientTab; todayIso: string };
+type Props = {
+  row: PipelineRow;
+  overview: ClientOverview;
+  owner: Crew | undefined;
+  me: Crew | undefined;
+  issuer: Issuer;
+  tab: ClientTab;
+  todayIso: string;
+  /** on Postgres: sharing with the client is saved (the Pipeline's edit, lib/projects/edit.ts); the fixtures are read-only */
+  live: boolean;
+};
 
 /** "Dr. Priya Shetty" is Priya in a sentence. */
 function firstName(name: string): string {
@@ -35,9 +49,25 @@ function firstName(name: string): string {
 /**
  * The Client page (A3, an Object page): the title row with its four tabs, the body, and the properties column
  * on the right. Overview follows the client's own Project page (C2): what is waiting and on whom first, then
- * activity; the properties column carries the latest update and the timeline.
+ * activity; the properties column carries the latest update and the timeline. On Postgres the More menu and
+ * Cmd K share the project with its client in /c, shown at once and rolled back with a toast if refused.
  */
-export function ClientView({ row, overview, owner, me, issuer, tab, todayIso }: Props) {
+export function ClientView({ row: served, overview, owner, me, issuer, tab, todayIso, live }: Props) {
+  // the row with a share change on its way to the server already applied
+  const [row, applyChange] = useOptimistic(served, (r, change: ProjectChange) => applyToRow(r, change, todayIso));
+  const [, startTransition] = useTransition();
+  const share = live ? shareAction(row) : null;
+  const shareKind = share?.kind;
+  const edit = (change: ProjectChange) => {
+    const rev = served.rev;
+    if (!live || rev === undefined) return;
+    startTransition(async () => {
+      applyChange(change);
+      const result = await editProjectAction({ projectId: served.id, rev, change });
+      if (!result.ok) toast(result.message);
+    });
+  };
+
   const favorites = useFavorites();
   const favorite = favorites.some((f) => f.id === row.id);
   const [favoriteFlash, setFavoriteFlash] = useState(0);
@@ -134,6 +164,7 @@ export function ClientView({ row, overview, owner, me, issuer, tab, todayIso }: 
         run: { kind: "open", href: `/admin/clients/${row.id}/invoices/${invoiceSlug(overdue.number)}?today=${todayIso}` },
       });
     }
+    if (shareKind) commands.push({ id: `page-${shareKind}`, group, label: shareLabel[shareKind], lead: { kind: "icon", name: "user" }, run: { kind: "page", id: shareKind } });
     commands.push({
       id: "page-favorite",
       group,
@@ -143,11 +174,12 @@ export function ClientView({ row, overview, owner, me, issuer, tab, todayIso }: 
       run: { kind: "page", id: "favorite" },
     });
     return { group, commands, hides: [`client-${row.id}`, ...(overdue ? [`invoice-${overdue.number}`] : [])] };
-  }, [row.id, row.name, draft.health, phase, waitingKey, agent.approveLabel, agent.waiting?.reviewer, overdue, overdueTotal, overdueDays, favorite, todayIso]);
+  }, [row.id, row.name, draft.health, phase, waitingKey, agent.approveLabel, agent.waiting?.reviewer, overdue, overdueTotal, overdueDays, favorite, todayIso, shareKind]);
   useRegisterPageCommands(pageCommands, (id) => {
     if (id === "post-update") write();
     else if (id === "approve" && waitingKey) agent.approve(waitingKey);
     else if (id === "favorite") pin();
+    else if (id === "share" || id === "unshare") edit({ kind: id });
   });
 
   return (
@@ -184,6 +216,16 @@ export function ClientView({ row, overview, owner, me, issuer, tab, todayIso }: 
             <Menu.Portal>
               <Menu.Positioner side="bottom" align="end" sideOffset={6} {...pfPortal}>
                 <Menu.Popup className="pf-pop pop pop-menu">
+                  {share && (
+                    <Menu.Item className="menu-item" onClick={() => edit({ kind: share.kind })}>
+                      <span className="grow">{share.label}</span>
+                    </Menu.Item>
+                  )}
+                  {live && (
+                    <Menu.LinkItem className="menu-item" href={`/c/${row.id}`}>
+                      <span className="grow">View as client</span>
+                    </Menu.LinkItem>
+                  )}
                   <Menu.Item className="menu-item" onClick={pin}>
                     <span className="grow">{favorite ? "Remove from favorites" : "Add to favorites"}</span>
                     <Kbd k="F" flash={favoriteFlash} />
@@ -233,8 +275,8 @@ export function ClientView({ row, overview, owner, me, issuer, tab, todayIso }: 
                 <ol className="pf-feed">
                   {[...overview.activity]
                     .sort((a, b) => b.whenIso.localeCompare(a.whenIso))
-                    .map((a) => (
-                      <ActivityItem key={`${a.whenIso}-${a.text}`} initials={a.initials} action={a.text} when={agoLabel(a.whenIso, todayIso)} quote={a.quote} />
+                    .map((a, i) => (
+                      <ActivityItem key={activityKey(a, i)} initials={a.initials} action={a.text} when={agoLabel(a.whenIso, todayIso)} quote={a.quote} />
                     ))}
                 </ol>
               </section>
@@ -303,6 +345,7 @@ export function ClientView({ row, overview, owner, me, issuer, tab, todayIso }: 
             {row.contact.name}
             {row.contact.role && <span className="dim">{row.contact.role}</span>}
           </PropRow>
+          <ClientViewProp row={row} />
         </div>
 
         {writing && (

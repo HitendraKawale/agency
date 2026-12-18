@@ -1,6 +1,7 @@
 // What the crew can change on a project from /admin, and what each change means. Pure, so the server's
 // transaction (lib/projects/edit.ts) and the Pipeline's instant update (useOptimistic) apply the same rule.
 // The step stays computed (lib/db/pipeline.ts): pause, close and reopen set the dates it is computed from.
+// Share opens the project to its client in /c (and lets their contact address sign in); unshare closes it again.
 import { Schema } from "effect";
 import type { PipelineRow, Step } from "@/lib/platform/pipeline";
 
@@ -10,11 +11,13 @@ export const ProjectChange = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("pause") }),
   Schema.Struct({ kind: Schema.Literal("close") }),
   Schema.Struct({ kind: Schema.Literal("reopen") }),
+  Schema.Struct({ kind: Schema.Literal("share") }),
+  Schema.Struct({ kind: Schema.Literal("unshare") }),
 ]);
 export type ProjectChange = typeof ProjectChange.Type;
 
 /** The fields a change touches, as stored. */
-export type ProjectState = { ownerId: string | null; ball: "us" | "client"; pausedAt: Date | null; closedAt: Date | null };
+export type ProjectState = { ownerId: string | null; ball: "us" | "client"; pausedAt: Date | null; closedAt: Date | null; sharedAt: Date | null };
 
 /** The stored fields after `change`, or null when it changes nothing (already paused, same owner). */
 export function nextState(before: ProjectState, change: ProjectChange, now: Date): ProjectState | null {
@@ -29,6 +32,10 @@ export function nextState(before: ProjectState, change: ProjectChange, now: Date
       return before.closedAt ? null : { ...before, closedAt: now };
     case "reopen":
       return before.pausedAt || before.closedAt ? { ...before, pausedAt: null, closedAt: null } : null;
+    case "share":
+      return before.sharedAt ? null : { ...before, sharedAt: now };
+    case "unshare":
+      return before.sharedAt ? { ...before, sharedAt: null } : null;
   }
 }
 
@@ -52,11 +59,15 @@ export function activityText(change: ProjectChange, by: { id: string; name: stri
       return `${by.name} closed it`;
     case "reopen":
       return `${by.name} reopened it`;
+    case "share":
+      return `${by.name} shared it with ${first(names.contact)}`;
+    case "unshare":
+      return `${by.name} stopped sharing it with ${first(names.contact)}`;
   }
 }
 
 /** The row as it will look once the server has the change: what the Pipeline shows straight away. */
-export function applyToRow(row: PipelineRow, change: ProjectChange): PipelineRow {
+export function applyToRow(row: PipelineRow, change: ProjectChange, todayIso: string): PipelineRow {
   switch (change.kind) {
     case "owner":
       return { ...row, ownerId: change.ownerId };
@@ -68,5 +79,9 @@ export function applyToRow(row: PipelineRow, change: ProjectChange): PipelineRow
       return { ...row, step: "closed" };
     case "reopen":
       return row.step === "paused" || row.step === "closed" ? { ...row, step: "request" } : row;
+    case "share":
+      return row.sharedIso ? row : { ...row, sharedIso: todayIso };
+    case "unshare":
+      return { ...row, sharedIso: null };
   }
 }

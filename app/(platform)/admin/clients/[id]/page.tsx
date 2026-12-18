@@ -39,6 +39,7 @@ export default async function Client({ params, searchParams }: Props) {
       issuer={issuer}
       tab={parseClientTab(tab)}
       todayIso={data.todayIso}
+      live={data.live}
     />
   );
 }

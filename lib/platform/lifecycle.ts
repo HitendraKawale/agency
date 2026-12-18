@@ -5,15 +5,15 @@ import type { GlyphState } from "@/components/platform/status-glyph";
 import type { PipelineRow, Step } from "@/lib/platform/pipeline";
 
 export const lifecycleSteps = [
-  { id: "request", name: "Request", about: "From /contact, or added by hand for calls, referrals and offline leads" },
-  { id: "proposal", name: "Proposal", about: "Built from the proposal kit, emailed with a link to the dashboard" },
-  { id: "revisions", name: "Revisions", about: "Each round is a new version, and earlier versions stay readable" },
-  { id: "accepted", name: "Accepted", about: "One version is accepted, which locks scope, price and timeline" },
-  { id: "account", name: "Client account", clientName: "Your account", about: "Their login: scope, phases, delivery dates and what waits on them" },
-  { id: "updates", name: "Live updates", about: "Every phase change shows here and in their view, and emails them" },
-  { id: "changes", name: "Changes and inactivity", clientName: "Changes", about: "Changes are priced before work starts. 30 silent days pause it, 90 close it" },
-  { id: "maintenance", name: "Maintenance", about: "Hosting, database, email and domains, line by line, emailed monthly" },
-  { id: "invoices", name: "Invoices", about: "Per approved phase, or once at the end, as agreed at sign-off" },
+  { id: "request", name: "Request", about: "From /contact, or added by hand for calls, referrals and offline leads", clientAbout: "You told us what you'd like built" },
+  { id: "proposal", name: "Proposal", about: "Built from the proposal kit, emailed with a link to the dashboard", clientAbout: "Scope, price and timeline, on this page and by email" },
+  { id: "revisions", name: "Revisions", about: "Each round is a new version, and earlier versions stay readable", clientAbout: "Ask for changes. Each round is a new version, and earlier ones stay readable" },
+  { id: "accepted", name: "Accepted", about: "One version is accepted, which locks scope, price and timeline", clientAbout: "You accept one version, which fixes scope, price and dates" },
+  { id: "account", name: "Client account", clientName: "Your account", about: "Their login: scope, phases, delivery dates and what waits on them", clientAbout: "This page, with everything waiting on you" },
+  { id: "updates", name: "Live updates", about: "Every phase change shows here and in their view, and emails them", clientAbout: "Every phase change shows here and comes by email" },
+  { id: "changes", name: "Changes and inactivity", clientName: "Changes", about: "Changes are priced before work starts. 30 silent days pause it, 90 close it", clientAbout: "A change is priced before work starts. After 30 days without a reply work pauses, after 90 it closes" },
+  { id: "maintenance", name: "Maintenance", about: "Hosting, database, email and domains, line by line, emailed monthly", clientAbout: "Hosting, database, email and domains, line by line, emailed monthly" },
+  { id: "invoices", name: "Invoices", about: "Per approved phase, or once at the end, as agreed at sign-off", clientAbout: "Per approved phase, or once at the end, as agreed when you accept" },
 ] as const;
 export type LifecycleStepId = (typeof lifecycleSteps)[number]["id"];
 
@@ -37,14 +37,16 @@ const stepIndex: Record<Step, number> = { request: 0, proposal: 1, revision: 2, 
 
 /**
  * The lifecycle for a project that has no drawn history yet: every step before its Pipeline step is done, its
- * own step is now, and the rest are next. A paused project is on step 7, waiting on the client.
+ * own step is now, and the rest are next. A paused project is on step 7, waiting on the client. `tone` picks
+ * whose words each step's fact is in: the crew's (`about`) or the client's (`clientAbout`).
  */
-export function lifecycleFromStep(row: PipelineRow): LifecycleEntry[] {
+export function lifecycleFromStep(row: Pick<PipelineRow, "step">, tone: "crew" | "client" = "crew"): LifecycleEntry[] {
   const at = stepIndex[row.step];
   return lifecycleSteps.map((s, i): LifecycleEntry => {
-    if (i < at) return { id: s.id, state: "done", glyph: "done", fact: s.about };
-    if (i === at) return { id: s.id, state: "now", glyph: row.step === "paused" ? "paused" : "active", fact: s.about };
-    return { id: s.id, state: "next", glyph: "draft", fact: s.about };
+    const fact = tone === "client" ? s.clientAbout : s.about;
+    if (i < at) return { id: s.id, state: "done", glyph: "done", fact };
+    if (i === at) return { id: s.id, state: "now", glyph: row.step === "paused" ? "paused" : "active", fact };
+    return { id: s.id, state: "next", glyph: "draft", fact };
   });
 }
 

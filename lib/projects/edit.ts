@@ -30,6 +30,7 @@ const stored = (s: ProjectState) => ({
   ball: s.ball,
   pausedAt: s.pausedAt?.toISOString() ?? null,
   closedAt: s.closedAt?.toISOString() ?? null,
+  sharedAt: s.sharedAt?.toISOString() ?? null,
 });
 
 /** Apply `change` to project `projectId` as `by`, if the project is still at `rev`. Returns the new rev. */
@@ -59,11 +60,14 @@ export const editProject = Effect.fn("editProject")(function* (input: { projectI
         ownerName = o.name;
       }
 
-      const before: ProjectState = { ownerId: p.ownerId, ball: p.ball, pausedAt: p.pausedAt, closedAt: p.closedAt };
+      const [c] = await tx.select({ contact: client.contactName, email: client.contactEmail }).from(client).where(eq(client.id, p.clientId));
+      // a shared project lets its client's contact sign in, so there has to be an address to sign in with
+      if (change.kind === "share" && !c?.email) return { kind: "refused", reason: `${p.clientId} has no contact email to share with` };
+
+      const before: ProjectState = { ownerId: p.ownerId, ball: p.ball, pausedAt: p.pausedAt, closedAt: p.closedAt, sharedAt: p.sharedAt };
       const after = nextState(before, change, now);
       if (!after) return { kind: "done", rev: p.rev }; // already so: nothing to write
 
-      const [c] = await tx.select({ contact: client.contactName }).from(client).where(eq(client.id, p.clientId));
       await tx
         .update(project)
         .set({ ...after, rev: sql`${project.rev} + 1` })

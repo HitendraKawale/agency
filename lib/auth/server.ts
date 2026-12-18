@@ -1,7 +1,8 @@
 // Sign-in on the Next server: the one Better Auth instance (built on the runtime's database the first time
-// it is asked for), and `requireCrew()`, which every /admin page and route handler calls. Signed in means
-// a live session whose email is still on a `crew` row, so clearing a crew member's email locks them out
-// at once.
+// it is asked for), `requireCrew()`, which every /admin page and route handler calls, and `requireViewer()`,
+// which /c calls. Signed in means a live session whose email is still on a `crew` row, or is a client's
+// contact address with a project still shared, so clearing a crew email or unsharing a client's last project
+// locks them out on their next request.
 import { Effect } from "effect";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -10,8 +11,9 @@ import { plainTextSelectors, render } from "react-email";
 import { Db } from "@/lib/db/db";
 import { Mailer, type MailFailed } from "@/lib/jobs/mail";
 import { crew as fixtureCrew, currentCrewId } from "@/lib/platform/fixtures/pipeline";
+import { initials } from "@/lib/requests/save";
 import { hasDatabase, run } from "@/lib/server/runtime";
-import { authOrigins, crewByEmail, makeAuth, type Auth } from "./auth";
+import { authOrigins, makeAuth, whoIs, type Auth } from "./auth";
 import SignIn, { SUBJECT } from "./emails/sign-in";
 
 const FROM = "Blank <sign-in@blankinterfaces.com>";
@@ -52,30 +54,53 @@ export const getAuth = (): Promise<Auth> =>
 
 export type SignedIn = { id: string; name: string; initials: string };
 
-/** The crew member signed in on this request, or null. Asked once per request however many callers. */
-export const currentCrew = cache(async (): Promise<SignedIn | null> => {
+/** Who is signed in: a crew member, or a client and the projects shared with them (newest share first). */
+export type Viewer = ({ kind: "crew" } & SignedIn) | { kind: "client"; email: string; name: string; initials: string; projectIds: string[] };
+
+/** Who is signed in on this request, or null. Asked once per request however many callers. */
+export const currentViewer = cache(async (): Promise<Viewer | null> => {
   // first, before anything else: reading the request makes the page dynamic, so `next build` never tries
   // to prerender a signed-in page (and never needs BETTER_AUTH_SECRET to build)
   const requestHeaders = await headers();
   // no database in development: /admin runs on the fixtures as Aryan, as it did before sign-in
   if (!hasDatabase()) {
     if (process.env.NODE_ENV === "production") return null;
-    return fixtureCrew.find((c) => c.id === currentCrewId) ?? null;
+    const me = fixtureCrew.find((c) => c.id === currentCrewId);
+    return me ? { kind: "crew", ...me } : null;
   }
   const session = await (await getAuth()).api.getSession({ headers: requestHeaders });
   if (!session) return null;
-  const member = await run(
+  const email = session.user.email;
+  return run(
     Effect.gen(function* () {
       const db = yield* Db;
-      return yield* Effect.promise(() => crewByEmail(db.drizzle, session.user.email));
+      return yield* Effect.promise(async (): Promise<Viewer | null> => {
+        const who = await whoIs(db.drizzle, email);
+        if (!who) return null;
+        if (who.kind === "crew") return { kind: "crew", id: who.member.id, name: who.member.name, initials: who.member.initials };
+        return { kind: "client", email: email.toLowerCase(), name: who.name, initials: initials(who.name), projectIds: who.projectIds };
+      });
     }),
   );
-  return member ? { id: member.id, name: member.name, initials: member.initials } : null;
 });
 
-/** The signed-in crew member; anyone else goes to /sign-in. */
+/** The crew member signed in on this request, or null (a client counts as null). */
+export async function currentCrew(): Promise<SignedIn | null> {
+  const me = await currentViewer();
+  return me?.kind === "crew" ? { id: me.id, name: me.name, initials: me.initials } : null;
+}
+
+/** The signed-in crew member; a client goes to their own pages (/c), anyone else to /sign-in. */
 export async function requireCrew(): Promise<SignedIn> {
-  const me = await currentCrew();
+  const me = await currentViewer();
   if (!me) redirect("/sign-in");
+  if (me.kind === "client") redirect("/c");
+  return { id: me.id, name: me.name, initials: me.initials };
+}
+
+/** Whoever is signed in, crew or client, for /c; signed out goes to /sign-in and comes back to `next`. */
+export async function requireViewer(next: string): Promise<Viewer> {
+  const me = await currentViewer();
+  if (!me) redirect(`/sign-in?next=${encodeURIComponent(next)}`);
   return me;
 }

@@ -3,17 +3,18 @@
 import { Menu } from "@base-ui/react/menu";
 import { pfPortal } from "@/components/platform/fonts";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
+import { ClientViewProp, shareAction } from "@/components/platform/client-share";
 import { ActivityItem, Avatar, Chip, Kbd, PropRow } from "@/components/platform/primitives";
 import { MorphGlyph } from "@/components/platform/status-glyph";
 import { agoLabel, daysBetween, formatRupees, shortDate } from "@/lib/platform/format";
-import { rowGlyph, stepLabel, type Crew, type PipelineRow } from "@/lib/platform/pipeline";
+import { activityKey, rowGlyph, stepLabel, type Crew, type PipelineRow } from "@/lib/platform/pipeline";
 import { stepActions, type ProjectChange } from "@/lib/projects/change";
 
 type Props = {
   row: PipelineRow;
   /** the signed-in crew member's id, for Take it */
   me: string;
-  /** on Postgres: the owner, whose move, pause, close and reopen can be changed here */
+  /** on Postgres: the owner, whose move, pause, close, reopen and sharing with the client can be changed here */
   editable: boolean;
   onEdit: (change: ProjectChange) => void;
   /** open Set owner beside `anchor` (the Owner row) */
@@ -35,6 +36,7 @@ type Props = {
 export function Peek({ row, me, editable, onEdit, onSetOwner, owner, todayIso, open, favorite, favoriteFlash, onToggleFavorite, onClose }: Props) {
   const validUntil = row.proposal?.validUntilIso;
   const untilDays = validUntil ? daysBetween(todayIso, validUntil) : null;
+  const share = shareAction(row);
   return (
     <aside className="pf-peek-col pf-peek" data-open={open ? "true" : "false"} aria-label={`${row.name}, peek`}>
       <div className="pf-peek-top">
@@ -63,6 +65,14 @@ export function Peek({ row, me, editable, onEdit, onSetOwner, owner, todayIso, o
                         <span className="grow">{a === "pause" ? "Pause" : a === "close" ? "Close" : "Reopen"}</span>
                       </Menu.Item>
                     ))}
+                    {share && (
+                      <Menu.Item className="menu-item" onClick={() => onEdit({ kind: share.kind })}>
+                        <span className="grow">{share.label}</span>
+                      </Menu.Item>
+                    )}
+                    <Menu.LinkItem className="menu-item" href={`/c/${row.id}`}>
+                      <span className="grow">View as client</span>
+                    </Menu.LinkItem>
                     <Menu.Separator className="pf-menu-gap" />
                   </>
                 )}
@@ -132,6 +142,7 @@ export function Peek({ row, me, editable, onEdit, onSetOwner, owner, todayIso, o
           {row.contact.name}
           {row.contact.role && <span className="dim">{row.contact.role}</span>}
         </PropRow>
+        <ClientViewProp row={row} />
       </div>
 
       <div className="pf-peek-activity">
@@ -139,8 +150,8 @@ export function Peek({ row, me, editable, onEdit, onSetOwner, owner, todayIso, o
         <ol>
           {[...row.activity]
             .sort((a, b) => b.whenIso.localeCompare(a.whenIso))
-            .map((a) => (
-              <ActivityItem key={`${a.whenIso}-${a.text}`} initials={a.initials} action={a.text} when={agoLabel(a.whenIso, todayIso)} quote={a.quote} />
+            .map((a, i) => (
+              <ActivityItem key={activityKey(a, i)} initials={a.initials} action={a.text} when={agoLabel(a.whenIso, todayIso)} quote={a.quote} />
             ))}
         </ol>
       </div>

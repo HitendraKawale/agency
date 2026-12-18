@@ -59,6 +59,12 @@ export const project = pgTable(
     closedAt: at("closed_at"),
     /** goes up by one with every edit; an edit made against an older rev is refused (lib/projects/edit.ts) */
     rev: integer().notNull().default(0),
+    /**
+     * When the crew opened this project to its client in /c; null while it is crew-only. The client's contact
+     * email signs in only while one of their projects is shared, and sees only the shared ones, since anyone can
+     * file a /contact request under a client's address (lib/auth/auth.ts, lib/db/portal.ts).
+     */
+    sharedAt: at("shared_at"),
   },
   (t) => [index("project_client").on(t.clientId)],
 );

@@ -4,7 +4,7 @@ import { activityText, applyToRow, nextState, stepActions, type ProjectState } f
 import { pipelineFixture } from "../platform/fixtures/pipeline";
 
 const now = new Date("2026-12-06T10:00:00Z");
-const open: ProjectState = { ownerId: null, ball: "us", pausedAt: null, closedAt: null };
+const open: ProjectState = { ownerId: null, ball: "us", pausedAt: null, closedAt: null, sharedAt: null };
 const hitendra = { id: "hitendra", name: "Hitendra" };
 
 describe("project changes", () => {
@@ -35,8 +35,18 @@ describe("project changes", () => {
   test("the instant change moves the row to the step the server will compute", () => {
     const row = pipelineFixture("2026-12-02").rows.find((r) => r.step === "request");
     assert.ok(row);
-    assert.equal(applyToRow(row, { kind: "pause" }).step, "paused");
-    assert.equal(applyToRow(applyToRow(row, { kind: "close" }), { kind: "reopen" }).step, "request");
-    assert.equal(applyToRow(row, { kind: "owner", ownerId: "mayank" }).ownerId, "mayank");
+    const today = "2026-12-02";
+    assert.equal(applyToRow(row, { kind: "pause" }, today).step, "paused");
+    assert.equal(applyToRow(applyToRow(row, { kind: "close" }, today), { kind: "reopen" }, today).step, "request");
+    assert.equal(applyToRow(row, { kind: "owner", ownerId: "mayank" }, today).ownerId, "mayank");
+  });
+
+  test("sharing keeps the first share's date; unsharing clears it", () => {
+    const shared = nextState(open, { kind: "share" }, now);
+    assert.deepEqual(shared, { ...open, sharedAt: now });
+    assert.equal(nextState({ ...open, sharedAt: now }, { kind: "share" }, new Date()), null, "sharing again changes nothing");
+    assert.deepEqual(nextState({ ...open, sharedAt: now }, { kind: "unshare" }, now), open);
+    assert.equal(nextState(open, { kind: "unshare" }, now), null);
+    assert.equal(activityText({ kind: "share" }, hitendra, { contact: "Meera Iyer" }), "Hitendra shared it with Meera");
   });
 });

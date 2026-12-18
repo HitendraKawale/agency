@@ -1,4 +1,10 @@
-// The client's side (/c) is built against fixtures and clients can't sign in until M2, so it does not exist
-// on the live site. Set PLATFORM_PREVIEW for a preview deployment that should show it. The /c layout and its
-// route handlers (which skip the layouts) check this. /admin is behind crew sign-in instead (lib/auth).
-export const platformHidden = process.env.NODE_ENV === "production" && !process.env.PLATFORM_PREVIEW;
+// /c shows the fixtures (Priya at Lumen, drawn to match the Doop frames) only in development: on a pinned
+// ?today=, or when there is no database. Everywhere else /c reads Postgres behind client sign-in
+// (lib/db/portal.ts), and the sub-pages that only fixtures fill yet (proposal, invoices, costs, changes) are not
+// found. `clientProject` (lib/platform/fixtures/portal.ts) checks this, so every /c page and route does.
+import { hasDatabase } from "@/lib/server/runtime";
+
+export function portalFixtures(today: string | string[] | undefined | null): boolean {
+  const pinned = typeof today === "string" && /^\d{4}-\d{2}-\d{2}$/.test(today);
+  return process.env.NODE_ENV !== "production" && (pinned || !hasDatabase());
+}

@@ -123,8 +123,12 @@ describe("requests and the outbox on Postgres", () => {
     assert.ok(job?.deadAt);
     assert.equal(await h.run(redrive(job.id)), true);
     assert.equal(await h.run(redrive(job.id)), false, "only a dead job can be redriven");
-    assert.deepEqual(await h.run(tick(new Date())), { done: 1, retried: 0, dead: 0 });
-    assert.match(h.sent.at(-1)?.text ?? "", /Refused/);
+    // a redrive is due now, so this tick runs on the real clock; after 09:00 in India it also sends today's
+    // digest, so check the redriven job itself rather than how many the tick sent
+    await h.run(tick(new Date()));
+    const [redriven] = await db.select().from(outbox).where(eq(outbox.id, job.id));
+    assert.ok(redriven?.doneAt, "the redriven digest is sent");
+    assert.ok(h.sent.some((m) => /Refused/.test(m.text)));
   });
 
   test(`a digest that keeps failing is dead after ${MAX_ATTEMPTS} attempts`, async () => {

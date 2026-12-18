@@ -28,7 +28,11 @@ export const stepGlyph: Record<Step, GlyphState> = {
 
 export type Crew = { id: string; name: string; initials: string };
 
-export type ActivityEntry = { initials: string; text: string; whenIso: string; quote?: string };
+/** One activity line. `id` is the stored line's; the fixtures have none and are keyed by date, text and place. */
+export type ActivityEntry = { id?: number; initials: string; text: string; whenIso: string; quote?: string };
+
+/** A React key for an activity line: the same action twice on one day (share, unshare, share) is two lines. */
+export const activityKey = (a: ActivityEntry, index: number) => (a.id !== undefined ? `a${a.id}` : `${a.whenIso}-${a.text}-${index}`);
 
 export type PipelineRow = {
   id: string;
@@ -56,12 +60,17 @@ export type PipelineRow = {
   createdIso: string;
   /** a path to the stored icon, or null for the neutral tile */
   favicon: string | null;
-  contact: { name: string; role?: string };
+  /** `email` is where a client's sign-in link goes; the fixtures have none */
+  contact: { name: string; role?: string; email?: string };
   /** proposal facts for the peek, once a proposal exists; it has a validity date only once it is sent */
   proposal?: { label: string; validUntilIso?: string };
   activity: ActivityEntry[];
   /** the stored row's version, sent back with an edit (lib/projects/edit.ts); fixtures have none */
   rev?: number;
+  /** the day the crew shared it with its client in /c, null while it is crew-only; fixtures have none */
+  sharedIso?: string | null;
+  /** the day the client's contact last signed in, if ever */
+  clientSignedInIso?: string | null;
 };
 
 /** `live` is true when the rows come from Postgres and can be edited; the fixtures are read-only. */

@@ -21,6 +21,9 @@ const eslintConfig = defineConfig([
     // brand studies and pinned references, not app code
     ".plannotator/**",
     "reference/**",
+    // vendored agent skills (skills-lock.json), not app code
+    ".claude/**",
+    ".agents/**",
     // the Cloudflare Worker has its own tsconfig and runtime types
     "realtime/**",
     // standalone pages served as-is (the /services room scene and its generated wordmark file)

@@ -8,6 +8,7 @@ import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
 import { isGoSequence } from "@/components/platform/admin/go-keys";
 import { Amount } from "@/components/platform/amount";
 import { Button } from "@/components/platform/button";
+import { shareAction } from "@/components/platform/client-share";
 import { Avatar } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { toast } from "@/components/platform/toast";
@@ -31,7 +32,7 @@ const actionLabel = { pause: "Pause", close: "Close", reopen: "Reopen" } as cons
  * A2 Pipeline. Projects grouped by their computed step, with totals in the group headers. The keyboard
  * moves a cursor (J and K), selects (X), peeks (Space), opens (Enter), pins a favorite (F) and opens
  * Display options (Shift V). On Postgres (`data.live`) it also edits: I takes the project, A sets its owner,
- * B switches whose move it is, and pause, close and reopen are in the peek and Cmd K. Each acts on the
+ * B switches whose move it is, and pause, close, reopen and sharing with the client are in the peek and Cmd K. Each acts on the
  * selection when there is one. A change shows at once; if the server refuses it, it rolls back with a toast.
  * Filters live in the URL; display choices are kept per person. `initialPeek` (from ?peek=) opens on one
  * project, for links from the Inbox. `me` is the signed-in crew member's id.
@@ -42,7 +43,7 @@ export function PipelineView({ data: served, view, initialPeek, me }: { data: Pi
   const favorites = useFavorites();
   // the rows with any change still on its way to the server already applied
   const [rows, applyChange] = useOptimistic(served.rows, (rows, { ids, change }: { ids: readonly string[]; change: ProjectChange }) =>
-    rows.map((r) => (ids.includes(r.id) ? applyToRow(r, change) : r)),
+    rows.map((r) => (ids.includes(r.id) ? applyToRow(r, change, served.todayIso) : r)),
   );
   const data = useMemo(() => ({ ...served, rows }), [served, rows]);
   const groups = useMemo(() => buildGroups(data, view, display), [data, view, display]);
@@ -187,13 +188,15 @@ export function PipelineView({ data: served, view, initialPeek, me }: { data: Pi
       });
     const allowed = first ? stepActions(first.step) : [];
     for (const a of allowed) commands.push({ id: `page-${a}`, group, label: actionLabel[a], lead: { kind: "glyph", state: a === "pause" ? "paused" : a === "close" ? "closed" : "request" }, run: { kind: "page", id: a } });
+    const share = first ? shareAction(first) : null;
+    if (share) commands.push({ id: `page-${share.kind}`, group, label: share.label, lead: { kind: "icon", name: "user" }, run: { kind: "page", id: share.kind } });
     return { group, commands, hides: [] };
   }, [data.live, targets, me]);
   useRegisterPageCommands(pageCommands, (id) => {
     if (id === "take") takeIt();
     else if (id === "owner") openOwnerPicker();
     else if (id === "ball") switchBall();
-    else if (id === "pause" || id === "close" || id === "reopen") edit(targets, { kind: id });
+    else if (id === "pause" || id === "close" || id === "reopen" || id === "share" || id === "unshare") edit(targets, { kind: id });
   });
   useHotkeys(
     "j, down",
