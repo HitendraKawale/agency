@@ -26,42 +26,9 @@
   border-radius: var(--radius-sm);
 }
 
-/* sidebar: on the ground, dimmer than the work area */
-.pf-side {
-  width: 232px;
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  padding: 12px 10px 12px 12px;
-  gap: 2px;
-}
-.pf-brand {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  height: 36px;
-  padding: 0 4px 0 8px;
-  margin-bottom: 8px;
-}
-.pf-brand img {
-  height: 13px;
-  width: auto;
-  opacity: 0.92;
-}
-.pf-gap {
-  height: 14px;
-}
+/* The sidebar is components/platform/admin/sidebar.tsx, styled with Tailwind there. */
 .pf-grow {
   flex: 1;
-}
-.pf-user {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 36px;
-  padding: 0 8px;
-  color: var(--color-ink-2);
-  font-size: var(--text-base);
 }
 
 /* the work area: one step lighter than the ground, rounded, never bordered */
@@ -98,6 +65,12 @@
 }
 .pf-head .pf-grow {
   min-width: 0;
+}
+/* /admin: the sidebar's fold button (admin/fold.tsx) sits at the work area's top left, beside the page's title */
+@media (min-width: 768px) {
+  .pf-folds .pf-head {
+    padding-left: 48px;
+  }
 }
 .pf-scroll {
   flex: 1;
@@ -429,9 +402,6 @@
   }
 }
 @media (max-width: 767px) {
-  .pf-side {
-    display: none;
-  }
   .pf-main {
     margin: 0;
     border-radius: 0;

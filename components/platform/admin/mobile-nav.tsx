@@ -1,6 +1,7 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
+import { LayoutGroup } from "motion/react";
 import { useState } from "react";
 import { pfPortal } from "@/components/platform/fonts";
 import { IconButton } from "@/components/platform/button";
@@ -21,7 +22,10 @@ export function MobileNav({ user, counts }: { user: SidebarUser; counts?: NavCou
         <Dialog.Backdrop className="pf-sheet-backdrop" />
         <div {...pfPortal}>
           <Dialog.Popup className="pf-sheet" aria-label="Pages" data-pf-modal>
-            <NavList onNavigate={() => setOpen(false)} counts={counts} />
+            {/* its own group, so the selected fill never slides across from the hidden sidebar */}
+            <LayoutGroup id="sheet">
+              <NavList onNavigate={() => setOpen(false)} counts={counts} />
+            </LayoutGroup>
             <UserRow user={user} />
           </Dialog.Popup>
         </div>

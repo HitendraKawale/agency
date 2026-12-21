@@ -1,19 +1,25 @@
 import type { IconName } from "@/components/platform/icon";
 
+/** A page. `icon` is the Doop icon the command menu shows; the sidebar draws its own animated glyph (sidebar.tsx). */
 export type NavEntry = { slug: string; label: string; icon: IconName; /** the letter after G */ key: string };
-export type NavSection = { label?: string; items: NavEntry[] };
+/** A row in the sidebar that folds its pages under it. `id` keeps its open state. */
+export type NavGroup = { id: string; label: string; items: NavEntry[] };
+export type NavItem = NavEntry | NavGroup;
 
-/** /admin's sidebar, in the order drawn on the Doop frame "A2 Pipeline". */
-export const adminNav: NavSection[] = [
+export const isGroup = (i: NavItem): i is NavGroup => "items" in i;
+
+/**
+ * /admin's sidebar, in the order of the platform plan (DIRECTION.md, section 5): Inbox, Pipeline, Invoices,
+ * Referrals, Outreach (Broadcasts, Social), Site (Content, Applications), Decisions, Analytics, System (Jobs,
+ * Checks), and Settings at the bottom.
+ */
+export const adminNav: NavItem[] = [
+  { slug: "inbox", label: "Inbox", icon: "inbox", key: "i" },
+  { slug: "pipeline", label: "Pipeline", icon: "pipeline", key: "p" },
+  { slug: "invoices", label: "Invoices", icon: "invoice", key: "v" },
+  { slug: "referrals", label: "Referrals", icon: "referral", key: "r" },
   {
-    items: [
-      { slug: "inbox", label: "Inbox", icon: "inbox", key: "i" },
-      { slug: "pipeline", label: "Pipeline", icon: "pipeline", key: "p" },
-      { slug: "invoices", label: "Invoices", icon: "invoice", key: "v" },
-      { slug: "referrals", label: "Referrals", icon: "referral", key: "r" },
-    ],
-  },
-  {
+    id: "outreach",
     label: "Outreach",
     items: [
       { slug: "broadcasts", label: "Broadcasts", icon: "broadcast", key: "b" },
@@ -21,15 +27,17 @@ export const adminNav: NavSection[] = [
     ],
   },
   {
+    id: "site",
     label: "Site",
     items: [
       { slug: "content", label: "Content", icon: "content", key: "c" },
       { slug: "applications", label: "Applications", icon: "application", key: "a" },
-      { slug: "decisions", label: "Decisions", icon: "decision", key: "d" },
-      { slug: "analytics", label: "Analytics", icon: "analytics", key: "n" },
     ],
   },
+  { slug: "decisions", label: "Decisions", icon: "decision", key: "d" },
+  { slug: "analytics", label: "Analytics", icon: "analytics", key: "n" },
   {
+    id: "system",
     label: "System",
     items: [
       { slug: "jobs", label: "Jobs", icon: "jobs", key: "j" },
@@ -40,5 +48,8 @@ export const adminNav: NavSection[] = [
 
 export const settingsNav: NavEntry = { slug: "settings", label: "Settings", icon: "settings", key: "e" };
 
-export const allNav: NavEntry[] = [...adminNav.flatMap((s) => s.items), settingsNav];
+export const allNav: NavEntry[] = [...adminNav.flatMap((i) => (isGroup(i) ? i.items : [i])), settingsNav];
 export const navBySlug = new Map(allNav.map((e) => [e.slug, e]));
+
+/** The cookie that keeps each person's sidebar folded or not. The /admin layout reads it, so a folded sidebar never flashes open. */
+export const RAIL_COOKIE = "pf-side";
