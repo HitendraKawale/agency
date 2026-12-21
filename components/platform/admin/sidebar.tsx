@@ -1,64 +1,122 @@
 "use client";
 
+// /admin's sidebar. Layout and spacing follow Bakai Tolondu uulu's sidebars and the size guide on his lab page
+// (.plannotator/architecture/ui/sidebar-research): 16px sides, 4px between rows, 16px between groups, 8px from a
+// group label to its first row, and two columns, icons and labels, that every row lines up on. No borders.
+// It sits on the ground, dimmer than the work area (DIRECTION.md, rule 2).
+//
+// Motion: a row's glyph acts out its meaning once on hover (Bakai's animated icons, components/platform/glyphs);
+// the selected row's fill slides to the new row; groups open by height; `[` folds it to a 64px rail (fold.tsx).
+// Everything moves on the site's one curve, EXPO.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, LayoutGroup, MotionConfig, motion, useReducedMotion } from "motion/react";
+import { useId, useState, type ComponentType, type ReactNode } from "react";
 import { signOut } from "@/lib/auth/client";
-import { useFavorites } from "@/lib/platform/favorites";
+import { BI } from "@/lib/mark/bi-icon";
+import { wordmark } from "@/lib/mark/wordmark";
+import { EXPO } from "@/lib/motion/gsap";
+import { useFavorites, type Favorite } from "@/lib/platform/favorites";
+import { cn } from "@/lib/utils";
 import { Button, IconButton } from "@/components/platform/button";
 import { openCommandMenu } from "@/components/platform/command-menu";
-import { Icon } from "@/components/platform/icon";
-import { Avatar, ProjectIcon, SectionLabel } from "@/components/platform/primitives";
+import {
+  ChatLive,
+  CpuLive,
+  FolderLive,
+  GearLive,
+  GLYPH_CSS,
+  KanbanLive,
+  LineUpLive,
+  ListChecksLive,
+  MailLive,
+  ReceiptLive,
+  UsersThreeLive,
+} from "@/components/platform/glyphs";
+import { useIconGesture } from "@/components/platform/glyphs/use-icon-gesture";
+import { Avatar, ProjectIcon } from "@/components/platform/primitives";
 import { Tip } from "@/components/platform/tooltip";
-import { useIconGesture } from "@/components/platform/use-icon-gesture";
-import { isTyping } from "./go-keys";
-import { adminNav, RAIL_COOKIE, settingsNav, type NavEntry } from "./nav";
+import { useFold } from "./fold";
+import { adminNav, isGroup, settingsNav, type NavEntry, type NavGroup } from "./nav";
 
 export type SidebarUser = { name: string; initials: string };
 /** a figure beside a page's name, keyed by its slug: the Inbox shows how many items are yours */
 export type NavCounts = Partial<Record<string, number>>;
 
-/**
- * /admin's sidebar. It sits on the ground and stays dimmer than the work area (DIRECTION.md, rule 2). The
- * current page is the raised item. Favorites appear under the first group once a project is pinned.
- *
- * Motion (lib/platform/motion.ts, components/platform/motion.css): an item's icon acts out what it names when
- * the pointer rests on it; the raised fill slides to the new page; `[` folds the sidebar to a rail of icons.
- */
-export function Sidebar({ user, counts, rail: railAtLoad = false }: { user: SidebarUser; counts?: NavCounts; rail?: boolean }) {
-  const [rail, setRail] = useState(railAtLoad);
-  const toggle = useCallback(() => {
-    setRail((r) => {
-      document.cookie = `${RAIL_COOKIE}=${r ? "open" : "rail"}; path=/admin; max-age=31536000; samesite=lax`;
-      return !r;
-    });
-  }, []);
+const WIDE = 240;
+const RAIL = 64;
 
-  // `[` folds and unfolds, as in Linear. A held key repeats keydown; only the first press counts.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "[" || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (isTyping(e.target) || document.querySelector("[data-pf-modal]")) return;
-      e.preventDefault();
-      toggle();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [toggle]);
+type Glyph = { Comp: ComponentType<{ size?: number; className?: string }>; cls: string };
+/** Each top row's animated glyph, by page slug or group id. Pages inside a group have none. */
+const glyphs: Record<string, Glyph> = {
+  inbox: { Comp: MailLive, cls: "lg-mail" },
+  pipeline: { Comp: KanbanLive, cls: "lg-kanban" },
+  invoices: { Comp: ReceiptLive, cls: "lg-receipt" },
+  referrals: { Comp: UsersThreeLive, cls: "lg-u3" },
+  outreach: { Comp: ChatLive, cls: "lg-chat" },
+  site: { Comp: FolderLive, cls: "lg-folder" },
+  decisions: { Comp: ListChecksLive, cls: "lg-checks" },
+  analytics: { Comp: LineUpLive, cls: "lg-trendline" },
+  system: { Comp: CpuLive, cls: "lg-cpu" },
+  settings: { Comp: GearLive, cls: "lg-gear" },
+};
 
+const href = (slug: string) => `/admin/${slug}`;
+
+export function Sidebar({ user, counts }: { user: SidebarUser; counts?: NavCounts }) {
+  const { rail } = useFold();
   return (
-    <aside className="pf-side" aria-label="Sidebar" data-rail={rail || undefined}>
-      <div className="pf-brand">
-        <Wordmark />
-        <FoldButton rail={rail} onToggle={toggle} />
-        <Gesture>
-          <IconButton icon="search" label="Search" keys={["⌘", "K"]} onClick={openCommandMenu} />
-        </Gesture>
-      </div>
-      <NavList counts={counts} rail={rail} />
-      <UserRow user={user} />
-    </aside>
+    <MotionConfig reducedMotion="user" transition={{ duration: 0.45, ease: EXPO }}>
+      <style dangerouslySetInnerHTML={{ __html: GLYPH_CSS }} />
+      <motion.aside
+        initial={false}
+        animate={{ width: rail ? RAIL : WIDE }}
+        className="flex shrink-0 flex-col overflow-hidden max-md:hidden"
+        aria-label="Sidebar"
+      >
+        {/* the header lines up with the work area's: both 48px tall, 8px down */}
+        <div className="mt-2 flex h-12 shrink-0 items-center justify-between pl-6 pr-4">
+          <Link href={href("inbox")} aria-label="Blank" className="relative block h-3.5 w-[60px] shrink-0">
+            <motion.svg
+              viewBox={`0 0 ${wordmark.width} ${wordmark.height}`}
+              className="absolute left-0 top-0 h-3.5 w-auto fill-ink"
+              fillRule="evenodd"
+              initial={false}
+              animate={{ opacity: rail ? 0 : 1 }}
+              aria-hidden
+            >
+              <path d={wordmark.path} />
+            </motion.svg>
+            <motion.svg
+              viewBox={`0 0 ${BI.width} ${BI.height}`}
+              className="absolute left-0 top-0 h-3.5 w-auto fill-ink"
+              fillRule="evenodd"
+              initial={false}
+              animate={{ opacity: rail ? 1 : 0 }}
+              aria-hidden
+            >
+              <path d={BI.path} />
+            </motion.svg>
+          </Link>
+          <motion.div initial={false} animate={{ opacity: rail ? 0 : 1 }} className={cn(rail && "pointer-events-none")} inert={rail}>
+            <IconButton icon="search" label="Search" keys={["⌘", "K"]} onClick={openCommandMenu} />
+          </motion.div>
+        </div>
+
+        <nav
+          aria-label="Pages"
+          // isolate: the selected fill sits at z -1, under every row's text, so it never covers a label it slides past
+          className="isolate mt-3.5 flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 [scrollbar-width:none]"
+        >
+          <LayoutGroup id="side">
+            <NavList counts={counts} rail={rail} />
+          </LayoutGroup>
+          <div className="pb-4 pt-0.5">
+            <UserRow user={user} rail={rail} />
+          </div>
+        </nav>
+      </motion.aside>
+    </MotionConfig>
   );
 }
 
@@ -67,182 +125,288 @@ export function Wordmark() {
   return <img src="/platform/wordmark.svg" alt="Blank" />;
 }
 
-/** Who is signed in, and the way out. */
-export function UserRow({ user }: { user: SidebarUser }) {
+/** Who is signed in, and the way out. In the rail only the avatar shows. */
+export function UserRow({ user, rail = false }: { user: SidebarUser; rail?: boolean }) {
   return (
-    <div className="pf-user">
-      <Avatar initials={user.initials} title={user.name} />
-      <span className="pf-grow">{user.name}</span>
-      <Button tone="ghost" onClick={() => void signOut()}>
-        Sign out
-      </Button>
+    <div className="flex h-8 items-center gap-2.5 px-2 text-[13px] text-ink-2">
+      <span className="flex size-4 shrink-0 items-center justify-center">
+        <Avatar initials={user.initials} title={user.name} />
+      </span>
+      <motion.span
+        initial={false}
+        animate={{ opacity: rail ? 0 : 1 }}
+        className="flex min-w-0 flex-1 items-center justify-between gap-2 whitespace-nowrap font-medium"
+        inert={rail}
+      >
+        {user.name}
+        <Button tone="ghost" onClick={() => void signOut()}>
+          Sign out
+        </Button>
+      </motion.span>
     </div>
   );
 }
 
 /**
- * Every page link, Favorites, and Settings pushed to the bottom. `onNavigate` lets a sheet close itself.
- * In the rail the labels are hidden and each item's tooltip names it, with its G key.
+ * Every page, Favorites, and Settings at the end. The sidebar and the phone's sheet (mobile-nav.tsx) both draw it;
+ * `onNavigate` lets the sheet close itself. Each must sit in its own LayoutGroup, or the selected fill would jump
+ * between them.
  */
 export function NavList({ onNavigate, counts, rail = false }: { onNavigate?: () => void; counts?: NavCounts; rail?: boolean }) {
   const pathname = usePathname();
   const favorites = useFavorites();
+  const pinned = favorites.find((f) => pathname === `/admin/clients/${f.id}`);
+  // a client page sits under the Pipeline, unless it is pinned and its favorite is the current row
+  const current = pinned ? `fav:${pinned.id}` : pathname.startsWith("/admin/clients/") ? "pipeline" : pathname.replace(/^\/admin\/?/, "");
+  const groupOf = (slug: string) => adminNav.find((i): i is NavGroup => isGroup(i) && i.items.some((e) => e.slug === slug));
+  // in the rail a group's pages are hidden, so the group carries the selection
+  const selected = rail ? (groupOf(current)?.id ?? current) : current;
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set([groupOf(current)?.id].filter((v): v is string => !!v)));
+  const toggle = (id: string) =>
+    setOpen((o) => {
+      const next = new Set(o);
+      if (!next.delete(id)) next.add(id);
+      return next;
+    });
+
   return (
-    <nav aria-label="Pages" style={{ display: "contents" }}>
-      <NavFill watch={`${pathname} ${favorites.length} ${rail}`} />
-      {adminNav.map((section, i) => (
-        <div key={section.label ?? i} style={{ display: "contents" }}>
-          {i > 0 && <div className="pf-gap" />}
-          {section.label && <SectionLabel>{section.label}</SectionLabel>}
-          {section.items.map((e) => (
-            <NavLink
-              key={e.slug}
-              entry={e}
-              // a client page sits under the Pipeline, unless it is pinned and its favorite is the active item
-              active={pathname === `/admin/${e.slug}` || (e.slug === "pipeline" && pathname.startsWith("/admin/clients/") && !favorites.some((f) => pathname === `/admin/clients/${f.id}`))}
-              onNavigate={onNavigate}
-              count={counts?.[e.slug]}
+    <>
+      <ul>
+        {adminNav.map((item) =>
+          isGroup(item) ? (
+            <Group
+              key={item.id}
+              group={item}
+              open={open.has(item.id)}
+              onToggle={() => toggle(item.id)}
               rail={rail}
+              selected={selected}
+              onNavigate={onNavigate}
             />
-          ))}
-          {i === 0 && favorites.length > 0 && (
-            <>
-              <div className="pf-gap" />
-              <SectionLabel>Favorites</SectionLabel>
-              {favorites.map((f) => (
-                <Tip key={f.id} label={f.name} side="right" disabled={!rail}>
-                  <Link
-                    href={`/admin/clients/${f.id}`}
-                    className="ni"
-                    data-pf="NavItem"
-                    data-active={pathname === `/admin/clients/${f.id}` ? "true" : "false"}
-                    onClick={onNavigate}
-                  >
-                    <span className="nic">
-                      <ProjectIcon src={f.favicon} />
-                    </span>
-                    <span className="nl">{f.name}</span>
-                  </Link>
-                </Tip>
-              ))}
-            </>
-          )}
-        </div>
-      ))}
-      <div className="pf-grow" />
-      <NavLink entry={settingsNav} active={pathname === `/admin/${settingsNav.slug}`} onNavigate={onNavigate} rail={rail} />
-    </nav>
+          ) : (
+            <Row key={item.slug} entry={item} active={selected === item.slug} rail={rail} count={counts?.[item.slug]} onNavigate={onNavigate} />
+          ),
+        )}
+      </ul>
+
+      {favorites.length > 0 && (
+        <>
+          <GroupLabel rail={rail}>Favorites</GroupLabel>
+          <ul>
+            {favorites.map((f) => (
+              <FavoriteRow key={f.id} favorite={f} active={selected === `fav:${f.id}`} rail={rail} onNavigate={onNavigate} />
+            ))}
+          </ul>
+        </>
+      )}
+
+      <ul className="mt-auto pt-4">
+        <Row entry={settingsNav} active={selected === settingsNav.slug} rail={rail} onNavigate={onNavigate} />
+      </ul>
+    </>
   );
 }
 
-function NavLink({
+function GroupLabel({ rail, children }: { rail: boolean; children: ReactNode }) {
+  // keeps its height in the rail, so the groups stay apart by the same space
+  return (
+    <motion.p
+      initial={false}
+      animate={{ opacity: rail ? 0 : 1 }}
+      className="whitespace-nowrap px-2 pb-1.5 pt-3.5 text-[12px] font-medium text-ink-3"
+    >
+      {children}
+    </motion.p>
+  );
+}
+
+/** A page with its own glyph. In the rail its tooltip names it, with its G key. */
+function Row({
   entry,
   active,
-  onNavigate,
-  count,
   rail,
+  count,
+  onNavigate,
+  as,
 }: {
   entry: NavEntry;
   active: boolean;
-  onNavigate?: () => void;
-  count?: number;
   rail: boolean;
+  count?: number;
+  onNavigate?: () => void;
+  /** a folded group's row: its glyph and label, linking to its first page */
+  as?: NavGroup;
 }) {
   const reduce = useReducedMotion();
-  const ref = useIconGesture<HTMLAnchorElement>(!reduce);
+  const glyph = glyphs[as?.id ?? entry.slug];
+  // a dwell on the row plays its glyph once; leaving early speeds it up to finish, never snaps back
+  const ref = useIconGesture<HTMLAnchorElement>(!reduce && !!glyph);
+  const label = as?.label ?? entry.label;
   return (
-    <Tip label={entry.label} keys={["G", entry.key.toUpperCase()]} side="right" disabled={!rail}>
-      <Link
-        ref={ref}
-        href={`/admin/${entry.slug}`}
-        className="ni pf-g"
-        data-pf="NavItem"
-        data-active={active ? "true" : "false"}
-        aria-current={active ? "page" : undefined}
-        onClick={onNavigate}
-      >
-        <span className="nic">
-          <Icon name={entry.icon} />
-        </span>
-        <span className="nl">{entry.label}</span>
-        {count ? <span className="nc">{count}</span> : null}
-      </Link>
-    </Tip>
+    <li>
+      <Tip label={label} keys={as ? undefined : ["G", entry.key.toUpperCase()]} side="right" disabled={!rail}>
+        <Link
+          ref={ref}
+          href={href(entry.slug)}
+          aria-current={active ? "page" : undefined}
+          aria-label={rail ? label : undefined}
+          onClick={onNavigate}
+          className="icon-gesture group/row block py-0.5"
+        >
+          <RowBody label={label} count={count} active={active} rail={rail}>
+            {glyph && (
+              <span className={cn("flex size-4", glyph.cls)}>
+                <glyph.Comp size={16} />
+              </span>
+            )}
+          </RowBody>
+        </Link>
+      </Tip>
+    </li>
   );
 }
 
-/**
- * The raised fill behind the current page. It is one element that moves (a transform), so changing page
- * slides it from the old item to the new one instead of switching two backgrounds. It is measured from the
- * active item, in the sidebar or the phone's sheet, whichever holds the list.
- */
-function NavFill({ watch }: { watch: string }) {
-  // its own element finds the list: a parent's ref is not attached yet when a child's layout effect runs
-  const ref = useRef<HTMLSpanElement>(null);
-  const [box, setBox] = useState<{ y: number; h: number; x: number; r: number } | null>(null);
-  // the first placement, and a return after no item was current, appear in place rather than slide
-  const [still, setStill] = useState(true);
+function FavoriteRow({ favorite, active, rail, onNavigate }: { favorite: Favorite; active: boolean; rail: boolean; onNavigate?: () => void }) {
+  return (
+    <li>
+      <Tip label={favorite.name} side="right" disabled={!rail}>
+        <Link
+          href={`/admin/clients/${favorite.id}`}
+          aria-current={active ? "page" : undefined}
+          aria-label={rail ? favorite.name : undefined}
+          onClick={onNavigate}
+          className="group/row block py-0.5"
+        >
+          <RowBody label={favorite.name} active={active} rail={rail}>
+            <ProjectIcon src={favorite.favicon} />
+          </RowBody>
+        </Link>
+      </Tip>
+    </li>
+  );
+}
 
-  useLayoutEffect(() => {
-    const nav = ref.current?.parentElement;
-    const holder = nav?.parentElement;
-    if (!nav || !holder) return;
-    const measure = () => {
-      const a = nav.querySelector<HTMLElement>('.ni[data-active="true"]');
-      const p = a?.offsetParent as HTMLElement | null | undefined;
-      if (!a || !p) {
-        setBox(null);
-        setStill(true);
-        return;
-      }
-      setBox({ y: a.offsetTop, h: a.offsetHeight, x: a.offsetLeft, r: p.clientWidth - a.offsetLeft - a.offsetWidth });
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(holder);
-    return () => ro.disconnect();
-  }, [watch]);
-
-  useEffect(() => {
-    if (!box || !still) return;
-    const id = requestAnimationFrame(() => setStill(false));
-    return () => cancelAnimationFrame(id);
-  }, [box, still]);
-
+/** The 28px row that links and group buttons both draw: the fill, the icon column, the label column. */
+function RowBody({
+  label,
+  count,
+  active,
+  rail,
+  indent,
+  children,
+  after,
+}: {
+  label: string;
+  count?: number;
+  active: boolean;
+  rail: boolean;
+  /** a group's page: no icon, its label 12px in from the label column */
+  indent?: boolean;
+  children?: ReactNode;
+  after?: ReactNode;
+}) {
   return (
     <span
-      ref={ref}
-      className="pf-nav-fill"
-      aria-hidden
-      hidden={!box}
-      data-still={still || undefined}
-      style={box ? { top: 0, height: box.h, left: box.x, right: box.r, transform: `translateY(${box.y}px)` } : undefined}
-    />
-  );
-}
-
-/** Folds the sidebar. Its icon is the sidebar: the panel's edge moves in as the sidebar narrows. */
-function FoldButton({ rail, onToggle }: { rail: boolean; onToggle: () => void }) {
-  const label = rail ? "Expand sidebar" : "Collapse sidebar";
-  return (
-    <Tip label={label} keys={["["]} side={rail ? "right" : "bottom"}>
-      <button type="button" className="ib pf-fold" data-pf="IconButton" aria-label={label} aria-expanded={!rail} onClick={onToggle}>
-        <svg viewBox="0 0 24 24" aria-hidden>
-          <rect width="18" height="18" x="3" y="3" rx="2" />
-          <path className="pf-fold-edge" d="M9 3v18" />
-        </svg>
-      </button>
-    </Tip>
-  );
-}
-
-/** Lets an icon button's icon play its gesture too: the hook needs an element around the tooltip's trigger. */
-function Gesture({ children }: { children: React.ReactNode }) {
-  const reduce = useReducedMotion();
-  const ref = useIconGesture<HTMLSpanElement>(!reduce);
-  return (
-    <span ref={ref} className="pf-g pf-g-wrap">
-      {children}
+      className={cn(
+        "relative flex h-7 items-center gap-2.5 rounded-md px-2 text-[13px] transition-colors duration-150",
+        indent && "pl-[46px]",
+        active ? "text-ink" : "text-faint group-hover/row:bg-tile-hover group-hover/row:text-ink-1",
+      )}
+    >
+      {active && <motion.span layoutId="admin-selected" className="absolute inset-0 -z-10 rounded-md bg-raised" />}
+      {!indent && <span className="relative flex size-4 shrink-0 items-center justify-center">{children}</span>}
+      {/* the fade lives on a wrapper: Motion's inline opacity would pin the label's tube flicker */}
+      <motion.span
+        initial={false}
+        animate={{ opacity: rail ? 0 : 1 }}
+        className="relative flex min-w-0 flex-1 items-center gap-1.5"
+      >
+        <span className="tube whitespace-nowrap font-medium">{label}</span>
+        {after}
+        {count ? <span className="ml-auto text-[12px] tabular-nums text-ink-3">{count}</span> : null}
+      </motion.span>
     </span>
+  );
+}
+
+function Group({
+  group,
+  open,
+  onToggle,
+  rail,
+  selected,
+  onNavigate,
+}: {
+  group: NavGroup;
+  open: boolean;
+  onToggle: () => void;
+  rail: boolean;
+  selected: string;
+  onNavigate?: () => void;
+}) {
+  const reduce = useReducedMotion();
+  const id = useId();
+  const ref = useIconGesture<HTMLButtonElement>(!reduce);
+  const first = group.items[0]!;
+  const childActive = group.items.some((e) => e.slug === selected);
+
+  // In the rail the pages are hidden, so the group goes straight to its first page.
+  if (rail) return <Row entry={first} as={group} active={selected === group.id} rail onNavigate={onNavigate} />;
+
+  const glyph = glyphs[group.id]!;
+  return (
+    <li>
+      <button
+        ref={ref}
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        aria-controls={id}
+        className="icon-gesture group/row block w-full py-0.5 text-left"
+      >
+        <RowBody label={group.label} active={false} rail={false} after={<Caret open={open} />}>
+          <span className={cn("flex size-4", glyph.cls, childActive && "text-ink-1")}>
+            <glyph.Comp size={16} />
+          </span>
+        </RowBody>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.ul
+            id={id}
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            className="overflow-hidden"
+          >
+            {group.items.map((e) => (
+              <li key={e.slug}>
+                <Link
+                  href={href(e.slug)}
+                  aria-current={selected === e.slug ? "page" : undefined}
+                  onClick={onNavigate}
+                  className="group/row block py-0.5"
+                >
+                  <RowBody label={e.label} active={selected === e.slug} rail={false} indent />
+                </Link>
+              </li>
+            ))}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </li>
+  );
+}
+
+function Caret({ open }: { open: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 256 256"
+      aria-hidden
+      className={cn("size-2.5 shrink-0 fill-ink-3 transition-transform duration-300 ease-expo", open && "rotate-90")}
+    >
+      {/* Phosphor CaretRight, fill */}
+      <path d="M181.66,133.66l-80,80A8,8,0,0,1,88,208V48a8,8,0,0,1,13.66-5.66l80,80A8,8,0,0,1,181.66,133.66Z" />
+    </svg>
   );
 }
