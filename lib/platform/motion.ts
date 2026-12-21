@@ -68,6 +68,31 @@ export const micro = {
 } as const;
 
 /**
+ * The sidebar, in ms. `navFill` and `fold` are state changes and stay in the microinteraction range. `fold`
+ * animates the sidebar's width, the one layout property the platform animates: the work area has to follow it.
+ */
+export const sidebar = {
+  /** the current page's fill slides to the new item (G keys, clicks, the command menu) */
+  navFill: 200,
+  /** `[` folds the sidebar to a rail of icons, and back */
+  fold: 200,
+} as const;
+
+/**
+ * A sidebar icon acts out what it names, once, when the pointer rests on its row (Bakai Tolondu uulu's
+ * animated icons, bakai.me/lab/animating-icons). These are watched, not waited on, so they run longer than a
+ * microinteraction: "a gesture is not that. It is something they are watching, so it gets room to breathe."
+ * `dwell` earns the gesture; leaving early speeds it up by `exitRate` to finish instead of snapping back.
+ */
+export const gesture = {
+  dwell: 130,
+  exitRate: 2.2,
+  short: 640,
+  medium: 760,
+  long: 900,
+} as const;
+
+/**
  * Tooltip delay group (Linear video, 11:30). The first tooltip waits `first`; while the pointer keeps
  * scanning across icon buttons, the next ones appear at once, until it rests for `groupTimeout`.
  */
@@ -111,6 +136,11 @@ export const motionVars = {
   "--m-copy": ms(micro.copy),
   "--m-send": ms(micro.optimisticSend),
   "--m-disclose": ms(micro.disclose),
+  "--m-nav-fill": ms(sidebar.navFill),
+  "--m-fold": ms(sidebar.fold),
+  "--m-gesture-short": ms(gesture.short),
+  "--m-gesture": ms(gesture.medium),
+  "--m-gesture-long": ms(gesture.long),
   "--m-rise": px(distance.overlayRise),
   "--m-slide": px(distance.peekSlide),
   "--m-sheet-rise": sheetRise,

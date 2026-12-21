@@ -3,7 +3,9 @@ import { Toaster } from "@/components/platform/toast";
 import { CommandMenu } from "@/components/platform/command-menu";
 import { globalCommands } from "@/lib/platform/fixtures/commands";
 import { MobileNav } from "@/components/platform/admin/mobile-nav";
+import { cookies } from "next/headers";
 import { Sidebar } from "@/components/platform/admin/sidebar";
+import { RAIL_COOKIE } from "@/components/platform/admin/nav";
 import { TooltipGroup } from "@/components/platform/tooltip";
 import { inboxFixture } from "@/lib/platform/fixtures/inbox";
 import { buildInbox } from "@/lib/platform/inbox";
@@ -16,9 +18,11 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
   const user = { name: me.name, initials: me.initials };
   // what is in my Inbox: mine plus what nobody has, spam left out
   const counts = { inbox: buildInbox(inboxFixture(new Date().toISOString()).items, "mine", me.id).reduce((n, g) => n + g.items.length, 0) };
+  // folded or not is each person's choice, kept in a cookie so a folded sidebar is folded from the first paint
+  const rail = (await cookies()).get(RAIL_COOKIE)?.value === "rail";
   return (
     <TooltipGroup>
-      <Sidebar user={user} counts={counts} />
+      <Sidebar user={user} counts={counts} rail={rail} />
       <MobileNav user={user} counts={counts} />
       <main className="pf-main">{children}</main>
       <GoKeys />

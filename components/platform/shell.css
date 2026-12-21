@@ -64,6 +64,75 @@
   font-size: var(--text-base);
 }
 
+/* The current page's raised fill: one element under the items that slides between them (motion.css). The
+   sidebar and the phone's sheet are its containing blocks; isolation keeps it above their own ground. */
+.pf-side {
+  position: relative;
+  isolation: isolate;
+  overflow-x: clip;
+}
+.pf-sheet {
+  isolation: isolate;
+}
+.pf-nav-fill {
+  position: absolute;
+  z-index: -1;
+  border-radius: var(--radius-sm);
+  background: var(--color-raised);
+  pointer-events: none;
+}
+.pf .ni[data-pf="NavItem"][data-active="true"] {
+  background: transparent;
+}
+.pf .ni[data-pf="NavItem"] .nl,
+.pf .ni[data-pf="NavItem"] .nc,
+.pf .sl[data-pf="SectionLabel"] {
+  white-space: nowrap;
+}
+/* an icon button whose icon plays a gesture: the wrapper only carries the hook's data-go */
+.pf-g-wrap {
+  display: contents;
+}
+
+/* The fold button: a panel whose edge moves in as the sidebar narrows. Drawn like a Doop Icon (24 box, 1.6). */
+.pf-fold svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pf-brand {
+  gap: 2px;
+}
+.pf-brand img {
+  margin-right: auto;
+}
+
+/* `[`: the rail. Icons stay where they were; labels, counts, section labels, the wordmark and the user's name
+   fade out as the sidebar narrows, and the fold button is the only thing left in the brand row. */
+.pf-side[data-rail] {
+  width: 56px;
+}
+.pf-side[data-rail] .pf-brand {
+  justify-content: center;
+  padding: 0;
+}
+.pf-side[data-rail] .pf-brand img,
+.pf-side[data-rail] .pf-g-wrap {
+  display: none;
+}
+.pf-side[data-rail] :is(.nl, .nc, .sl[data-pf="SectionLabel"]),
+.pf-side[data-rail] .pf-user > :not(.av) {
+  opacity: 0;
+  visibility: hidden;
+}
+.pf-side[data-rail] .pf-fold-edge {
+  transform: translateX(-3px);
+}
+
 /* the work area: one step lighter than the ground, rounded, never bordered */
 .pf-main {
   position: relative;

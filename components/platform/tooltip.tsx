@@ -18,13 +18,26 @@ export function TooltipGroup({ children }: { children: ReactNode }) {
   );
 }
 
-/** Every icon button gets one, with its key beside the label. */
-export function Tip({ label, keys, children }: { label: string; keys?: string[]; children: ReactElement }) {
+/** Every icon button gets one, with its key beside the label. The folded sidebar's items open theirs to the right. */
+export function Tip({
+  label,
+  keys,
+  side = "bottom",
+  disabled,
+  children,
+}: {
+  label: string;
+  keys?: string[];
+  side?: "bottom" | "right";
+  /** keeps the trigger mounted but shows nothing, e.g. a sidebar item while its label is on screen */
+  disabled?: boolean;
+  children: ReactElement;
+}) {
   return (
-    <Tooltip.Root>
+    <Tooltip.Root disabled={disabled}>
       <Tooltip.Trigger render={children} />
       <Tooltip.Portal>
-        <Tooltip.Positioner side="bottom" sideOffset={6} {...pfPortal}>
+        <Tooltip.Positioner side={side} sideOffset={side === "right" ? 10 : 6} {...pfPortal}>
           <Tooltip.Popup className="pf-tip tip">
             {label}
             {keys?.map((k) => <Kbd key={k} k={k} />)}

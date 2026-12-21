@@ -42,3 +42,6 @@ export const settingsNav: NavEntry = { slug: "settings", label: "Settings", icon
 
 export const allNav: NavEntry[] = [...adminNav.flatMap((s) => s.items), settingsNav];
 export const navBySlug = new Map(allNav.map((e) => [e.slug, e]));
+
+/** The cookie that keeps each person's sidebar folded or not. The /admin layout reads it, so a folded sidebar never flashes open. */
+export const RAIL_COOKIE = "pf-side";
