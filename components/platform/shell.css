@@ -563,9 +563,12 @@
   color: var(--color-ink-3);
 }
 /* the composer's field is a real textarea; the input border is the one edge the platform draws */
-/* two 16px lines: the field is the frame's 56px with its padding and edge */
+/* two 16px lines: the field is the frame's 56px with its padding and edge; it grows to twelve with what is written */
 .pf .cmpp.pf-ta {
-  height: 32px;
+  height: auto;
+  min-height: 32px;
+  max-height: 192px;
+  field-sizing: content;
   padding: 0;
   border: 0;
   outline: 0;
@@ -1430,6 +1433,10 @@
   width: max-content;
   max-width: calc(100vw - 32px);
 }
+/* the Inbox has its composer down there */
+body:has(.pf-thread) .pf-toasts {
+  bottom: 124px;
+}
 .pf-toast {
   padding: 10px 14px;
   font-size: var(--text-base);
@@ -1477,4 +1484,132 @@
    arrow keys reach them, so the popup draws no ring of its own */
 .pf .pop[role="menu"]:focus-visible {
   outline: 0;
+}
+
+/* a toast that can be taken back: the words, then Undo */
+.pf-toast[data-undo] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 14px;
+}
+
+/* ---- Forms over the page (New request, Contact): the Doop frame "A8 Record payment" ---------------- */
+/* under .pf-layer (50), so the form's own menus open above it */
+.pf-form-backdrop {
+  z-index: 47;
+  transition: opacity var(--m-overlay-open) linear;
+}
+.pf-form-backdrop[data-starting-style],
+.pf-form-backdrop[data-ending-style] {
+  opacity: 0;
+}
+.pf-form {
+  position: fixed;
+  z-index: 48;
+  top: max(16px, 12vh);
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100dvh - max(16px, 12vh) - 16px);
+  overflow-y: auto;
+  padding: 20px 24px;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.5);
+  transform-origin: top center;
+}
+.pf-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  margin-right: -6px;
+}
+.pf-form-head h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+.pf-form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+.pf-form-wide,
+.pf-form-note,
+.pf-form .pf-fd-area {
+  grid-column: 1 / -1;
+}
+.pf-form-note {
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.pf .pf-fd-area .fdb {
+  height: 84px;
+  padding: 0;
+}
+.pf .pf-fd-area .fdv {
+  padding: 7px 10px;
+  line-height: 18px;
+  resize: none;
+}
+.pf-form-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+.pf-form-foot p {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-1);
+}
+@media (max-width: 480px) {
+  .pf-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* nothing in the list: the notice sits in the middle of the space the rows would fill */
+.pf-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 0 24px 96px;
+}
+/* with no thread beside it the Inbox's list takes the whole work area */
+.pf-inbox-list[data-alone="true"] {
+  width: auto;
+  flex: 1;
+}
+/* a reply whose email didn't go: said under it, with Try again beside the words */
+.pf .msg[data-pf="Message"][data-state="failed"] .mv {
+  display: flex;
+}
+.pf .msg[data-pf="Message"][data-state="failed"] .mv::before {
+  background: var(--color-state-bad);
+}
+/* what people really send has line breaks and long links */
+.pf .msg[data-pf="Message"] .mb {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* on a phone the header scrolls sideways; its one action stays in reach, shortened */
+@media (max-width: 767px) {
+  .pf-head [data-head-action] {
+    position: sticky;
+    right: 0;
+    flex: none;
+  }
+  .pf-head [data-head-action] .pf-wide,
+  .pf-head [data-head-action] .bk {
+    display: none;
+  }
 }

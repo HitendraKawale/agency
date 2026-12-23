@@ -105,11 +105,54 @@ export const request = pgTable(
     country: text().notNull(),
     at: at("at").notNull().defaultNow(),
     mailedAt: at("mailed_at"),
+    /** when the crew marked it spam: its project then leaves the Pipeline and the digest; null puts it back */
+    spamAt: at("spam_at"),
     projectId: text()
       .notNull()
       .references(() => project.id),
   },
   (t) => [index("request_unmailed").on(t.id).where(sql`${t.mailedAt} is null`)],
+);
+
+/**
+ * A crew reply to a client, written with the outbox job that emails it (`reply:<id>`, lib/jobs/reply.ts).
+ * Whether it went is the job's state, not stored here. Undo deletes the row before the email goes.
+ */
+export const message = pgTable(
+  "message",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    /** who in the crew wrote it */
+    crewId: text()
+      .notNull()
+      .references(() => crew.id),
+    body: text().notNull(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("message_project_at").on(t.projectId, t.at)],
+);
+
+/**
+ * A crew note on a project. Its own table, and only lib/inbox/load.ts reads it, for /admin: nothing that
+ * serves /c may, so a note can't reach a client through a query that forgot a filter.
+ */
+export const note = pgTable(
+  "note",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    crewId: text()
+      .notNull()
+      .references(() => crew.id),
+    body: text().notNull(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("note_project_at").on(t.projectId, t.at)],
 );
 
 /**

@@ -1,4 +1,4 @@
-// The daily digest, as an outbox job: every request no digest has included yet, newest first, emailed to
+// The daily digest, as an outbox job: every request no digest has included yet and nobody marked spam, newest first, emailed to
 // DIGEST_TO as one (emails/digest.tsx), at most DIGEST_ROWS of them in the body. lib/jobs/due.ts enqueues
 // one a day at 09:00 in India, keyed by the date. A day with no new requests sends nothing.
 //
@@ -16,6 +16,9 @@ import { JobFailed, type Job } from "./outbox";
 const FROM = "Blank requests <requests@blankinterfaces.com>";
 const DIGEST_TO = "hello@aryank.space";
 export const DIGEST_ROWS = 50;
+
+/** not in a digest yet, and not spam (put back, it goes in the next one) */
+const unmailed = and(isNull(request.mailedAt), isNull(request.spamAt));
 
 const day = (at: Date) => at.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 
@@ -35,10 +38,10 @@ export const runDigest = Effect.fn("digest")(function* (job: Job) {
         country: request.country,
       })
       .from(request)
-      .where(isNull(request.mailedAt))
+      .where(unmailed)
       .orderBy(desc(request.id))
       .limit(DIGEST_ROWS);
-    const [all] = await db.select({ n: count() }).from(request).where(isNull(request.mailedAt));
+    const [all] = await db.select({ n: count() }).from(request).where(unmailed);
     return { shown, total: all?.n ?? 0 };
   }).pipe(Effect.mapError((e) => new JobFailed({ message: `database: ${String(e.cause)}`, retryable: true })));
   const last = shown[0]?.id;
@@ -66,6 +69,6 @@ export const runDigest = Effect.fn("digest")(function* (job: Job) {
     db
       .update(request)
       .set({ mailedAt: new Date() })
-      .where(and(isNull(request.mailedAt), lte(request.id, last))),
+      .where(and(unmailed, lte(request.id, last))),
   ).pipe(Effect.mapError((e) => new JobFailed({ message: `database: ${String(e.cause)}`, retryable: true })));
 });

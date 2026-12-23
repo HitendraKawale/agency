@@ -69,6 +69,8 @@ export type PipelineRow = {
   rev?: number;
   /** the day the crew shared it with its client in /c, null while it is crew-only; fixtures have none */
   sharedIso?: string | null;
+  /** true when any project of this client is shared, so its contact can sign in */
+  clientShared?: boolean;
   /** the day the client's contact last signed in, if ever */
   clientSignedInIso?: string | null;
 };

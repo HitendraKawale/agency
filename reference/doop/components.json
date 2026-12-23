@@ -38,6 +38,7 @@
     {"name": "SegmentGauge", "id": "c5z0g30xtj", "signature": "SegmentGauge(filled: 0..14 = 3, value, label)", "description": "A part of a whole as a 14-wedge semicircle, flat."},
     {"name": "Field", "id": "cf6xnw5w9a", "signature": "Field(tone: crew|client = crew, label, value, unit)", "description": "A labelled input with its unit inside; the field edge is the one allowed border."},
     {"name": "AgentTurn", "id": "cv0yrkejqo", "signature": "AgentTurn(state: done|waiting|running = waiting, kind, when, body, note) slots: glyph, actions", "description": "One turn an agent took on an issue; a waiting turn carries Approve and Send back."},
-    {"name": "CommandItem", "id": "cy0md4xuti", "signature": "CommandItem(state: rest|selected = rest, label, sub) slots: lead, keys", "description": "One row in the command menu: lead, label, dim second fact, key hints."}
+    {"name": "CommandItem", "id": "cy0md4xuti", "signature": "CommandItem(state: rest|selected = rest, label, sub) slots: lead, keys", "description": "One row in the command menu: lead, label, dim second fact, key hints."},
+    {"name": "StateNotice", "id": "cw7chb0wop", "signature": "StateNotice(tone: crew|client = crew, title, body, meta, show-meta: boolean = false) slots: glyph, action", "description": "The whole-area empty or error state: glyph, what is true, the one fact the reader needs, one action. Pulled 23 Dec."}
   ]
 }

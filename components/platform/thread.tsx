@@ -6,7 +6,7 @@ import { StatusGlyph, type GlyphState } from "./status-glyph";
 
 /**
  * One message in a thread, the Doop Message. `state` changes what shows under the body: "sending" adds
- * "· Sending" to the time until the server confirms; "fix" and "priced" show the verdict with a state dot;
+ * "· Sending" to the time until its email has gone; "failed" says so, with `action` to send it again; "fix" and "priced" show the verdict with a state dot;
  * "note" is a crew note on a tint, which is only ever rendered in /admin.
  */
 export function Message({
@@ -17,14 +17,16 @@ export function Message({
   body,
   anchor,
   verdict,
+  action,
 }: {
-  state: "sent" | "sending" | "fix" | "priced" | "note";
+  state: "sent" | "sending" | "failed" | "fix" | "priced" | "note";
   initials: string;
   author: string;
   when: string;
   body: string;
   anchor?: string;
   verdict?: string;
+  action?: ReactNode;
 }) {
   return (
     <article className="msg" data-pf="Message" data-state={state}>
@@ -35,7 +37,12 @@ export function Message({
         <span className="manc">{anchor && <Chip label={anchor} />}</span>
       </div>
       <p className="mb">{body}</p>
-      {verdict && <p className="mv">{verdict}</p>}
+      {verdict && (
+        <p className="mv">
+          {verdict}
+          {action}
+        </p>
+      )}
     </article>
   );
 }

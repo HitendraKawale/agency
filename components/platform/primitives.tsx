@@ -89,7 +89,7 @@ export function Field({
   value: string;
   onChange: (value: string) => void;
   inputMode?: "decimal" | "numeric" | "text" | "email";
-} & Pick<ComponentProps<"input">, "type" | "name" | "autoComplete" | "autoFocus" | "required" | "disabled">) {
+} & Pick<ComponentProps<"input">, "type" | "name" | "autoComplete" | "autoFocus" | "required" | "disabled" | "maxLength">) {
   return (
     <label className="fd" data-pf="Field" data-tone={tone}>
       <span className="fdl">{label}</span>
@@ -98,6 +98,32 @@ export function Field({
         {unit && <span className="fdu">{unit}</span>}
       </span>
     </label>
+  );
+}
+
+/** The same field with room for a few lines. */
+export function TextArea({ label, value, onChange, ...input }: { label: string; value: string; onChange: (value: string) => void } & Pick<ComponentProps<"textarea">, "name" | "required" | "maxLength">) {
+  return (
+    <label className="fd pf-fd-area" data-pf="Field" data-tone="crew">
+      <span className="fdl">{label}</span>
+      <span className="fdb">
+        <textarea className="fdv" value={value} onChange={(e) => onChange(e.target.value)} {...input} />
+      </span>
+    </label>
+  );
+}
+
+/** A list or page with nothing in it: an icon, what is true, the one fact worth knowing, and at most one action. */
+export function StateNotice({ icon, title, body, action }: { icon: IconName; title: string; body: string; action?: ReactNode }) {
+  return (
+    <div className="sn" data-pf="StateNotice" data-tone="crew">
+      <span className="sng">
+        <Icon name={icon} />
+      </span>
+      <h2 className="snt">{title}</h2>
+      <p className="snb">{body}</p>
+      {action && <div className="sna">{action}</div>}
+    </div>
   );
 }
 

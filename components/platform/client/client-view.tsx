@@ -6,7 +6,8 @@ import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } fr
 import { useHotkeys } from "react-hotkeys-hook";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
 import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
-import { ClientViewProp, shareAction, shareLabel } from "@/components/platform/client-share";
+import { ClientViewProp, ContactValue, shareAction, shareLabel } from "@/components/platform/client-share";
+import { ContactForm } from "@/components/platform/contact-form";
 import { pfPortal } from "@/components/platform/fonts";
 import { Icon } from "@/components/platform/icon";
 import { ActivityItem, Avatar, Chip, Kbd, ProjectIcon, PropRow } from "@/components/platform/primitives";
@@ -24,7 +25,7 @@ import { invoiceSlug, invoiceStatus, invoiceTotals, type Issuer } from "@/lib/pl
 import { useRegisterPageCommands } from "@/lib/platform/page-commands";
 import { lifecyclePosition, lifecycleSteps } from "@/lib/platform/lifecycle";
 import { toggleFavorite, useFavorites } from "@/lib/platform/favorites";
-import { agoLabel, daysBetween, formatRupees } from "@/lib/platform/format";
+import { agoLabel, daysBetween, firstName, formatRupees } from "@/lib/platform/format";
 import { activityKey, stepGlyph, stepLabel, type Crew, type PipelineRow } from "@/lib/platform/pipeline";
 import { applyToRow, type ProjectChange } from "@/lib/projects/change";
 import { toast } from "@/components/platform/toast";
@@ -40,11 +41,6 @@ type Props = {
   /** on Postgres: sharing with the client is saved (the Pipeline's edit, lib/projects/edit.ts); the fixtures are read-only */
   live: boolean;
 };
-
-/** "Dr. Priya Shetty" is Priya in a sentence. */
-function firstName(name: string): string {
-  return name.replace(/^(Dr|Mr|Mrs|Ms)\.?\s+/, "").split(" ")[0] ?? name;
-}
 
 /**
  * The Client page (A3, an Object page): the title row with its four tabs, the body, and the properties column
@@ -68,6 +64,10 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
     });
   };
 
+  // the contact form, mounted anew each time so it starts from the contact as it is
+  const [contact, setContact] = useState({ open: false, key: 0 });
+  const editContact = () => setContact((c) => ({ open: true, key: c.key + 1 }));
+
   const favorites = useFavorites();
   const favorite = favorites.some((f) => f.id === row.id);
   const [favoriteFlash, setFavoriteFlash] = useState(0);
@@ -75,7 +75,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
     toggleFavorite({ id: row.id, name: row.name, favicon: row.favicon });
     setFavoriteFlash((n) => n + 1);
   };
-  useHotkeys("f", pin, { enableOnFormTags: false }, [row.id, row.name, row.favicon]);
+  useHotkeys("f", pin, { enabled: !contact.open, enableOnFormTags: false }, [row.id, row.name, row.favicon]);
 
   // Post update (U): the composer opens above the latest update, which stays in view. Closing it keeps the
   // draft; posting shows the new update at once with "Sending" until the server has it.
@@ -107,8 +107,8 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
       e.preventDefault();
       write();
     },
-    { enabled: !writing, enableOnFormTags: false },
-    [writing],
+    { enabled: !writing && !contact.open, enableOnFormTags: false },
+    [writing, contact.open],
   );
 
   // the agent's turns live here so Approve works from the command menu on any tab; A approves anywhere on the page
@@ -121,7 +121,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
       e.preventDefault();
       agent.approve(waitingKey);
     },
-    { enabled: Boolean(waitingKey), enableOnFormTags: false },
+    { enabled: Boolean(waitingKey) && !contact.open, enableOnFormTags: false },
     [waitingKey, agent],
   );
 
@@ -165,6 +165,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
       });
     }
     if (shareKind) commands.push({ id: `page-${shareKind}`, group, label: shareLabel[shareKind], lead: { kind: "icon", name: "user" }, run: { kind: "page", id: shareKind } });
+    if (live) commands.push({ id: "page-contact", group, label: "Edit contact", lead: { kind: "icon", name: "mail" }, run: { kind: "page", id: "contact" } });
     commands.push({
       id: "page-favorite",
       group,
@@ -174,11 +175,12 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
       run: { kind: "page", id: "favorite" },
     });
     return { group, commands, hides: [`client-${row.id}`, ...(overdue ? [`invoice-${overdue.number}`] : [])] };
-  }, [row.id, row.name, draft.health, phase, waitingKey, agent.approveLabel, agent.waiting?.reviewer, overdue, overdueTotal, overdueDays, favorite, todayIso, shareKind]);
+  }, [row.id, row.name, draft.health, phase, waitingKey, agent.approveLabel, agent.waiting?.reviewer, overdue, overdueTotal, overdueDays, favorite, todayIso, shareKind, live]);
   useRegisterPageCommands(pageCommands, (id) => {
     if (id === "post-update") write();
     else if (id === "approve" && waitingKey) agent.approve(waitingKey);
     else if (id === "favorite") pin();
+    else if (id === "contact") editContact();
     else if (id === "share" || id === "unshare") edit({ kind: id });
   });
 
@@ -219,6 +221,11 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
                   {share && (
                     <Menu.Item className="menu-item" onClick={() => edit({ kind: share.kind })}>
                       <span className="grow">{share.label}</span>
+                    </Menu.Item>
+                  )}
+                  {live && (
+                    <Menu.Item className="menu-item" onClick={editContact}>
+                      <span className="grow">Edit contact</span>
                     </Menu.Item>
                   )}
                   {live && (
@@ -342,8 +349,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
             )}
           </PropRow>
           <PropRow label="Contact">
-            {row.contact.name}
-            {row.contact.role && <span className="dim">{row.contact.role}</span>}
+            <ContactValue row={row} onEdit={live ? editContact : undefined} />
           </PropRow>
           <ClientViewProp row={row} />
         </div>
@@ -389,6 +395,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
           </section>
         )}
       </aside>
+      {contact.key > 0 && <ContactForm key={contact.key} row={row} open={contact.open} onOpenChange={(open) => setContact((c) => ({ ...c, open }))} />}
     </div>
   );
 }

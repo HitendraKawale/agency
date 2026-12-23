@@ -1,5 +1,5 @@
-// Sharing a project with its client (/c), as the crew sees it: the "Client view" property and the one share
-// action that makes sense for a row. The peek, the Client page and Cmd K all use these, so they say the same.
+// A project's client, as the crew sees them: the contact, the "Client view" property and the one share action
+// that makes sense for a row. The peek, the Client page and Cmd K all use these, so they say the same.
 import { PropRow } from "@/components/platform/primitives";
 import { shortDate } from "@/lib/platform/format";
 import type { PipelineRow } from "@/lib/platform/pipeline";
@@ -28,4 +28,20 @@ export function shareAction(row: PipelineRow): { kind: keyof typeof shareLabel; 
   if (row.sharedIso === undefined) return null;
   if (row.sharedIso) return { kind: "unshare", label: shareLabel.unshare };
   return row.contact.email ? { kind: "share", label: shareLabel.share } : null;
+}
+
+/** The Contact property: who they are, and with `onEdit` a button that opens the contact form. */
+export function ContactValue({ row, onEdit }: { row: PipelineRow; onEdit?: () => void }) {
+  const who = (
+    <>
+      {row.contact.name}
+      {row.contact.role && <span className="dim">{row.contact.role}</span>}
+    </>
+  );
+  if (!onEdit) return who;
+  return (
+    <button type="button" className="pf-prop-edit" aria-label={`Contact: ${row.contact.name}. Edit`} onClick={onEdit}>
+      {who}
+    </button>
+  );
 }

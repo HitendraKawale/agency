@@ -382,3 +382,15 @@
 :where([data-pf="CommandItem"]) .cmit, .cmit:where([data-pf="CommandItem"]) {flex:none;white-space:nowrap}
 :where([data-pf="CommandItem"]) .cmis, .cmis:where([data-pf="CommandItem"]) {flex:1;min-width:0;color:var(--color-ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 :where([data-pf="CommandItem"]) .cmik, .cmik:where([data-pf="CommandItem"]) {display:inline-flex;gap:4px;flex:none}
+
+/* StateNotice */
+:where([data-pf="StateNotice"]) .sn, .sn:where([data-pf="StateNotice"]) {display:flex;flex-direction:column;align-items:center;text-align:center;max-width:380px;margin:0 auto;font-family:var(--font-sans);letter-spacing:var(--tracking-tight)}
+:where([data-pf="StateNotice"]) .sng, .sng:where([data-pf="StateNotice"]) {display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:var(--radius-md);background:var(--color-raised);color:var(--color-ink-2);font-size:16px}
+:where([data-pf="StateNotice"]) .sng:empty, .sng:where([data-pf="StateNotice"]):empty {display:none}
+:where([data-pf="StateNotice"]) .snt, .snt:where([data-pf="StateNotice"]) {margin:16px 0 0;font-size:var(--text-md);font-weight:var(--font-weight-semibold);color:var(--color-ink);line-height:var(--leading-tight)}
+:where([data-pf="StateNotice"]) .snb, .snb:where([data-pf="StateNotice"]) {margin:6px 0 0;font-size:var(--text-base);line-height:var(--leading-normal);color:var(--color-ink-3);text-wrap:pretty}
+:where([data-pf="StateNotice"]) .sna, .sna:where([data-pf="StateNotice"]) {margin-top:18px;display:flex;gap:8px;justify-content:center}
+:where([data-pf="StateNotice"]) .sna:empty, .sna:where([data-pf="StateNotice"]):empty {display:none}
+:where([data-pf="StateNotice"]) .snm, .snm:where([data-pf="StateNotice"]) {margin:16px 0 0;font:var(--text-xs)/1 var(--font-mono);color:var(--color-ink-4);font-variant-numeric:tabular-nums}
+:where([data-pf="StateNotice"]) .sn[data-tone=client] .snt, .sn[data-tone=client]:where([data-pf="StateNotice"]) .snt {font-size:var(--text-lg)}
+:where([data-pf="StateNotice"]) .sn[data-tone=client] .snb, .sn[data-tone=client]:where([data-pf="StateNotice"]) .snb {font-size:var(--text-md)}

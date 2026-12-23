@@ -9,7 +9,9 @@ import { isGoSequence } from "@/components/platform/admin/go-keys";
 import { Amount } from "@/components/platform/amount";
 import { Button } from "@/components/platform/button";
 import { shareAction } from "@/components/platform/client-share";
-import { Avatar } from "@/components/platform/primitives";
+import { ContactForm } from "@/components/platform/contact-form";
+import { NewRequest } from "@/components/platform/new-request";
+import { Avatar, StateNotice } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { toast } from "@/components/platform/toast";
 import type { Command } from "@/lib/platform/commands";
@@ -34,10 +36,12 @@ const actionLabel = { pause: "Pause", close: "Close", reopen: "Reopen" } as cons
  * Display options (Shift V). On Postgres (`data.live`) it also edits: I takes the project, A sets its owner,
  * B switches whose move it is, and pause, close, reopen and sharing with the client are in the peek and Cmd K. Each acts on the
  * selection when there is one. A change shows at once; if the server refuses it, it rolls back with a toast.
- * Filters live in the URL; display choices are kept per person. `initialPeek` (from ?peek=) opens on one
+ * C files a new request, and a project's contact is edited from the peek or Cmd K.
+ * Filters live in the URL; display choices are kept per person. `initialNew` (from ?new=1, the command menu's New
+ * request on other pages) opens on that form. `initialPeek` (from ?peek=) opens on one
  * project, for links from the Inbox. `me` is the signed-in crew member's id.
  */
-export function PipelineView({ data: served, view, initialPeek, me }: { data: PipelineData; view: ViewId; initialPeek?: string; me: string }) {
+export function PipelineView({ data: served, view, initialPeek, initialNew = false, me }: { data: PipelineData; view: ViewId; initialPeek?: string; initialNew?: boolean; me: string }) {
   const router = useRouter();
   const [display, updateDisplay, resetDisplay] = useDisplay();
   const favorites = useFavorites();
@@ -93,6 +97,22 @@ export function PipelineView({ data: served, view, initialPeek, me }: { data: Pi
     const first = targets[0];
     if (first) edit(targets, { kind: "ball", ball: first.ball === "us" ? "client" : "us" });
   }, [edit, targets]);
+
+  // New request (C), and the contact of the project it was opened on; both are forms over the page
+  const [adding, setAdding] = useState(initialNew && data.live);
+  const openNew = (open: boolean) => {
+    setAdding(open);
+    // so a reload after closing it doesn't open it again
+    if (!open && initialNew) window.history.replaceState(null, "", "/admin/pipeline");
+  };
+  const onAdded = (id: string) => {
+    if (!data.rows.some((r) => r.id === id) && view === "waiting") router.push("/admin/pipeline");
+    setFocusId(id);
+    setPeekOpen(true);
+  };
+  const [contact, setContact] = useState<{ row: PipelineRow; open: boolean; key: number } | null>(null);
+  const editContactOf = (row: PipelineRow) => setContact((c) => ({ row, open: true, key: (c?.key ?? 0) + 1 }));
+  const formOpen = adding || (contact?.open ?? false);
   const peek = usePresence(peekOpen && focusedRow !== undefined, table.peek);
   const bulk = usePresence(selectedRows.length > 0, table.overlayOpen);
 
@@ -140,7 +160,7 @@ export function PipelineView({ data: served, view, initialPeek, me }: { data: Pi
     });
   }, []);
 
-  const keys = { enabled: !displayOpen && ownerPicker === null, enableOnFormTags: false } as const;
+  const keys = { enabled: !displayOpen && ownerPicker === null && !formOpen, enableOnFormTags: false } as const;
   const editKeys = { ...keys, enabled: keys.enabled && data.live } as const;
   useHotkeys(
     "i",
@@ -168,10 +188,24 @@ export function PipelineView({ data: served, view, initialPeek, me }: { data: Pi
     editKeys,
     [switchBall],
   );
+  useHotkeys(
+    "c",
+    (e) => {
+      if (isGoSequence(e)) return;
+      // the key that opens the form must not land in it
+      e.preventDefault();
+      setAdding(true);
+    },
+    editKeys,
+    [],
+  );
 
-  // Cmd K: the same edits, for the selection or the focused project
+  // Cmd K: New request, and the same edits for the selection or the focused project
   const pageCommands = useMemo(() => {
-    if (!data.live || targets.length === 0) return null;
+    if (!data.live) return null;
+    const add: Command = { id: "page-new", group: "Pipeline", label: "New request", keywords: "client lead call referral", lead: { kind: "icon", name: "plus" }, keys: ["C"], run: { kind: "page", id: "new" } };
+    const hides = ["new-request"];
+    if (targets.length === 0) return { group: "Pipeline", commands: [add], hides };
     const group = targets.length > 1 ? `${targets.length} projects` : (targets[0]?.name ?? "");
     const first = targets[0];
     const commands: Command[] = [];
@@ -190,10 +224,13 @@ export function PipelineView({ data: served, view, initialPeek, me }: { data: Pi
     for (const a of allowed) commands.push({ id: `page-${a}`, group, label: actionLabel[a], lead: { kind: "glyph", state: a === "pause" ? "paused" : a === "close" ? "closed" : "request" }, run: { kind: "page", id: a } });
     const share = first ? shareAction(first) : null;
     if (share) commands.push({ id: `page-${share.kind}`, group, label: share.label, lead: { kind: "icon", name: "user" }, run: { kind: "page", id: share.kind } });
-    return { group, commands, hides: [] };
+    if (targets.length === 1) commands.push({ id: "page-contact", group, label: "Edit contact", lead: { kind: "icon", name: "mail" }, run: { kind: "page", id: "contact" } });
+    return { group, commands: [...commands, add], hides };
   }, [data.live, targets, me]);
   useRegisterPageCommands(pageCommands, (id) => {
-    if (id === "take") takeIt();
+    if (id === "new") setAdding(true);
+    else if (id === "contact" && targets[0]) editContactOf(targets[0]);
+    else if (id === "take") takeIt();
     else if (id === "owner") openOwnerPicker();
     else if (id === "ball") switchBall();
     else if (id === "pause" || id === "close" || id === "reopen" || id === "share" || id === "unshare") edit(targets, { kind: id });
@@ -306,10 +343,28 @@ export function PipelineView({ data: served, view, initialPeek, me }: { data: Pi
             onReset={resetDisplay}
             openedByKey={openedByKey}
           />
+          {data.live && (
+            <Button tone="primary" hint="C" onClick={() => setAdding(true)} aria-keyshortcuts="C" aria-label="New request" data-head-action>
+              New<span className="pf-wide"> request</span>
+            </Button>
+          )}
         </header>
 
         <div className="pf-scroll" ref={scroller} role="listbox" aria-label="Projects" aria-multiselectable>
-          {groups.length === 0 ? (
+          {data.live && rows.length === 0 ? (
+            <div className="pf-notice">
+              <StateNotice
+                icon="pipeline"
+                title="No requests yet"
+                body="Requests from the contact form show up here on their own. Add one yourself when a client calls."
+                action={
+                  <Button tone="primary" hint="C" onClick={() => setAdding(true)}>
+                    New request
+                  </Button>
+                }
+              />
+            </div>
+          ) : groups.length === 0 ? (
             <div className="pf-empty">
               <p>No projects in this view.</p>
               <p style={{ marginTop: 12 }}>
@@ -370,6 +425,7 @@ export function PipelineView({ data: served, view, initialPeek, me }: { data: Pi
           me={me}
           editable={data.live && peekShown.rev !== undefined}
           onEdit={(change) => edit([peekShown], change)}
+          onEditContact={() => editContactOf(peekShown)}
           onSetOwner={(anchor) => setOwnerPicker({ on: [peekShown], anchor })}
           owner={peekShown.ownerId ? crewById.get(peekShown.ownerId) : undefined}
           todayIso={data.todayIso}
@@ -380,6 +436,9 @@ export function PipelineView({ data: served, view, initialPeek, me }: { data: Pi
           onClose={() => setPeekOpen(false)}
         />
       )}
+
+      {data.live && <NewRequest open={adding} onOpenChange={openNew} onAdded={onAdded} />}
+      {contact && <ContactForm key={contact.key} row={contact.row} open={contact.open} onOpenChange={(open) => setContact({ ...contact, open })} />}
     </>
   );
 }
