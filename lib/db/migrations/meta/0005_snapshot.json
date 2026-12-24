@@ -1,5 +1,5 @@
 {
-  "id": "f51c14b2-0bc5-49f0-b931-ab58e113f2db",
+  "id": "a398fcde-ce0c-4773-9f15-5d7461c5e406",
   "prevId": "708b57e7-f45b-4a0e-9507-4d7786f4ef2e",
   "version": "7",
   "dialect": "postgresql",
@@ -712,6 +712,24 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "city": {
+          "name": "city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pass": {
+          "name": "pass",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -730,8 +748,8 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.message": {
-      "name": "message",
+    "public.crew_invite": {
+      "name": "crew_invite",
       "schema": "",
       "columns": {
         "id": {
@@ -741,7 +759,7 @@
           "notNull": true,
           "identity": {
             "type": "always",
-            "name": "message_id_seq",
+            "name": "crew_invite_id_seq",
             "schema": "public",
             "increment": "1",
             "startWith": "1",
@@ -751,44 +769,92 @@
             "cycle": false
           }
         },
-        "project_id": {
-          "name": "project_id",
+        "token_hash": {
+          "name": "token_hash",
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "invited_by": {
+          "name": "invited_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "revoked_at": {
+          "name": "revoked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "claimed_name": {
+          "name": "claimed_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "claimed_title": {
+          "name": "claimed_title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "claimed_city": {
+          "name": "claimed_city",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "claimed_pass": {
+          "name": "claimed_pass",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "claimed_email": {
+          "name": "claimed_email",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "used_at": {
+          "name": "used_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "crew_id": {
           "name": "crew_id",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "at": {
-          "name": "at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
+          "notNull": false
         }
       },
       "indexes": {
-        "message_project_at": {
-          "name": "message_project_at",
+        "crew_invite_claimed_email": {
+          "name": "crew_invite_claimed_email",
           "columns": [
             {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "at",
+              "expression": "claimed_email",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -801,12 +867,12 @@
         }
       },
       "foreignKeys": {
-        "message_project_id_project_id_fk": {
-          "name": "message_project_id_project_id_fk",
-          "tableFrom": "message",
-          "tableTo": "project",
+        "crew_invite_invited_by_crew_id_fk": {
+          "name": "crew_invite_invited_by_crew_id_fk",
+          "tableFrom": "crew_invite",
+          "tableTo": "crew",
           "columnsFrom": [
-            "project_id"
+            "invited_by"
           ],
           "columnsTo": [
             "id"
@@ -814,9 +880,9 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "message_crew_id_crew_id_fk": {
-          "name": "message_crew_id_crew_id_fk",
-          "tableFrom": "message",
+        "crew_invite_crew_id_crew_id_fk": {
+          "name": "crew_invite_crew_id_crew_id_fk",
+          "tableFrom": "crew_invite",
           "tableTo": "crew",
           "columnsFrom": [
             "crew_id"
@@ -829,111 +895,15 @@
         }
       },
       "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.note": {
-      "name": "note",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "bigint",
-          "primaryKey": true,
-          "notNull": true,
-          "identity": {
-            "type": "always",
-            "name": "note_id_seq",
-            "schema": "public",
-            "increment": "1",
-            "startWith": "1",
-            "minValue": "1",
-            "maxValue": "9223372036854775807",
-            "cache": "1",
-            "cycle": false
-          }
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "crew_id": {
-          "name": "crew_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "at": {
-          "name": "at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "note_project_at": {
-          "name": "note_project_at",
+      "uniqueConstraints": {
+        "crew_invite_tokenHash_unique": {
+          "name": "crew_invite_tokenHash_unique",
+          "nullsNotDistinct": false,
           "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
+            "token_hash"
+          ]
         }
       },
-      "foreignKeys": {
-        "note_project_id_project_id_fk": {
-          "name": "note_project_id_project_id_fk",
-          "tableFrom": "note",
-          "tableTo": "project",
-          "columnsFrom": [
-            "project_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "note_crew_id_crew_id_fk": {
-          "name": "note_crew_id_crew_id_fk",
-          "tableFrom": "note",
-          "tableTo": "crew",
-          "columnsFrom": [
-            "crew_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {},
       "isRLSEnabled": false
@@ -1290,12 +1260,6 @@
         },
         "mailed_at": {
           "name": "mailed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "spam_at": {
-          "name": "spam_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false

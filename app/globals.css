@@ -26,12 +26,11 @@
   --color-contrast-70: var(--contrast-70);
 }
 
-/* Noir ground, white type. Greys are the steps basement uses on black (measured 2026-11-14), made
+/* Black page and black panels, white type: a logo, a picture or a 3D scene sits straight on the page. Greys are the steps basement uses on black (measured 2026-11-14), made
    neutral (R=G=B): the warm one-step red tilt read as brown. */
 @theme static {
-  --color-noir: #0e0e0e;
-  --color-tile: #141414; /* logo tiles, image wells */
-  --color-tile-hover: #191919;
+  --color-noir: #000000;
+  --color-tile: var(--color-noir); /* logo tiles, image wells */
   --color-raised: #1e1e1e; /* quiet buttons, the FAQ +/- */
   --color-raised-hover: #2a2a2a;
   --color-rule: #3a3a3a; /* chart rules only */
@@ -117,9 +116,10 @@
    and the hex stays in one place. raised, raised-hover and ink to ink-4 are the same names on both sides.
    `node scripts/doop-sync.mjs --check` resolves each pair and fails if a value drifts from the pin. */
 @theme static {
-  --color-ground: var(--color-noir);
-  --color-surface: var(--color-tile);
-  --color-overlay: var(--color-tile-hover);
+  /* the dashboards tell areas apart by tone, so they keep their greys; the site is black */
+  --color-ground: #0e0e0e;
+  --color-surface: #141414;
+  --color-overlay: #191919;
   --color-paper: var(--color-sandpaper);
   /* state colours are the heat ramp; colour marks state and always sits next to its word */
   --color-state-new: var(--color-heat-sky);

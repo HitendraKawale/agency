@@ -18,7 +18,41 @@ export const crew = pgTable("crew", {
   name: text().notNull(),
   initials: text().notNull(),
   email: text().unique(),
+  /** what they do and where from, as they wrote it on their pass */
+  title: text(),
+  city: text(),
+  /** the card they picked, "black" (lib/crew/pass.ts); null picks one from their name */
+  pass: text(),
 });
+
+/**
+ * An invite to join the crew (lib/crew/invites.ts). The link carries a random token and only its hash is kept, so
+ * the table can't be turned back into links. Whoever opens it claims it with a name and an email; they are crew only
+ * once a sign-in link sent to that email has been opened, which is when `used_at` and `crew_id` are set.
+ */
+export const crewInvite = pgTable(
+  "crew_invite",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    tokenHash: text().notNull().unique(),
+    title: text(),
+    invitedBy: text()
+      .notNull()
+      .references(() => crew.id),
+    createdAt: at("created_at").notNull().defaultNow(),
+    expiresAt: at("expires_at").notNull(),
+    revokedAt: at("revoked_at"),
+    /** the name and lowercase address given on the pass; they can be corrected until it is used */
+    claimedName: text(),
+    claimedTitle: text(),
+    claimedCity: text(),
+    claimedPass: text(),
+    claimedEmail: text(),
+    usedAt: at("used_at"),
+    crewId: text().references(() => crew.id),
+  },
+  (t) => [index("crew_invite_claimed_email").on(t.claimedEmail)],
+);
 
 /** A company or person we work for, or might. `id` is the slug in /admin/clients/<id>. */
 export const client = pgTable(
@@ -292,6 +326,8 @@ export const authUser = pgTable("auth_user", {
   email: text().notNull().unique(),
   emailVerified: boolean().notNull().default(false),
   image: text(),
+  /** they give a code from an authenticator app after the link or GitHub (lib/auth/second-step.ts) */
+  twoFactorEnabled: boolean().notNull().default(false),
   createdAt: at("created_at").notNull().defaultNow(),
   updatedAt: updated("updated_at"),
 });
@@ -348,6 +384,22 @@ export const authVerification = pgTable(
   },
   (t) => [index("auth_verification_identifier").on(t.identifier)],
 );
+
+/** A person's authenticator app: its secret and the recovery codes left, both encrypted by Better Auth. */
+export const authTwoFactor = pgTable("auth_two_factor", {
+  id: text().primaryKey(),
+  secret: text().notNull(),
+  backupCodes: text().notNull(),
+  userId: text()
+    .notNull()
+    .unique()
+    .references(() => authUser.id, { onDelete: "cascade" }),
+  /** false until they have typed a first code from it */
+  verified: boolean().notNull().default(false),
+  /** wrong codes in a row; ten lock it for fifteen minutes */
+  failedVerificationCount: integer().notNull().default(0),
+  lockedUntil: at("locked_until"),
+});
 
 /** Better Auth's request counts, kept here because a function instance's memory isn't shared. */
 export const authRateLimit = pgTable("auth_rate_limit", {

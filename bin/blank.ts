@@ -2,14 +2,15 @@
 // local Postgres); `pnpm blank:prod <command>` runs against production's, with Vercel's env for it.
 // Every listing takes --json for machine-readable output. `pnpm blank help` lists the commands.
 import { inspect } from "node:util";
-import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { authOrigins, makeAuth, whoIs } from "@/lib/auth/auth";
+import { clearApp } from "@/lib/auth/security";
 import { Db } from "@/lib/db/db";
 import { createLocalDatabase, localUrl, startLocal } from "@/lib/db/local";
 import { migrateDatabase } from "@/lib/db/migrate";
 import { loadPortalProject } from "@/lib/db/portal";
-import { activity, audit, client, crew, outbox, project } from "@/lib/db/schema";
+import { activity, audit, authUser, client, crew, outbox, project } from "@/lib/db/schema";
 import { loadInbox } from "@/lib/inbox/load";
 import { setSpam } from "@/lib/inbox/write";
 import { Mailer } from "@/lib/jobs/mail";
@@ -48,6 +49,8 @@ const HELP = `blank <command> [options]
   crew [--json]         the crew and the email each signs in with
   crew email <id> <address>
                         set the address a crew member signs in with ("-" clears it and locks them out)
+  crew reset-codes <id>
+                        take the authenticator app off a crew member who lost their phone and recovery codes
   share <project> on|off --as <crew-id>
                         open a project to its client in /c, or close it again, as that crew member
                         (the same edit as the peek's Share with client: an activity line and an audit row)
@@ -222,6 +225,13 @@ async function main() {
           const [row] = await db.update(crew).set({ email }).where(eq(crew.id, id)).returning({ id: crew.id });
           if (!row) fail(`no crew member ${id} (blank crew lists them)`);
           return console.log(email ? `${id} signs in with ${email}.` : `${id} has no address now and can't sign in.`);
+        }
+        if (sub === "reset-codes") {
+          const [, , id] = args;
+          const [row] = id ? await db.select({ user: authUser.id, on: authUser.twoFactorEnabled }).from(crew).innerJoin(authUser, eq(sql`lower(${authUser.email})`, sql`lower(${crew.email})`)).where(eq(crew.id, id)) : [];
+          if (!row) fail("crew reset-codes <id>: the id of a crew member who has signed in (blank crew lists them)");
+          await clearApp(db, row.user);
+          return console.log(row.on ? `${id} signs in without a code now, until they turn it on again.` : `${id} had no authenticator app on.`);
         }
         if (sub) fail(`unknown: crew ${sub}`);
         const rows = await db.select().from(crew).orderBy(asc(crew.id));

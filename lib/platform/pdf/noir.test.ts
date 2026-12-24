@@ -9,7 +9,7 @@ const token = (name: string) => css.match(new RegExp(`--color-${name}: (#[0-9a-f
 
 describe("noir", () => {
   it("is the site's tokens", () => {
-    const names = { ground: "noir", surface: "tile", raised: "raised", ink: "ink", ink2: "ink-2", ink3: "ink-3", ink4: "ink-4", paperInk: "paper-ink" } as const;
+    const names = { ground: "ground", surface: "surface", raised: "raised", ink: "ink", ink2: "ink-2", ink3: "ink-3", ink4: "ink-4", paperInk: "paper-ink" } as const;
     for (const [key, name] of Object.entries(names)) assert.equal(noir[key as keyof typeof noir], token(name), name);
   });
   it("draws the wordmark the pages show", () => {

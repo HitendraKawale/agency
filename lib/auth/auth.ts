@@ -1,6 +1,8 @@
-// Sign-in for the crew and for clients: Better Auth with one method, a link sent by email. The link works once,
+// Sign-in for the crew and for clients: Better Auth with a link sent by email, and GitHub for crew who linked their
+// account in Settings. Crew can also ask themselves for a code from an authenticator app (second-step.ts). The link works once,
 // for 15 minutes, and leaves a 30-day session cookie. Only an address on a `crew` row, or a client's contact
-// address while one of their projects is shared (lib/db/portal.ts), gets a link or an account; anyone else sees
+// address while one of their projects is shared (lib/db/portal.ts), or an address on an open crew invite
+// (lib/crew/invites.ts), gets a link or an account; anyone else sees
 // the same "check your email" and nothing is sent, so the form doesn't tell a stranger who is crew or a client.
 // `makeAuth` is the whole setup and takes its database and mail sender, so the server (lib/auth/server.ts) and
 // the database tests each build one on their own.
@@ -8,11 +10,14 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { betterAuth } from "better-auth/minimal";
 import { nextCookies } from "better-auth/next-js";
 import { magicLink } from "better-auth/plugins/magic-link";
-import { sql } from "drizzle-orm";
+import { twoFactor } from "better-auth/plugins/two-factor";
+import { eq, sql } from "drizzle-orm";
+import { acceptClaim, openClaim } from "@/lib/crew/invites";
 import type { Database } from "@/lib/db/db";
 import { sharedWith } from "@/lib/db/portal";
-import { authAccount, authRateLimit, authSession, authUser, authVerification, crew } from "@/lib/db/schema";
-import { LINK_MINUTES } from "./link";
+import { authAccount, authRateLimit, authSession, authTwoFactor, authUser, authVerification, crew } from "@/lib/db/schema";
+import { JOIN_PATH, LINK_MINUTES } from "./link";
+import { secondStep } from "./second-step";
 
 const SESSION_DAYS = 30;
 
@@ -50,18 +55,20 @@ export function authOrigins(env = process.env) {
 
 export type AuthDeps = {
   db: Database;
-  /** Send `url` to `email`. Only called for an address that may sign in (`whoIs`). */
-  sendLink: (email: string, url: string) => Promise<void>;
+  /** Send `url` to `email`. Only called for an address that may sign in (`whoIs`) or is `joining` the crew on an invite. */
+  sendLink: (email: string, url: string, joining: boolean) => Promise<void>;
   secret: string;
   /** where the links point: www.blankinterfaces.com, a preview's branch URL, the portless URL locally */
   baseURL: string;
+  /** our GitHub OAuth app; no GitHub sign-in without it */
+  github?: { clientId: string; clientSecret: string };
   /** other origins the form may post from (a preview's own deployment URL) */
   trustedOrigins?: string[];
   /** where the one line per sign-in request goes; the server's log unless given */
   log?: (line: string) => void;
 };
 
-export function makeAuth({ db, sendLink, secret, baseURL, trustedOrigins = [], log = console.info }: AuthDeps) {
+export function makeAuth({ db, sendLink, secret, baseURL, github, trustedOrigins = [], log = console.info }: AuthDeps) {
   return betterAuth({
     appName: "Blank",
     secret,
@@ -69,9 +76,15 @@ export function makeAuth({ db, sendLink, secret, baseURL, trustedOrigins = [], l
     trustedOrigins: [baseURL, ...trustedOrigins],
     database: drizzleAdapter(db, {
       provider: "pg",
-      schema: { user: authUser, session: authSession, account: authAccount, verification: authVerification, rateLimit: authRateLimit },
+      schema: { user: authUser, session: authSession, account: authAccount, verification: authVerification, rateLimit: authRateLimit, twoFactor: authTwoFactor },
     }),
     session: { expiresIn: SESSION_DAYS * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
+    // GitHub never makes an account, and never finds one by its email: only an account linked in Settings signs in, so
+    // whoever holds a crew address at GitHub gets nothing by it
+    socialProviders: github ? { github: { ...github, disableSignUp: true } } : {},
+    account: { encryptOAuthTokens: true, accountLinking: { enabled: true, disableImplicitLinking: true, allowDifferentEmails: true, trustedProviders: ["github"] } },
+    // these change how someone signs in, so they are server actions that check who is asking (admin/settings/security.ts)
+    disabledPaths: ["/link-social", "/unlink-account", "/get-access-token", "/refresh-token", "/two-factor/enable", "/two-factor/disable", "/two-factor/get-totp-uri", "/two-factor/generate-backup-codes", "/two-factor/send-otp", "/two-factor/verify-otp"],
     // a function instance's memory isn't shared, so the counts live in Postgres
     rateLimit: { storage: "database" },
     advanced: { ipAddress: { ipAddressHeaders: ["x-real-ip", "x-forwarded-for"] } },
@@ -81,8 +94,21 @@ export function makeAuth({ db, sendLink, secret, baseURL, trustedOrigins = [], l
           // the second guard: no account for an address that isn't crew or a client, whatever asked for it
           before: async (user) => {
             const who = await whoIs(db, user.email);
-            if (!who) return false;
-            return { data: { ...user, email: user.email.toLowerCase(), name: who.kind === "crew" ? who.member.name : who.name } };
+            const name = who ? (who.kind === "crew" ? who.member.name : who.name) : (await openClaim(db, user.email))?.name;
+            if (!name) return false;
+            return { data: { ...user, email: user.email.toLowerCase(), name } };
+          },
+        },
+      },
+      session: {
+        create: {
+          // An emailed link was opened, so the address is theirs. It makes them crew only if it was asked for by the
+          // join page: anyone holding an invite can write any address on it, and a client signing in to /c must not
+          // become crew because someone wrote theirs.
+          before: async (session, ctx) => {
+            if (ctx?.query?.callbackURL !== JOIN_PATH) return;
+            const [user] = await db.select({ email: authUser.email }).from(authUser).where(eq(authUser.id, session.userId));
+            if (user) await acceptClaim(db, user.email);
           },
         },
       },
@@ -95,14 +121,17 @@ export function makeAuth({ db, sendLink, secret, baseURL, trustedOrigins = [], l
           // one line per request, so a link that never arrived can be told apart from one never sent; a
           // stranger's address is logged by its domain only
           const who = await whoIs(db, email);
-          if (who) {
-            await sendLink(email, url);
-            log(`sign-in: link sent to ${email} (${who.kind})`);
+          const joining = new URL(url).searchParams.get("callbackURL") === JOIN_PATH && who?.kind !== "crew" && (await openClaim(db, email)) !== null;
+          if (who || joining) {
+            await sendLink(email, url, joining);
+            log(`sign-in: link sent to ${email} (${joining ? "joining on an invite" : who?.kind})`);
           } else {
             log(`sign-in: an address at ${email.split("@")[1] ?? "?"} is not crew or a client with a shared project, nothing sent`);
           }
         },
       }),
+      twoFactor({ issuer: "BLANK", allowPasswordless: true }),
+      secondStep(),
       nextCookies(), // last, so a server action's Set-Cookie reaches the browser
     ],
   });

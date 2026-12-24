@@ -17,10 +17,6 @@
   display: grid;
   place-items: center;
   background: var(--color-tile);
-  transition: background-color 0.4s var(--ease-expo);
-}
-.wall li:hover {
-  background: var(--color-tile-hover);
 }
 .wall a {
   display: grid;

@@ -40,15 +40,29 @@
     {
       "idx": 5,
       "version": "7",
-      "when": 1798034602433,
-      "tag": "0005_inbox",
+      "when": 1798129647301,
+      "tag": "0005_crew_invites",
       "breakpoints": true
     },
     {
       "idx": 6,
       "version": "7",
-      "when": 1798036969524,
-      "tag": "0006_proposals",
+      "when": 1798135760026,
+      "tag": "0006_two_factor",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798137938429,
+      "tag": "0007_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798137939429,
+      "tag": "0008_proposals",
       "breakpoints": true
     }
   ]
