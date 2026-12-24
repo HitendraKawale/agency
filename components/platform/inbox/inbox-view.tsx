@@ -1,20 +1,24 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useMemo, useOptimistic, useReducer, useRef, useState, useTransition, type ReactNode } from "react";
-import { useHotkeys } from "react-hotkeys-hook";
 import { noteAction, replyAction, retryReplyAction, spamAction, undoReplyAction } from "@/app/(platform)/admin/inbox/actions";
 import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
-import { isGoSequence } from "@/components/platform/admin/go-keys";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
 import { pfPortal } from "@/components/platform/fonts";
 import { Avatar, Kbd, StateNotice } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
+import { SidePanel } from "@/components/platform/side-panel";
+import { useIsPhone, useKey } from "@/components/platform/use-key";
+import { Cursor, useSwap } from "@/components/platform/cursor";
+import { LinkTabs, SwitchTabs } from "@/components/platform/view-tabs";
 import { Composer, EventLine, Message, UpdatePost } from "@/components/platform/thread";
-import { toast, toastUndo } from "@/components/platform/toast";
+import { Icon } from "@/components/platform/icon";
+import { toast } from "@/components/platform/toast";
 import type { Command, CommandLead } from "@/lib/platform/commands";
+import { onInteractive } from "@/lib/platform/keys";
+import { table } from "@/lib/platform/motion";
 import { acknowledge } from "@/lib/platform/fake-server";
 import { firstName } from "@/lib/platform/format";
 import {
@@ -39,10 +43,11 @@ type Mode = "reply" | "note";
 type Basis = "price" | "fix";
 
 /**
- * A1 Inbox. One list for every channel, grouped by what each item needs, beside the thread of the item under
- * the cursor. J and K move; R replies and N writes a crew note; I takes an item nobody has; spam is in the
- * thread's More menu and Cmd K. P prices a message and F marks it a fix at no charge, each against a line of
- * the accepted proposal, so they show only on threads that have one (the fixtures; change requests aren't stored yet).
+ * A1 Inbox. One list for every channel, grouped by what each item needs. Opening an item (click, Space or Enter)
+ * brings its thread in beside the list, and it follows the cursor until Escape closes it. J and K move; R replies
+ * and N writes a crew note; I takes an item nobody has; spam is in the thread's More menu and Cmd K. P prices a
+ * message and F marks it a fix at no charge, each against a line of the accepted proposal, so they show only on
+ * threads that have one (the fixtures; change requests aren't stored yet).
  *
  * Writes show at once. On Postgres (`data.live`) they are saved, and one the server refuses rolls back with a
  * toast; a reply can be undone until its email goes. The fixtures keep theirs on this page only, and a pretend
@@ -56,7 +61,11 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
   const [saving, startSaving] = useTransition();
   const [focusId, setFocusId] = useState<string | null>(null);
   const [threadOpen, setThreadOpen] = useState(false);
+  const phone = useIsPhone();
+  // on a phone the list slides back in, but only when you come back to it, never on arrival
+  const [returned, setReturned] = useState(false);
   const [mode, setMode] = useState<Mode>("reply");
+  // a reply and a crew note are two drafts: a note half-written must never turn up in the box that goes to the client
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [basisMenu, setBasisMenu] = useState<Basis | null>(null);
   const [flash, setFlash] = useState<Record<string, number>>({});
@@ -76,9 +85,15 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
   const thread = focused ? data.threads.find((t) => t.id === focused.threadId) : undefined;
   const focusedEntry = thread?.entries.find((e) => e.id === focused?.messageId);
   const canBasis = !!thread && thread.basis.length > 0 && focusedEntry?.kind === "message" && !focusedEntry.crew && focusedEntry.state === "sent";
+  const draftKey = `${mode}:${thread?.id ?? ""}`;
   const canWrite = !!focused && focused.kind !== "event" && !focused.spam;
 
   const bump = (k: string) => setFlash((f) => ({ ...f, [k]: (f[k] ?? 0) + 1 }));
+
+  const close = () => {
+    setThreadOpen(false);
+    setReturned(true);
+  };
 
   const move = (delta: 1 | -1) => {
     if (!focused) return;
@@ -88,6 +103,9 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
     setMode("reply");
   };
 
+  const reading = useRef<HTMLDivElement>(null);
+  useSwap(reading, focused?.id, focused ? order.indexOf(focused) : 0);
+
   // keep the cursor's row in view, and show the newest entry of the thread it opens
   const focusedId = focused?.id;
   useEffect(() => {
@@ -96,7 +114,7 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
   const entryCount = thread?.entries.length ?? 0;
   useEffect(() => {
     body.current?.scrollTo({ top: body.current.scrollHeight });
-  }, [thread?.id, entryCount]);
+  }, [thread?.id, entryCount, threadOpen]);
 
   // a reply's email goes on the next minute's tick; look again until it says sent, or not sent
   const waiting = served.live && served.threads.some((t) => t.entries.some((e) => e.kind === "message" && e.state === "sending"));
@@ -125,30 +143,31 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
 
   const write = (m: Mode) => {
     if (!canWrite) return;
+    setThreadOpen(true);
     setMode(m);
     bump(m === "reply" ? "R" : "N");
-    // the key that opened the composer must not land in it
-    requestAnimationFrame(() => composer.current?.focus());
+    // the key that opened the composer must not land in it; and a panel still coming in must not be scrolled to it
+    requestAnimationFrame(() => composer.current?.focus({ preventScroll: true }));
   };
 
   /** put words back in a composer, unless something new has been typed there */
-  const restore = (threadId: string, text: string) => setDrafts((d) => (d[threadId]?.trim() ? d : { ...d, [threadId]: text }));
+  const restore = (key: string, text: string) => setDrafts((d) => (d[key]?.trim() ? d : { ...d, [key]: text }));
 
   const undo = (messageId: number, threadId: string) =>
     startSaving(async () => {
       const result = await undoReplyAction({ messageId }).catch(() => ({ ok: false as const, message: "Didn't undo. Try again." }));
       if (!result.ok) return void toast(result.message);
       setMode("reply");
-      restore(threadId, result.body);
+      restore(`reply:${threadId}`, result.body);
     });
 
   const send = () => {
     if (!focused || !thread) return;
     // pin the cursor here, so the item stays in view once it is answered
     setFocusId(focused.id);
-    const text = (drafts[thread.id] ?? "").trim();
+    const text = (drafts[draftKey] ?? "").trim();
     if (!text) return;
-    setDrafts((d) => ({ ...d, [thread.id]: "" }));
+    setDrafts((d) => ({ ...d, [draftKey]: "" }));
     const { stored } = focused;
     commit(
       { kind: mode, itemId: focused.id, entryId: `local-${++localSeq.current}`, body: text, author, atIso: new Date().toISOString(), state: "sending" },
@@ -156,10 +175,10 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
         if (!stored) return { ok: true };
         if (mode === "note") return noteAction({ projectId: stored.projectId, body: text });
         const result = await replyAction({ projectId: stored.projectId, body: text, after: stored.lastMessageId });
-        if (result.ok) toastUndo(`Sending your reply to ${to}`, () => undo(result.messageId, thread.id), 10_000);
+        if (result.ok) toast(`Sending your reply to ${to}`, { undo: () => undo(result.messageId, thread.id), ms: 10_000 });
         return result;
       },
-      () => restore(thread.id, text),
+      () => restore(draftKey, text),
     );
   };
 
@@ -174,7 +193,9 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
   const openBasis = (kind: Basis) => {
     if (!canBasis) return;
     bump(kind === "price" ? "P" : "F");
-    setBasisMenu(kind);
+    // its menu opens beside the message, so the thread has to have arrived
+    setThreadOpen(true);
+    setTimeout(() => setBasisMenu(kind), threadOpen ? 0 : table.peek);
   };
 
   const take = () => {
@@ -194,11 +215,13 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
     const requestId = item.stored?.requestId;
     // the item leaves this view, so the cursor goes to the one after it
     const at = order.findIndex((i) => i.id === item.id);
-    setFocusId((order[at + 1] ?? order[at - 1])?.id ?? null);
-    setThreadOpen(false);
+    const next = order[at + 1] ?? order[at - 1];
+    setFocusId(next?.id ?? null);
+    // beside the list the thread shows the next one; on a phone it covers the list, so that comes back
+    if (phone || !next) close();
     commit({ kind: "spam", itemId: item.id, spam }, async () => {
       const result: Saved = requestId ? await spamAction({ requestId, spam }) : { ok: true };
-      if (result.ok) toastUndo(spam ? "Marked as spam" : "Put back in the Inbox", () => setSpam(item, !spam));
+      if (result.ok) toast(spam ? "Marked as spam" : "Put back in the Inbox", { undo: () => setSpam(item, !spam) });
       return result;
     });
   };
@@ -210,13 +233,25 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
     });
 
   const on = basisMenu === null;
-  useKey("j, down", () => move(1), on, [order, focused]);
-  useKey("k, up", () => move(-1), on, [order, focused]);
-  useKey("r", () => write("reply"), on, [focused, canWrite]);
-  useKey("n", () => write("note"), on, [focused, canWrite]);
-  useKey("p", () => openBasis("price"), on, [canBasis]);
-  useKey("f", () => openBasis("fix"), on, [canBasis]);
-  useKey("i", take, on, [focused]);
+  useInboxKey("j, down", () => move(1), [order, focused], on);
+  useInboxKey("k, up", () => move(-1), [order, focused], on);
+  useInboxKey("r", () => write("reply"), [focused, canWrite], on);
+  useInboxKey("n", () => write("note"), [focused, canWrite], on);
+  useInboxKey("p", () => openBasis("price"), [canBasis], on);
+  useInboxKey("f", () => openBasis("fix"), [canBasis], on);
+  useInboxKey("i", take, [focused], on);
+  useKey(
+    "space, enter",
+    (e) => {
+      if (onInteractive()) return;
+      e.preventDefault();
+      if (threadOpen) close();
+      else if (thread) setThreadOpen(true);
+    },
+    [threadOpen, thread],
+    on,
+  );
+  useKey("escape", close, [], on && threadOpen);
 
   // Cmd K: what the thread's keys and More menu do, for the item under the cursor
   const title = focused && focused.kind !== "event" ? focused.title : null;
@@ -236,26 +271,27 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
   const replyIn = focused?.replyByIso && !focused.answered ? duration(Date.parse(focused.replyByIso) - Date.parse(data.nowIso)) : null;
 
   return (
-    <>
-      <section className="pf-page pf-inbox-list" data-alone={focused ? "false" : "true"} data-thread-open={threadOpen && focused ? "true" : "false"} aria-label="Inbox">
+    <div className="pf-inbox">
+      <section className="pf-page pf-inbox-list" data-returned={returned} data-thread-open={threadOpen && thread ? "true" : "false"} aria-label="Inbox">
         <header className="pf-head">
           <h1>Inbox</h1>
-          {inboxViews.map((v) => {
-            const n = v.id === "spam" ? items.filter((i) => i.spam).length : 0;
-            return (
-              <Link key={v.id} href={v.id === "mine" ? "/admin/inbox" : `/admin/inbox?view=${v.id}`} scroll={false} className="vt" data-pf="ViewTab" data-active={view === v.id ? "true" : "false"} aria-current={view === v.id ? "page" : undefined}>
-                {n > 0 ? `${v.label} ${n}` : v.label}
-              </Link>
-            );
-          })}
+          <LinkTabs
+            label="Views"
+            active={view}
+            tabs={inboxViews.map((v) => {
+              const n = v.id === "spam" ? items.filter((i) => i.spam).length : 0;
+              return { id: v.id, label: n > 0 ? `${v.label} ${n}` : v.label, href: v.id === "mine" ? "/admin/inbox" : `/admin/inbox?view=${v.id}` };
+            })}
+          />
         </header>
         <div className="pf-scroll" role="listbox" aria-label="Inbox items">
+          <Cursor at={focused ? `[data-item-id="${focused.id}"]` : null} shape={view} />
           {groups.length === 0 ? (
             <div className="pf-notice">
               {view === "spam" ? (
-                <StateNotice icon="inbox" title="No spam" body="Requests you mark as spam are kept here, and can be put back." />
+                <StateNotice lead={<Icon name="inbox" />} title="No spam" body="Requests you mark as spam are kept here, and can be put back." />
               ) : (
-                <StateNotice icon="inbox" title="Nothing to answer" body="Requests from the contact form and questions about proposals stay here until one of us replies." />
+                <StateNotice lead={<Icon name="inbox" />} title="Nothing to answer" body="Requests from the contact form and questions about proposals stay here until one of us replies." />
               )}
             </div>
           ) : (
@@ -289,11 +325,12 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
         </div>
       </section>
 
-      {focused && thread && (
+      <SidePanel open={threadOpen && thread !== undefined} kind="thread">
+        {focused && thread && (
         <section className="pf-thread" data-thread-open={threadOpen ? "true" : "false"} aria-label={`${thread.title}, ${thread.label}`}>
           <div className="pf-thread-head">
             <span className="pf-back">
-              <IconButton icon="close" label="Back to the inbox" onClick={() => setThreadOpen(false)} />
+              <IconButton icon="close" label="Back to the inbox" onClick={close} />
             </span>
             <span className="t">{thread.title}</span>
             <span className="l">{thread.label}</span>
@@ -326,9 +363,13 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
                 </Menu.Portal>
               </Menu.Root>
             )}
+            <span className="pf-thread-close">
+              <IconButton icon="close" label="Close" keys={["Esc"]} onClick={close} />
+            </span>
           </div>
 
           <div className="pf-thread-body" ref={body}>
+            <div className="pf-thread-entries" ref={reading}>
             {thread.entries.map((e) => {
               const messageId = e.kind === "message" && e.state === "failed" ? e.messageId : undefined;
               const entry = (
@@ -374,32 +415,36 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
                 <ButtonLink href={`/admin/pipeline?peek=${thread.pipelineId}`}>Open in Pipeline</ButtonLink>
               </p>
             )}
+            </div>
           </div>
 
           {canWrite && (
             <div className="pf-thread-foot">
-              <div className="pf-tabs" role="tablist" aria-label="Write">
-                <button type="button" role="tab" aria-selected={mode === "reply"} className="vt" data-pf="ViewTab" data-active={mode === "reply" ? "true" : "false"} onClick={() => setMode("reply")}>
-                  Reply to {to}
-                </button>
-                <button type="button" role="tab" aria-selected={mode === "note"} className="vt" data-pf="ViewTab" data-active={mode === "note" ? "true" : "false"} onClick={() => setMode("note")}>
-                  Crew note
-                </button>
-              </div>
+              <SwitchTabs
+                label="Write"
+                className="pf-tabs"
+                active={mode}
+                onChange={setMode}
+                tabs={[
+                  { id: "reply", label: `Reply to ${to}` },
+                  { id: "note", label: "Crew note" },
+                ]}
+              />
               <Composer
                 ref={composer}
                 tone={mode === "note" ? "note" : "crew"}
                 label={mode === "note" ? "Crew note" : `Reply to ${to}`}
                 placeholder={mode === "note" ? "Write a note the client never sees" : focused.stored ? `Write to ${focused.stored.email}` : "Write a reply"}
-                value={drafts[thread.id] ?? ""}
-                onChange={(v) => setDrafts((d) => ({ ...d, [thread.id]: v }))}
+                value={drafts[draftKey] ?? ""}
+                onChange={(v) => setDrafts((d) => ({ ...d, [draftKey]: v }))}
                 onSend={send}
               />
             </div>
           )}
         </section>
-      )}
-    </>
+        )}
+      </SidePanel>
+    </div>
   );
 }
 
@@ -415,17 +460,16 @@ function itemCommands(group: string, sender: string, spam: boolean, unclaimed: b
   return { group, hides: [], commands };
 }
 
-/** A single-key shortcut for the inbox. Off while a menu has the keyboard, and never inside a text field. */
-function useKey(combo: string, fn: () => void, enabled: boolean, deps: unknown[]) {
-  useHotkeys(
+/** The key does this and nothing else: no letter lands in the composer it opens, no arrow scrolls the list. */
+function useInboxKey(combo: string, fn: () => void, deps: unknown[], enabled: boolean) {
+  useKey(
     combo,
     (e) => {
-      if (isGoSequence(e)) return;
       e.preventDefault();
       fn();
     },
-    { enabled, enableOnFormTags: false },
     deps,
+    enabled,
   );
 }
 

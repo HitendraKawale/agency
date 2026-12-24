@@ -6,7 +6,7 @@
 import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { Button } from "@/components/platform/button";
 import { Field, TextArea, ToggleChip } from "@/components/platform/primitives";
-import { toastUndo } from "@/components/platform/toast";
+import { toast } from "@/components/platform/toast";
 import { caseStudies } from "@/content/showcase";
 import { firstName, formatRupees, shortDate } from "@/lib/platform/format";
 import { paymentAmounts, phaseTotal, rangeLabel, readingMinutes, shares, span, total, usualValidity, type Content, type Line, type SectionId } from "@/lib/proposals/content";
@@ -245,7 +245,7 @@ function Scope({ content, edit, go }: SectionProps) {
   const remove = (line: Line, phaseId: string, index: number) => {
     drop(line.id);
     rows.removed(`add-${phaseId}`);
-    toastUndo(`Removed ${line.title.trim() || "the line"}`, () => edit((c) => ({ ...c, phases: c.phases.map((p) => (p.id === phaseId ? { ...p, lines: putBack(p.lines, line, index) } : p)) })));
+    toast(`Removed ${line.title.trim() || "the line"}`, { undo: () => edit((c) => ({ ...c, phases: c.phases.map((p) => (p.id === phaseId ? { ...p, lines: putBack(p.lines, line, index) } : p)) })) });
   };
   return (
     <>
@@ -320,7 +320,7 @@ function Dates({ content, edit }: SectionProps) {
               onRemove={() => {
                 edit((c) => ({ ...c, phases: without(c.phases, p.id) }));
                 rows.removed("add-phase");
-                toastUndo(`Removed ${name}${p.lines.length ? ` and its ${count(p.lines.length, "line")}` : ""}`, () => edit((c) => ({ ...c, phases: putBack(c.phases, p, i) })));
+                toast(`Removed ${name}${p.lines.length ? ` and its ${count(p.lines.length, "line")}` : ""}`, { undo: () => edit((c) => ({ ...c, phases: putBack(c.phases, p, i) })) });
               }}
             >
               <div className="pf-edit-grid" data-cols="dates">
@@ -374,7 +374,7 @@ function Needs({ content, edit, contactName }: SectionProps) {
               onRemove={() => {
                 edit((c) => ({ ...c, needs: without(c.needs, n.id) }));
                 rows.removed("add-need");
-                toastUndo(`Removed ${label}`, () => edit((c) => ({ ...c, needs: putBack(c.needs, n, i) })));
+                toast(`Removed ${label}`, { undo: () => edit((c) => ({ ...c, needs: putBack(c.needs, n, i) })) });
               }}
             >
               <div className="pf-edit-grid" data-cols="need">
@@ -437,7 +437,7 @@ function Payments({ content, edit, contactName }: SectionProps) {
                 onRemove={() => {
                   edit((c) => ({ ...c, payments: without(c.payments, p.id) }));
                   rows.removed("add-payment");
-                  toastUndo(`Removed ${when}`, () => edit((c) => ({ ...c, payments: putBack(c.payments, p, i) })));
+                  toast(`Removed ${when}`, { undo: () => edit((c) => ({ ...c, payments: putBack(c.payments, p, i) })) });
                 }}
               >
                 <div className="pf-edit-grid" data-cols={first ? "first" : "payment"}>
@@ -476,7 +476,7 @@ function Payments({ content, edit, contactName }: SectionProps) {
               id="monthly"
               onClick={() => {
                 edit((c) => ({ ...c, monthly: null }));
-                toastUndo("Removed the monthly price", () => edit((c) => (c.monthly ? c : { ...c, monthly })));
+                toast("Removed the monthly price", { undo: () => edit((c) => (c.monthly ? c : { ...c, monthly })) });
                 focusOn("monthly");
               }}
             >

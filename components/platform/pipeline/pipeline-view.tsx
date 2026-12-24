@@ -1,19 +1,20 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
-import { useHotkeys } from "react-hotkeys-hook";
-import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
-import { isGoSequence } from "@/components/platform/admin/go-keys";
 import { Amount } from "@/components/platform/amount";
 import { Button } from "@/components/platform/button";
 import { shareAction } from "@/components/platform/client-share";
 import { ContactForm } from "@/components/platform/contact-form";
+import { Icon } from "@/components/platform/icon";
+import { MorphSheet } from "@/components/platform/morph-sheet";
 import { NewRequest } from "@/components/platform/new-request";
 import { Avatar, StateNotice } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
+import { SidePanel } from "@/components/platform/side-panel";
 import { toast } from "@/components/platform/toast";
+import { useIsPhone, useKey } from "@/components/platform/use-key";
+import { LinkTabs } from "@/components/platform/view-tabs";
 import type { Command } from "@/lib/platform/commands";
 import { useRegisterPageCommands } from "@/lib/platform/page-commands";
 import { applyToRow, stepActions, type ProjectChange } from "@/lib/projects/change";
@@ -26,7 +27,41 @@ import { OwnerPicker } from "./owner-picker";
 import { Peek } from "./peek";
 import { PipelineListRow } from "./row";
 import { useDisplay } from "./use-display";
+import { useEdits, type Edit } from "./use-edits";
+import { Cursor } from "@/components/platform/cursor";
+import { useRowMotion } from "./use-list-motion";
 import { usePresence } from "./use-presence";
+
+/** How often the list asks for what the others changed while it is on screen. */
+const REFRESH_MS = 20_000;
+
+/** What the toast says an edit did. */
+function said(change: ProjectChange, crew: PipelineData["crew"]): string {
+  switch (change.kind) {
+    case "owner":
+      return change.ownerId ? `Owner set to ${crew.find((c) => c.id === change.ownerId)?.name ?? "someone"}` : "No owner";
+    case "ball":
+      return change.ball === "us" ? "Needs us" : "Waiting on client";
+    case "pause":
+      return "Paused";
+    case "close":
+      return "Closed";
+    case "reopen":
+      return "Reopened";
+    case "share":
+      return "Shared with the client";
+    case "unshare":
+      return "No longer shared";
+  }
+}
+
+/** The change that puts a row back, or null when one edit can't (a closed project that was paused, a share). */
+function undoOf(row: PipelineRow, change: ProjectChange): ProjectChange | null {
+  if (change.kind === "owner") return row.ownerId === change.ownerId ? null : { kind: "owner", ownerId: row.ownerId };
+  if (change.kind === "ball") return row.ball === change.ball ? null : { kind: "ball", ball: row.ball };
+  if (change.kind === "pause" || change.kind === "close") return row.step === "paused" || row.step === "closed" ? null : { kind: "reopen" };
+  return null;
+}
 
 const actionLabel = { pause: "Pause", close: "Close", reopen: "Reopen" } as const;
 
@@ -68,19 +103,47 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
   const targets = useMemo(() => (selectedRows.length > 0 ? selectedRows : focusedRow ? [focusedRow] : []), [selectedRows, focusedRow]);
 
   const [, startTransition] = useTransition();
-  const edit = useCallback(
-    (on: readonly PipelineRow[], change: ProjectChange) => {
-      const editable = on.filter((r): r is PipelineRow & { rev: number } => r.rev !== undefined);
-      if (!data.live || editable.length === 0) return;
+  const { send, isMine } = useEdits(served.rows);
+  /** Show every edit at once, send them, then say what happened. */
+  const apply = useCallback(
+    (edits: Edit[], after?: () => void) => {
       startTransition(async () => {
-        applyChange({ ids: editable.map((r) => r.id), change });
-        const results = await Promise.all(editable.map((r) => editProjectAction({ projectId: r.id, rev: r.rev, change })));
+        for (const { row, change } of edits) applyChange({ ids: [row.id], change });
+        const results = await Promise.all(edits.map(send));
         const failed = results.find((r) => !r.ok);
         if (failed && !failed.ok) toast(failed.message);
+        else after?.();
       });
     },
-    [data.live, applyChange],
+    [applyChange, send],
   );
+  const edit = useCallback(
+    (on: readonly PipelineRow[], change: ProjectChange) => {
+      const edits = on.filter((r) => r.rev !== undefined).map((row) => ({ row, change }));
+      if (!data.live || edits.length === 0) return;
+      const undo = edits.flatMap(({ row }) => {
+        const back = undoOf(row, change);
+        return back ? [{ row, change: back }] : [];
+      });
+      const about = edits.length === 1 ? edits[0]?.row.name : `${edits.length} projects`;
+      apply(edits, () => toast(said(change, data.crew), { about, undo: undo.length ? () => apply(undo) : undefined }));
+    },
+    [data.live, data.crew, apply],
+  );
+
+  // what the others changed arrives while you look: every 20 seconds, and at once when you come back to the tab
+  useEffect(() => {
+    if (!data.live) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    const every = setInterval(refresh, REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(every);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [data.live, router]);
 
   // Set owner (A): opens beside the focused row, or beside the peek's Owner row when that opened it
   const [ownerPicker, setOwnerPicker] = useState<{ on: PipelineRow[]; anchor: Element | null } | null>(null);
@@ -112,8 +175,14 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
   };
   const [contact, setContact] = useState<{ row: PipelineRow; open: boolean; key: number } | null>(null);
   const editContactOf = (row: PipelineRow) => setContact((c) => ({ row, open: true, key: (c?.key ?? 0) + 1 }));
-  const formOpen = adding || (contact?.open ?? false);
-  const peek = usePresence(peekOpen && focusedRow !== undefined, table.peek);
+
+  // beside the list on a desktop; on a phone the row you press grows into it
+  const phone = useIsPhone();
+  const peekWanted = peekOpen && focusedRow !== undefined;
+  const shape = `${view} ${JSON.stringify(display)}`;
+  useRowMotion(scroller, order, shape, isMine);
+  const rowElement = useCallback(() => (focusId ? (scroller.current?.querySelector(`[data-row-id="${CSS.escape(focusId)}"]`) ?? null) : null), [focusId]);
+  const closePeek = useCallback(() => setPeekOpen(false), []);
   const bulk = usePresence(selectedRows.length > 0, table.overlayOpen);
 
   // both keep their last content for the length of their exit, so the peek and the bar fade out with what they showed
@@ -160,44 +229,28 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
     });
   }, []);
 
-  const keys = { enabled: !displayOpen && ownerPicker === null && !formOpen, enableOnFormTags: false } as const;
-  const editKeys = { ...keys, enabled: keys.enabled && data.live } as const;
-  useHotkeys(
-    "i",
-    (e) => {
-      if (!isGoSequence(e)) takeIt();
-    },
-    editKeys,
-    [takeIt],
-  );
-  useHotkeys(
+  const on = !displayOpen && ownerPicker === null;
+  const canEdit = on && data.live;
+  useKey("i", takeIt, [takeIt], canEdit);
+  useKey(
     "a",
     (e) => {
-      if (isGoSequence(e)) return;
       e.preventDefault();
       openOwnerPicker();
     },
-    editKeys,
     [openOwnerPicker],
+    canEdit,
   );
-  useHotkeys(
-    "b",
-    (e) => {
-      if (!isGoSequence(e)) switchBall();
-    },
-    editKeys,
-    [switchBall],
-  );
-  useHotkeys(
+  useKey("b", switchBall, [switchBall], canEdit);
+  useKey(
     "c",
     (e) => {
-      if (isGoSequence(e)) return;
       // the key that opens the form must not land in it
       e.preventDefault();
       setAdding(true);
     },
-    editKeys,
     [],
+    canEdit,
   );
 
   // Cmd K: New request, and the same edits for the selection or the focused project
@@ -235,33 +288,33 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
     else if (id === "ball") switchBall();
     else if (id === "pause" || id === "close" || id === "reopen" || id === "share" || id === "unshare") edit(targets, { kind: id });
   });
-  useHotkeys(
+  useKey(
     "j, down",
     (e) => {
       e.preventDefault();
       move(1);
     },
-    keys,
     [move],
+    on,
   );
-  useHotkeys(
+  useKey(
     "k, up",
     (e) => {
       e.preventDefault();
       move(-1);
     },
-    keys,
     [move],
+    on,
   );
-  useHotkeys(
+  useKey(
     "x",
     () => {
       if (focusId) toggleSelected(focusId);
     },
-    keys,
     [focusId, toggleSelected],
+    on,
   );
-  useHotkeys(
+  useKey(
     "space",
     (e) => {
       if (onInteractive()) return;
@@ -273,43 +326,42 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
         setPeekOpen(true);
       }
     },
-    keys,
     [focusId, order],
+    on,
   );
-  useHotkeys(
+  useKey(
     "enter",
     () => {
       if (!onInteractive() && focusId) open(focusId);
     },
-    keys,
     [focusId, open],
+    on,
   );
-  useHotkeys(
+  useKey(
     "escape",
     () => {
       if (peekOpen) setPeekOpen(false);
       else if (selected.size) setSelected(new Set());
     },
-    keys,
     [peekOpen, selected],
+    on,
   );
-  useHotkeys(
+  useKey(
     "shift+v",
     (e) => {
       e.preventDefault();
       openedByKey.current = true;
       setDisplayOpen(true);
     },
-    { enableOnFormTags: false },
     [],
   );
-  useHotkeys(
+  useKey(
     "f",
     () => {
       if (focusedRow) pin(focusedRow);
     },
-    keys,
     [focusedRow, pin],
+    on,
   );
 
   const onPick = useCallback(
@@ -321,16 +373,31 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
     [toggleSelected],
   );
 
+  const peekProps = (row: PipelineRow) => ({
+    row,
+    me,
+    editable: data.live && row.rev !== undefined,
+    onEdit: (change: ProjectChange) => edit([row], change),
+    onSetOwner: (anchor: Element) => setOwnerPicker({ on: [row], anchor }),
+    onEditContact: () => editContactOf(row),
+    owner: row.ownerId ? crewById.get(row.ownerId) : undefined,
+    todayIso: data.todayIso,
+    favorite: favorites.some((f) => f.id === row.id),
+    favoriteFlash,
+    onToggleFavorite: () => pin(row),
+    onClose: closePeek,
+  });
+
   return (
     <>
       <section className="pf-page" aria-label="Pipeline">
         <header className="pf-head">
           <h1>Pipeline</h1>
-          {views.map((v) => (
-            <Link key={v.id} href={v.id === "all" ? "/admin/pipeline" : `/admin/pipeline?view=${v.id}`} scroll={false} className="vt" data-pf="ViewTab" data-active={view === v.id ? "true" : "false"} aria-current={view === v.id ? "page" : undefined}>
-              {v.label}
-            </Link>
-          ))}
+          <LinkTabs
+            label="Views"
+            active={view}
+            tabs={views.map((v) => ({ id: v.id, label: v.label, href: v.id === "all" ? "/admin/pipeline" : `/admin/pipeline?view=${v.id}` }))}
+          />
           <span className="pf-grow" />
           <DisplayOptions
             display={display}
@@ -351,10 +418,11 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
         </header>
 
         <div className="pf-scroll" ref={scroller} role="listbox" aria-label="Projects" aria-multiselectable>
+          <Cursor at={focusId ? `[data-row-id="${focusId}"]` : null} shape={shape} />
           {data.live && rows.length === 0 ? (
             <div className="pf-notice">
               <StateNotice
-                icon="pipeline"
+                lead={<Icon name="pipeline" />}
                 title="No requests yet"
                 body="Requests from the contact form show up here on their own. Add one yourself when a client calls."
                 action={
@@ -419,23 +487,12 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
         />
       )}
 
-      {peek.mounted && peekShown && (
-        <Peek
-          row={peekShown}
-          me={me}
-          editable={data.live && peekShown.rev !== undefined}
-          onEdit={(change) => edit([peekShown], change)}
-          onEditContact={() => editContactOf(peekShown)}
-          onSetOwner={(anchor) => setOwnerPicker({ on: [peekShown], anchor })}
-          owner={peekShown.ownerId ? crewById.get(peekShown.ownerId) : undefined}
-          todayIso={data.todayIso}
-          open={peek.shown && peekOpen}
-          favorite={favorites.some((f) => f.id === peekShown.id)}
-          favoriteFlash={favoriteFlash}
-          onToggleFavorite={() => pin(peekShown)}
-          onClose={() => setPeekOpen(false)}
-        />
-      )}
+      <SidePanel open={peekWanted && !phone} kind="peek">
+        {peekShown && <Peek {...peekProps(peekShown)} position={order.indexOf(peekShown)} />}
+      </SidePanel>
+      <MorphSheet open={phone && peekWanted} onClose={closePeek} origin={rowElement} label={peekShown ? `${peekShown.name}, peek` : "Peek"}>
+        {peekShown && <Peek {...peekProps(peekShown)} position={0} />}
+      </MorphSheet>
 
       {data.live && <NewRequest open={adding} onOpenChange={openNew} onAdded={onAdded} />}
       {contact && <ContactForm key={contact.key} row={contact.row} open={contact.open} onOpenChange={(open) => setContact({ ...contact, open })} />}
@@ -464,7 +521,7 @@ function GroupBlock({
 }) {
   const rowsBy = display.subGrouping === "client" ? subGroups(group.rows) : [{ clientId: "", name: "", rows: group.rows }];
   return (
-    <div role="group" aria-label={group.label}>
+    <div role="group" aria-label={group.label} data-group-key={group.key}>
       <div className="gh" data-pf="GroupHeader">
         <span className="ghg">
           {group.lead?.kind === "glyph" && <StatusGlyph state={group.lead.state} />}

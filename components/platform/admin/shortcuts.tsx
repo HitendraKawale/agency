@@ -1,0 +1,117 @@
+"use client";
+
+import { Dialog } from "@base-ui/react/dialog";
+import { useEffect, useRef, useState } from "react";
+import { IconButton } from "@/components/platform/button";
+import { pfPortal } from "@/components/platform/fonts";
+import { Kbd, SectionLabel } from "@/components/platform/primitives";
+import { isTyping } from "./go-keys";
+import { allNav } from "./nav";
+
+const columns: { title: string; keys: [string, ...string[]][] }[][] = [
+  [
+    {
+      title: "Anywhere",
+      keys: [
+        ["Command menu", "⌘", "K"],
+        ["Every key", "?"],
+        ["Fold the sidebar", "["],
+        ["Undo the last change", "⌘", "Z"],
+        ["Close or go back", "Esc"],
+      ],
+    },
+    { title: "Go to", keys: allNav.map((n) => [n.label, "G", n.key.toUpperCase()]) },
+  ],
+  [
+    {
+      title: "In the Pipeline",
+      keys: [
+        ["Move down, up", "J", "K"],
+        ["New request", "C"],
+        ["Peek", "Space"],
+        ["Open", "↵"],
+        ["Select", "X"],
+        ["Take it", "I"],
+        ["Set owner", "A"],
+        ["Switch whose move it is", "B"],
+        ["Favorite", "F"],
+        ["Display options", "⇧", "V"],
+      ],
+    },
+    {
+      title: "In the Inbox",
+      keys: [
+        ["Open, close", "Space"],
+        ["Take it", "I"],
+        ["Reply", "R"],
+        ["Crew note", "N"],
+        ["Price this", "P"],
+        ["Fix, no charge", "F"],
+        ["Send", "⌘", "↵"],
+      ],
+    },
+    {
+      title: "On a client",
+      keys: [
+        ["Post update", "U"],
+        ["Details", "]"],
+        ["Approve the agent's turn", "A"],
+        ["Favorite", "F"],
+      ],
+    },
+  ],
+];
+
+/** Every key, by where it works (?). Mounted once, in the /admin layout. */
+export function Shortcuts() {
+  const [open, setOpen] = useState(false);
+  const popup = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
+      if (document.querySelector("[data-pf-modal]:not(.pf-keysheet)")) return;
+      e.preventDefault();
+      setOpen((o) => !o);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return (
+    <Dialog.Root open={open} onOpenChange={setOpen}>
+      <Dialog.Portal>
+        <div {...pfPortal}>
+          <Dialog.Backdrop className="pf-scrim" />
+          <Dialog.Popup className="pf-overlay pop pf-keysheet" data-pf-modal ref={popup} initialFocus={popup}>
+            <div className="pf-keysheet-head">
+              <Dialog.Title>Keyboard shortcuts</Dialog.Title>
+              <Dialog.Close render={<IconButton icon="close" label="Close" keys={["Esc"]} />} />
+            </div>
+            <div className="pf-keysheet-cols">
+              {columns.map((groups, i) => (
+                <div key={i}>
+                  {groups.map((g) => (
+                    <section key={g.title}>
+                      <SectionLabel>{g.title}</SectionLabel>
+                      <dl>
+                        {g.keys.map(([what, ...keys]) => (
+                          <div key={what}>
+                            <dt>{what}</dt>
+                            <dd>
+                              {keys.map((k) => (
+                                <Kbd key={k} k={k} />
+                              ))}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </section>
+                  ))}
+                </div>
+              ))}
+            </div>
+          </Dialog.Popup>
+        </div>
+      </Dialog.Portal>
+    </Dialog.Root>
+  );
+}

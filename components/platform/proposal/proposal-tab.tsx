@@ -14,7 +14,7 @@ import { Icon } from "@/components/platform/icon";
 import { ChangeLine, ProposalPdfLink } from "@/components/platform/portal/parts";
 import { Avatar, PropRow, StateNotice, TextArea } from "@/components/platform/primitives";
 import { StatusGlyph, type GlyphState } from "@/components/platform/status-glyph";
-import { toast, toastUndo } from "@/components/platform/toast";
+import { toast } from "@/components/platform/toast";
 import { projectBySlug } from "@/content/showcase";
 import type { Command } from "@/lib/platform/commands";
 import { daysBetween, firstName, formatRupees, istDate, shortDate } from "@/lib/platform/format";
@@ -76,7 +76,7 @@ export function ProposalTab({ row, record, owner, todayIso, section }: Props) {
           </ClientHead>
           <div className="pf-notice">
             <StateNotice
-              icon="file"
+              lead={<Icon name="file" />}
               title="No proposal yet"
               body={stopped ? `The project is ${row.step}. Reopen it to write one.` : `It starts with three phases, a 40/30/30 split and our usual terms. ${firstName(row.contact.name)} sees nothing until you send it.`}
               action={
@@ -285,7 +285,7 @@ function Builder({
         }}
         onSaved={({ version: sent }) => {
           dropDraft(row.id);
-          toastUndo(`Sending version ${sent} to ${who}`, () => void undo(sent), 10_000);
+          toast(`Sending version ${sent} to ${who}`, { undo: () => void undo(sent), ms: 10_000 });
         }}
       >
         <TextArea label="Note at the top of the email, optional" maxLength={1500} value={note} onChange={onNote} />

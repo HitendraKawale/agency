@@ -68,9 +68,9 @@ export function Ask({ projectId, label, primary, kind: from, anchors, about = WH
         }
       />
       <Dialog.Portal>
-        <Dialog.Backdrop className="pf-sheet-backdrop" />
         <div {...pfPortal}>
-          <Dialog.Popup className="pf-sheet pf-ask" initialFocus={field}>
+          <Dialog.Backdrop className="pf-scrim pf-ask-scrim" />
+          <Dialog.Popup className="pf-ask" initialFocus={field}>
             <span className="pf-ask-grab" aria-hidden />
             <div className="pf-ask-head">
               <Dialog.Title>{titles[kind]}</Dialog.Title>

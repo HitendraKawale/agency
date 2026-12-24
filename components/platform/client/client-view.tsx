@@ -2,7 +2,6 @@
 
 import { Menu } from "@base-ui/react/menu";
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
-import { useHotkeys } from "react-hotkeys-hook";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
 import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
 import { ClientViewProp, ContactValue, shareAction, shareLabel } from "@/components/platform/client-share";
@@ -29,6 +28,8 @@ import { activityKey, stepGlyph, stepLabel, type Crew, type PipelineRow } from "
 import { gstWord } from "@/lib/platform/tax";
 import { applyToRow, type ProjectChange } from "@/lib/projects/change";
 import { toast } from "@/components/platform/toast";
+import { DetailsButton, SidePanel } from "@/components/platform/side-panel";
+import { useIsPhone, useKey } from "@/components/platform/use-key";
 
 type Props = {
   row: PipelineRow;
@@ -75,7 +76,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
     toggleFavorite({ id: row.id, name: row.name, favicon: row.favicon });
     setFavoriteFlash((n) => n + 1);
   };
-  useHotkeys("f", pin, { enabled: !contact.open, enableOnFormTags: false }, [row.id, row.name, row.favicon]);
+  useKey("f", pin, [row.id, row.name, row.favicon]);
 
   // Post update (U): the composer opens above the latest update, which stays in view. Closing it keeps the
   // draft; posting shows the new update at once with "Sending" until the server has it.
@@ -87,9 +88,19 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
   const field = useRef<HTMLTextAreaElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (writing) field.current?.focus();
+    // the column may still be coming in: focusing must not scroll it
+    if (writing) field.current?.focus({ preventScroll: true });
   }, [writing]);
-  const write = () => setWriting(true);
+  // the details column: opened from the header, the status line or `]`, and by Post update, which writes in it
+  const phone = useIsPhone();
+  const [details, setDetails] = useState(false);
+  const toggleDetails = () => setDetails((d) => !d);
+  useKey("bracketright", toggleDetails, []);
+  useKey("escape", () => setDetails(false), [], details && !writing);
+  const write = () => {
+    setDetails(true);
+    setWriting(true);
+  };
   const close = () => {
     setWriting(false);
     opener.current?.focus();
@@ -101,28 +112,28 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
     close();
     void acknowledge().then(() => setPosted({ ...update, sending: false }));
   };
-  useHotkeys(
+  useKey(
     "u",
     (e) => {
       e.preventDefault();
       write();
     },
-    { enabled: !writing && !contact.open, enableOnFormTags: false },
-    [writing, contact.open],
+    [writing],
+    !writing,
   );
 
   // the agent's turns live here so Approve works from the command menu on any tab; A approves anywhere on the page
   const agent = useAgentTurns(overview.issues, me, todayIso);
   const waitingKey = agent.waiting?.key;
-  useHotkeys(
+  useKey(
     "a",
     (e) => {
       if (!waitingKey) return;
       e.preventDefault();
       agent.approve(waitingKey);
     },
-    { enabled: Boolean(waitingKey) && !contact.open, enableOnFormTags: false },
     [waitingKey, agent],
+    Boolean(waitingKey),
   );
 
   // this page's group in the command menu (Cmd K), rebuilt only when what it says changes; its commands come
@@ -219,16 +230,17 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
           <Button ref={opener} tone="primary" onClick={write} aria-keyshortcuts="U">
             Post update
           </Button>
+          <DetailsButton open={details} onToggle={toggleDetails} />
         </ClientHead>
 
         {tab === "overview" ? (
           <div className="pf-client-body">
             <h2 className="pf-client-headline">{overview.headline}</h2>
-            <p className="pf-client-status">
+            <button type="button" className="pf-client-status" onClick={toggleDetails} aria-expanded={details}>
               <StatusGlyph state={stepGlyph[row.step]} />
               {stepLabel[row.step]}
               {overview.statusLine && <span className="dim">{overview.statusLine}</span>}
-            </p>
+            </button>
 
             <div className="pf-waiting">
               <WaitingColumn heading={`Waiting on ${overview.shortName}`} items={overview.onClient} />
@@ -287,6 +299,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
         ) : null}
       </section>
 
+      <SidePanel open={details || phone} kind="details">
       <aside className="pf-peek-col pf-client-side" aria-label={`${row.name}, properties`}>
         <div className="pf-peek-props">
           <PropRow label="Step">
@@ -370,6 +383,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
           </section>
         )}
       </aside>
+      </SidePanel>
       {contact.key > 0 && <ContactForm key={contact.key} row={row} open={contact.open} onOpenChange={(open) => setContact((c) => ({ ...c, open }))} />}
     </div>
   );

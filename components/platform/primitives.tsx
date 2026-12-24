@@ -114,15 +114,14 @@ export function TextArea({ label, value, onChange, ...input }: { label: string; 
 }
 
 /** A list or page with nothing in it: an icon, what is true, the one fact worth knowing, and at most one action. */
-export function StateNotice({ icon, title, body, action }: { icon: IconName; title: string; body: string; action?: ReactNode }) {
+export function StateNotice({ lead, title, body, action, meta }: { lead: ReactNode; title: string; body: string; action?: ReactNode; meta?: string }) {
   return (
     <div className="sn" data-pf="StateNotice" data-tone="crew">
-      <span className="sng">
-        <Icon name={icon} />
-      </span>
+      <span className="sng">{lead}</span>
       <h2 className="snt">{title}</h2>
       <p className="snb">{body}</p>
       {action && <div className="sna">{action}</div>}
+      {meta && <p className="snm">{meta}</p>}
     </div>
   );
 }

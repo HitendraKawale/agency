@@ -49,9 +49,9 @@ export function FormDialog<A extends object>({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="pf-sheet-backdrop pf-form-backdrop" />
         <div {...pfPortal}>
-          <Dialog.Popup className="pf-pop pop pf-form" data-pf-modal initialFocus={() => form.current?.querySelector<HTMLElement>("input, textarea") ?? true}>
+          <Dialog.Backdrop className="pf-scrim pf-form-scrim" />
+          <Dialog.Popup className="pf-overlay pop pf-form" data-pf-modal initialFocus={() => form.current?.querySelector<HTMLElement>("input, textarea") ?? true}>
             <form
               ref={form}
               onSubmit={(e) => {

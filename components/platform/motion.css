@@ -2,14 +2,15 @@
    Every value is a custom property from lib/platform/motion.ts (set on the platform root).
 
    Rules: transform and opacity only, 80 to 200ms for microinteractions, no row entrance animation, no page
-   transitions. A tone change fades an overlay in, it never transitions a colour. Reduced motion removes
+   transitions. A tone change fades an overlay in, it never transitions a colour, except a hover leaving a
+   button or a tab: it shows at once and fades over --m-hover-out, as in Linear. Reduced motion removes
    every distance and scale (the vars below go to 0 and 1), so only opacity moves.
 
    Doop rules this file overrides, and why:
-     Button   transition: background .12s          a colour transition; press scales instead
+     Button   transition: background .12s          press scales; the hover is instant on and fades off
      ListRow  lrpulse keyframes on background       a colour animation; an overlay fades instead
      ListRow  selected and focused set background   a colour change; an overlay fades in
-     ListRow  .lrs focus tick is a static bar       it scales in over --m-focus-tick
+     ListRow  focused background and .lrs tick      one cursor behind the rows travels instead (cursor.tsx)
      Toggle   transition: background                a colour transition; the on-track is an overlay
      Toggle   knob background and its transition    the same, on the knob
      ChecklistItem  transition: transform .12s      the duration comes from --m-disclose; reduced motion snaps it */
@@ -20,11 +21,8 @@
   .pf *,
   .pf-layer * {
     --m-rise: 0px;
-    --m-slide: 0px;
-    --m-sheet-rise: 0px;
     --m-press-scale: 1;
     --m-pop-scale: 1;
-    --m-tick-from: 1;
     --m-flash-scale: 1;
   }
 }
@@ -32,7 +30,20 @@
 /* ---- Button: press ------------------------------------------------------------------------------- */
 .pf .btn[data-pf="Button"],
 .pf .ib[data-pf="IconButton"] {
-  transition: transform var(--m-press) var(--m-ease);
+  transition:
+    transform var(--m-press) var(--m-ease),
+    background-color var(--m-hover-out) var(--m-ease-quad),
+    color var(--m-hover-out) var(--m-ease-quad);
+}
+.pf .vt[data-pf="ViewTab"] {
+  transition: color var(--m-hover-out) var(--m-ease-quad);
+}
+.pf .btn[data-pf="Button"]:hover,
+.pf .ib[data-pf="IconButton"]:hover {
+  transition-duration: var(--m-press), 0ms, 0ms;
+}
+.pf .vt[data-pf="ViewTab"]:hover {
+  transition-duration: 0ms;
 }
 .pf .btn[data-pf="Button"]:active,
 .pf .ib[data-pf="IconButton"]:active {
@@ -70,20 +81,11 @@
   isolation: isolate;
   animation: none;
 }
-.pf .lr[data-pf="ListRow"] .lrs {
-  background: var(--color-ink);
+.pf .pf-cursor ~ * .lr[data-pf="ListRow"][data-focused="true"] {
+  background: transparent;
+}
+.pf .pf-cursor ~ * .lr[data-pf="ListRow"] .lrs {
   opacity: 0;
-  transform: scaleY(var(--m-tick-from));
-  transition:
-    opacity var(--m-focus-tick) linear,
-    transform var(--m-focus-tick) var(--m-ease);
-}
-.pf .lr[data-pf="ListRow"][data-focused="true"] {
-  background: var(--color-raised);
-}
-.pf .lr[data-pf="ListRow"][data-focused="true"] .lrs {
-  opacity: 1;
-  transform: none;
 }
 /* ::before is the selected tone and ::after is the live pulse; both sit under the row's content */
 .pf .lr[data-pf="ListRow"]::before,
@@ -164,14 +166,15 @@
   }
 }
 
-/* ---- Menus, popovers: open from their trigger (Base UI sets --transform-origin) ------------------- */
+/* ---- Menus, popovers, Cmd K, toasts: open from their trigger (Base UI sets --transform-origin) on Linear's
+   spring. Solid first, settled after; closing, they hold solid for a moment, then fade as they shrink ---- */
 .pf-pop {
   transform-origin: var(--transform-origin, top center);
   opacity: 1;
   transform: none;
   transition:
-    opacity var(--m-menu-open) linear,
-    transform var(--m-menu-open) var(--m-ease);
+    opacity var(--m-menu-solid) linear,
+    transform var(--m-menu-open) var(--m-spring-open);
 }
 .pf-pop[data-starting-style],
 .pf-pop[data-ending-style] {
@@ -179,13 +182,15 @@
   transform: scale(var(--m-pop-scale));
 }
 .pf-pop[data-ending-style] {
-  transition-duration: var(--m-menu-close);
+  transition:
+    opacity calc(var(--m-menu-close) - var(--m-menu-hold)) var(--m-ease-quad) var(--m-menu-hold),
+    transform var(--m-menu-close) var(--m-spring-close);
 }
 
 /* ---- Tooltips: fade only. Inside the delay group the next one appears at once (data-instant) ------ */
 .pf-tip {
   opacity: 1;
-  transition: opacity var(--m-tooltip) linear;
+  transition: opacity var(--m-tooltip) var(--m-ease-quad);
 }
 .pf-tip[data-starting-style],
 .pf-tip[data-ending-style] {
@@ -195,17 +200,103 @@
   transition-duration: 0ms;
 }
 
-/* ---- Peek: slides in from the right with a fade; the list stays where it is ----------------------- */
-.pf-peek {
-  opacity: 0;
-  transform: translateX(var(--m-slide));
-  transition:
-    opacity var(--m-peek) var(--m-ease),
-    transform var(--m-peek) var(--m-ease);
+/* ---- Side panel (side-panel.tsx): the peek, a thread, a client's details push in from the right edge. The slot's width is what moves, so the list ends exactly where the peek
+   begins in every frame and its text and columns give way as they would to a dragged edge ---- */
+.pf-side-slot {
+  flex: none;
+  width: 0;
+  overflow: hidden;
+  transition: width var(--m-peek) var(--m-spring-surface);
 }
-.pf-peek[data-open="true"] {
+.pf-side-slot[data-open="true"] {
+  width: 416px;
+}
+.pf-side-slot[data-kind="details"][data-open="true"] {
+  width: 376px;
+}
+.pf-side-slot[data-kind="thread"][data-open="true"] {
+  width: calc(100% - 560px);
+}
+.pf-side-slot > * {
+  height: calc(100% - 16px);
+}
+/* laid out at its full width from the first frame, so its text never rewraps on the way in */
+.pf-side-slot > .pf-thread {
+  width: calc(100cqi - 576px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-side-slot {
+    transition: none;
+  }
+  .pf-side-slot > * {
+    animation: pf-fade 120ms linear both;
+  }
+}
+
+/* ---- Inbox on a phone: the thread comes in from the right, and the list back from the left ---- */
+@media (max-width: 899px) and (prefers-reduced-motion: no-preference) {
+  .pf-thread[data-thread-open="true"] {
+    animation: pf-from-right var(--m-travel) var(--m-spring-surface);
+  }
+  .pf-inbox-list[data-returned="true"][data-thread-open="false"] {
+    animation: pf-from-left var(--m-travel) var(--m-spring-surface);
+  }
+}
+@keyframes pf-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+@keyframes pf-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-40px);
+  }
+}
+
+/* ---- Overlay: Cmd K and dialogs fade in with a 4px rise; the page dims with them ---- */
+.pf-overlay {
   opacity: 1;
   transform: none;
+  transition:
+    opacity var(--m-overlay-open) var(--m-ease),
+    transform var(--m-overlay-open) var(--m-ease);
+}
+.pf-overlay[data-starting-style],
+.pf-overlay[data-ending-style] {
+  opacity: 0;
+  transform: translateY(var(--m-rise));
+}
+.pf-scrim {
+  opacity: 1;
+  transition: opacity var(--m-overlay-open) linear;
+}
+.pf-scrim[data-starting-style],
+.pf-scrim[data-ending-style] {
+  opacity: 0;
+}
+.pf-overlay[data-ending-style],
+.pf-scrim[data-ending-style] {
+  transition-duration: var(--m-overlay-close);
+}
+
+/* ---- Ask (C8): the client's sheet comes up from the bottom edge; under reduced motion it only fades ---- */
+.pf-ask {
+  transition:
+    opacity var(--m-overlay-open) linear,
+    transform var(--m-peek) var(--m-spring-surface);
+}
+.pf-ask[data-starting-style],
+.pf-ask[data-ending-style] {
+  opacity: 0;
+  transform: translateY(100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-ask[data-starting-style],
+  .pf-ask[data-ending-style] {
+    transform: none;
+  }
 }
 
 /* ---- Bulk bar: rises from the bottom --------------------------------------------------------------- */
@@ -290,26 +381,28 @@
   }
 }
 
-/* ---- Sheet: the phone's peek and dialogs rise from the bottom ------------------------------------- */
-.pf-sheet {
-  opacity: 1;
-  transform: none;
-  transition:
-    opacity var(--m-sheet) var(--m-ease),
-    transform var(--m-sheet) var(--m-ease);
+/* ---- Skeleton to content: the bars breathe, then the page fades in over them in place ---- */
+.pf-main > .pf-page:not([aria-busy]),
+.pf-main > .pf-client > .pf-page,
+.pf-inbox > .pf-page:not([data-returned="true"]) {
+  animation: pf-fade var(--m-skeleton) linear both;
 }
-.pf-sheet[data-starting-style],
-.pf-sheet[data-ending-style] {
-  opacity: 0;
-  transform: translateY(var(--m-sheet-rise));
+@keyframes pf-breathe {
+  50% {
+    opacity: 0.5;
+  }
 }
-.pf-sheet-backdrop {
-  opacity: 1;
-  transition: opacity var(--m-sheet) linear;
+.pf-page[aria-busy] > .pf-scroll,
+.pf-thread[aria-busy] {
+  animation: pf-fade 160ms linear var(--m-skeleton-after) both;
 }
-.pf-sheet-backdrop[data-starting-style],
-.pf-sheet-backdrop[data-ending-style] {
-  opacity: 0;
+.skr > span:not(.sksp) {
+  animation: pf-breathe 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skr > span:not(.sksp) {
+    animation: none;
+  }
 }
 
 /* ---- Optimistic send: my message appears at once, marked "Sending" until the server confirms ------ */

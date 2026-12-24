@@ -73,6 +73,8 @@
   }
 }
 .pf-scroll {
+  position: relative;
+  isolation: isolate;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -91,25 +93,302 @@
   left: 8px;
   z-index: 10;
 }
-.pf-sheet {
-  position: fixed;
-  inset: auto 0 0 0;
-  z-index: 60;
-  max-height: 85dvh;
-  overflow-y: auto;
-  padding: 12px 12px 20px;
-  background: var(--color-overlay);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  box-shadow: 0 -18px 48px rgb(0 0 0 / 0.5);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.pf-sheet-backdrop {
+.pf-scrim {
   position: fixed;
   inset: 0;
-  z-index: 59;
+  z-index: 69;
   background: rgb(0 0 0 / 0.5);
+}
+
+/* a panel takes the focus when it opens; the ring is for its controls */
+.pf-layer > :is(.pf-keysheet, .pf-morph-sheet):focus-visible {
+  outline: 0;
+}
+
+/* the phone's sheet (morph-sheet.tsx): a card clear of the edges, drawn over the page it steps back from. Under the
+   forms (47) and menus (50) that open from it */
+.pf-morph-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  background: rgb(0 0 0 / 0.55);
+}
+.pf-morph-sheet {
+  position: fixed;
+  inset: auto 8px max(8px, env(safe-area-inset-bottom)) 8px;
+  z-index: 46;
+  max-height: 82dvh;
+  overflow: hidden;
+  background: var(--color-overlay);
+  outline: 0;
+  display: flex;
+  flex-direction: column;
+  will-change: transform, clip-path;
+}
+.pf-morph-scrim[data-closing],
+.pf-morph-sheet[data-closing] {
+  pointer-events: none;
+}
+.pf-morph-row {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.pf-morph-body {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pf-morph-grab {
+  flex: none;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+.pf-morph-grab::before {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--color-raised-hover);
+}
+.pf-morph-nav .pf-morph-body {
+  padding: 0 12px 16px;
+  gap: 2px;
+}
+.pf-morph-nav li > :is(a, button) > span {
+  height: 40px;
+}
+.pf-morph-sheet .pf-peek-col {
+  position: static;
+  width: auto;
+  max-height: none;
+  margin: 0;
+  overflow: visible;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.pf-morph-sheet .pf-peek-top {
+  touch-action: none;
+}
+.pf-morph-sheet .pf-peek-activity {
+  overflow: visible;
+}
+
+/* tabs: the chosen one's fill is an element of its own, so it can slide (view-tabs.tsx) */
+.pf-viewtabs {
+  display: flex;
+  gap: 6px;
+}
+/* the group is one layer: the fill sits under every label, the one it leaves and the one it reaches */
+.pf-viewtabs,
+.pf-tabs {
+  isolation: isolate;
+}
+.pf .vt[data-pill] {
+  position: relative;
+}
+.pf .vt[data-pill][data-active="true"] {
+  background: transparent;
+}
+.pf-tab-pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-sm);
+  background: var(--color-raised);
+}
+
+.pf-details-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.pf-details-btn rect {
+  transform-origin: right;
+  transform-box: fill-box;
+  transform: scaleX(0.28);
+  transition: transform var(--m-peek) var(--m-spring-surface);
+}
+.pf-details-btn[aria-expanded="true"] rect {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-details-btn rect {
+    transition: none;
+  }
+}
+@media (max-width: 899px) {
+  /* a phone has no column: what it holds is on the page, or is the page */
+  .pf-side-slot {
+    display: contents;
+  }
+  .pf .pf-details-btn,
+  .pf-thread-close {
+    display: none;
+  }
+  .pf-side-slot > .pf-thread,
+  .pf-side-slot > .pf-client-side {
+    width: auto;
+    height: auto;
+  }
+}
+
+/* a list's cursor (cursor.tsx): the tone behind the row, and Linear's tick at its left */
+.pf-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: -1;
+  opacity: 0;
+  background: var(--color-raised);
+  pointer-events: none;
+}
+.pf-scroll > .pf-cursor::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  width: 3px;
+  height: 14px;
+  margin-top: -7px;
+  border-radius: 2px;
+  background: var(--color-ink);
+}
+.pf-cmd-list > .pf-cursor {
+  left: 6px;
+  right: 6px;
+  border-radius: var(--radius-sm);
+}
+.pf .pf-cmd-list .cmi[data-state="selected"] {
+  background: transparent;
+}
+
+/* the loading state (states.tsx), from the Doop SkeletonRow */
+.skr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 20px 0 24px;
+}
+.skr > span:not(.sksp) {
+  flex: none;
+  border-radius: 4px;
+  background: var(--color-raised);
+}
+.skr > .skg {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+}
+.skr > .skt {
+  width: 96px;
+  height: 10px;
+  background: var(--color-raised-hover);
+}
+.skr > .sks {
+  width: 240px;
+  height: 10px;
+  flex-shrink: 1;
+}
+.sksp {
+  flex: 1;
+}
+.skr > .skm {
+  width: 36px;
+  height: 8px;
+}
+.skr[data-length="b"] > .skt {
+  width: 120px;
+}
+.skr[data-length="b"] > .sks {
+  width: 180px;
+}
+.skr[data-length="c"] > .skt {
+  width: 72px;
+}
+.skr[data-length="c"] > .sks {
+  width: 290px;
+}
+.skr[data-length="d"] > .skt {
+  width: 108px;
+}
+.skr[data-length="d"] > .sks {
+  width: 210px;
+}
+.skr[data-kind="group"] {
+  height: 34px;
+  background: var(--color-overlay);
+}
+.skr[data-kind="group"] > .sks {
+  width: 12px;
+}
+.skr[data-kind="group"] > .skm {
+  width: 72px;
+}
+/* a page or list with nothing in it, or that didn't load: the notice sits in the middle of the space it has */
+.pf-notice {
+  flex: 1;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 0 24px 96px;
+}
+.pf .snm {
+  color: var(--color-ink-3);
+}
+
+/* every key, by where it works (admin/shortcuts.tsx, Doop "shortcut sheet") */
+.pf-keysheet {
+  position: fixed;
+  z-index: 70;
+  inset: 0;
+  margin: auto;
+  width: min(760px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  padding: 14px 22px 26px;
+}
+.pf-keysheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+}
+.pf-keysheet-head h2 {
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+.pf-keysheet-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0 40px;
+}
+.pf-keysheet section {
+  margin-top: 18px;
+}
+.pf-keysheet .sl {
+  padding-left: 0;
+}
+.pf-keysheet dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  font-size: var(--text-base);
+  color: var(--color-ink-1);
+}
+.pf-keysheet dd {
+  display: flex;
+  gap: 4px;
 }
 
 /* group headers stay at the top of the scroll area while their rows pass under them */
@@ -165,6 +444,12 @@
   color: var(--color-ink-2);
   font-size: var(--text-base);
   flex: none;
+}
+.pf-peek-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 .pf-peek-title {
   padding: 8px 20px 0;
@@ -393,13 +678,6 @@
     z-index: 5;
     box-shadow: 0 -18px 48px rgb(0 0 0 / 0.5);
   }
-  .pf-peek-col.pf-peek {
-    transform: translateY(var(--m-sheet-rise));
-    transition-duration: var(--m-sheet);
-  }
-  .pf-peek-col.pf-peek[data-open="true"] {
-    transform: none;
-  }
 }
 @media (max-width: 767px) {
   .pf-main {
@@ -437,6 +715,23 @@
   .pf-bulk {
     bottom: 12px;
   }
+  /* a finger needs 44px: rows grow to it, icon buttons and tabs reach past what they draw */
+  .pf .lr {
+    height: 44px;
+  }
+  .pf .ib,
+  .pf .vt {
+    position: relative;
+  }
+  .pf .ib::after,
+  .pf .vt::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+  }
+  .pf .ib::after {
+    inset: -8px;
+  }
 }
 
 /* rows scroll under the sticky group header, so the cursor scrolls them clear of it */
@@ -456,13 +751,14 @@
 }
 
 /* ---- A1 Inbox: the list beside the thread (Doop frame "A1 Inbox") ------------------------------- */
-.pf-inbox-list {
-  width: 560px;
-  flex: none;
-}
-.pf-thread {
+/* the list has the page until something is open; then it is 560px and the thread has the rest */
+.pf-inbox {
   flex: 1;
   min-width: 0;
+  display: flex;
+  container-type: inline-size;
+}
+.pf-thread {
   margin: 8px;
   background: var(--color-overlay);
   border-radius: var(--radius-lg);
@@ -516,6 +812,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 8px 24px 16px;
+}
+.pf-thread-entries {
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -601,6 +899,8 @@
     display: none;
   }
   .pf-thread {
+    flex: 1;
+    min-width: 0;
     margin: 0;
     border-radius: 0;
   }
@@ -628,9 +928,10 @@
 }
 
 /* ---- Client page (A3): title row with tabs, the body, the properties column ---------------------- */
-/* From 1200px the page and its column are the work area's two flex children. Below that the column goes under the
-   page and they scroll as one. The title row and the builder answer to the page's own width, which also changes
-   with the sidebar's fold and the column, so they never run into either. */
+/* The page and its column are the work area's two flex children. The overview's column is closed until something
+   opens it (side-panel.tsx) and pushes in beside the page down to 900px. The proposal's is always there, so below
+   1200px it goes under the page and they scroll as one, as both do on a phone. The title row and the builder answer
+   to the page's own width, which also changes with the sidebar's fold and the column, so they never run into either. */
 .pf-client {
   display: contents;
 }
@@ -679,7 +980,8 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 28px 40px 48px;
+  /* reads at most 960px wide, from the left, so opening the details moves nothing it doesn't have to */
+  padding: 28px max(40px, 100% - 960px) 48px 40px;
 }
 .pf-client-headline {
   font-size: var(--text-xl);
@@ -690,6 +992,13 @@
   text-wrap: balance;
 }
 .pf-client-status {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-family: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
   margin-top: 10px;
   display: flex;
   align-items: center;
@@ -791,6 +1100,18 @@
     box-shadow: none;
   }
 }
+@media (min-width: 900px) and (max-width: 1199px) {
+  .pf-client:has(> .pf-side-slot) {
+    display: contents;
+  }
+  .pf-client:has(> .pf-side-slot) .pf-client-body {
+    overflow-y: auto;
+  }
+  .pf-side-slot > .pf-client-side.pf-peek-col {
+    width: 360px;
+    margin: 8px;
+  }
+}
 @container client-page (max-width: 799px) {
   .pf-crumb,
   .pf-crumb-sep,
@@ -830,6 +1151,7 @@
   .pf-client-tabs {
     order: 1;
     flex-basis: 100%;
+    /* back past the fold or menu button above, to line up with the page's text */
     margin-left: -38px;
   }
   .pf-client .pf-client-body {
@@ -864,8 +1186,8 @@
   display: flex;
   flex-direction: column;
 }
-@media (max-width: 767px) {
-  /* the fact goes under the name on a phone; the date stays on the name's line */
+@container client-page (max-width: 599px) {
+  /* the fact goes under the name on a narrow page; the date stays on the name's line */
   .pf-lifecycle .lc {
     flex-wrap: wrap;
     row-gap: 2px;
@@ -1367,9 +1689,6 @@
 
 /* ---- Command menu (Cmd K, the Doop frame "A4 Command menu"): a panel high on the page over the dimmed
    app. The input carries no edge of its own: the panel is the field. ------------------------------------- */
-.pf-cmd-backdrop {
-  z-index: 69;
-}
 .pf-cmd {
   position: fixed;
   z-index: 70;
@@ -1401,6 +1720,8 @@
   color: var(--color-ink-3);
 }
 .pf-cmd-list {
+  position: relative;
+  isolation: isolate;
   max-height: min(480px, calc(100dvh - max(48px, 12vh) - 100px));
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -1461,6 +1782,8 @@
 
 /* the toast: one at a time, bottom centre, on the popover surface */
 .pf-toasts {
+  display: grid;
+  justify-items: center;
   position: fixed;
   left: 50%;
   bottom: 24px;
@@ -1474,7 +1797,12 @@ body:has(.pf-thread) .pf-toasts {
   bottom: 124px;
 }
 .pf-toast {
-  padding: 10px 14px;
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 14px;
   font-size: var(--text-base);
   color: var(--color-ink-1);
   border-radius: var(--radius-md);
@@ -1488,9 +1816,11 @@ body:has(.pf-thread) .pf-toasts {
   transform: translateY(var(--m-rise));
 }
 
-/* one at a time: a newer toast takes the older one's place */
-.pf-toast[data-limited] {
-  display: none;
+.pf-toast .dim {
+  color: var(--color-ink-3);
+}
+.pf-toast .btn {
+  margin: 0 -8px 0 4px;
 }
 
 /* the owner picker's Nobody: an empty avatar-sized space so the names line up */
@@ -1527,23 +1857,10 @@ body:has(.pf-thread) .pf-toasts {
   outline: 0;
 }
 
-/* a toast that can be taken back: the words, then Undo */
-.pf-toast[data-undo] {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 6px 6px 14px;
-}
-
 /* ---- Forms over the page (New request, Contact): the Doop frame "A8 Record payment" ---------------- */
 /* under .pf-layer (50), so the form's own menus open above it */
-.pf-form-backdrop {
+.pf-form-scrim {
   z-index: 47;
-  transition: opacity var(--m-overlay-open) linear;
-}
-.pf-form-backdrop[data-starting-style],
-.pf-form-backdrop[data-ending-style] {
-  opacity: 0;
 }
 .pf-form {
   position: fixed;
@@ -1557,7 +1874,6 @@ body:has(.pf-thread) .pf-toasts {
   overflow-y: auto;
   padding: 20px 24px;
   box-shadow: 0 24px 64px rgb(0 0 0 / 0.5);
-  transform-origin: top center;
 }
 .pf-form-head {
   display: flex;
@@ -1617,19 +1933,6 @@ body:has(.pf-thread) .pf-toasts {
   }
 }
 
-/* nothing in the list: the notice sits in the middle of the space the rows would fill */
-.pf-notice {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 100%;
-  padding: 0 24px 96px;
-}
-/* with no thread beside it the Inbox's list takes the whole work area */
-.pf-inbox-list[data-alone="true"] {
-  width: auto;
-  flex: 1;
-}
 /* a reply whose email didn't go: said under it, with Try again beside the words */
 .pf .msg[data-pf="Message"][data-state="failed"] .mv {
   display: flex;
@@ -2136,12 +2439,24 @@ body:has(.pf-thread) .pf-toasts {
   cursor: default;
 }
 
-/* C8: the ask sheet, as wide as the page's column */
-.pf-ask.pf-sheet {
+/* C8: the ask sheet, up from the bottom and as wide as the page's column; under .pf-layer (50) for its own menu */
+.pf-ask-scrim {
+  z-index: 47;
+}
+.pf-ask {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 48;
   max-width: 600px;
+  max-height: 85dvh;
   margin: 0 auto;
   padding: 8px 16px 40px;
-  gap: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-overlay);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow: 0 -18px 48px rgb(0 0 0 / 0.5);
 }
 .pf-ask-grab {
   align-self: center;

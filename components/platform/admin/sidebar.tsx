@@ -162,6 +162,13 @@ export function NavList({ onNavigate, counts, rail = false }: { onNavigate?: () 
   // in the rail a group's pages are hidden, so the group carries the selection
   const selected = rail ? (groupOf(current)?.id ?? current) : current;
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set([groupOf(current)?.id].filter((v): v is string => !!v)));
+  // landing on a page inside a folded group (G then a key, Cmd K) unfolds it, so the current page always shows
+  const [at, setAt] = useState(current);
+  if (at !== current) {
+    setAt(current);
+    const group = groupOf(current)?.id;
+    if (group && !open.has(group)) setOpen(new Set([...open, group]));
+  }
   const toggle = (id: string) =>
     setOpen((o) => {
       const next = new Set(o);
@@ -308,7 +315,7 @@ function RowBody({
   return (
     <span
       className={cn(
-        "relative flex h-7 items-center gap-2.5 rounded-md px-2 text-[13px] transition-colors duration-150",
+        "relative flex h-7 items-center gap-2.5 rounded-md px-2 text-[13px] transition-colors duration-150 ease-[cubic-bezier(0.25,0.46,0.45,0.94)] group-hover/row:duration-0",
         indent && "pl-[46px]",
         active ? "text-ink" : "text-faint group-hover/row:bg-tile-hover group-hover/row:text-ink-1",
       )}
@@ -403,7 +410,7 @@ function Caret({ open }: { open: boolean }) {
     <svg
       viewBox="0 0 256 256"
       aria-hidden
-      className={cn("size-2.5 shrink-0 fill-ink-3 transition-transform duration-300 ease-expo", open && "rotate-90")}
+      className={cn("size-2.5 shrink-0 fill-ink-3 transition-transform duration-300 ease-expo motion-reduce:transition-none", open && "rotate-90")}
     >
       {/* Phosphor CaretRight, fill */}
       <path d="M181.66,133.66l-80,80A8,8,0,0,1,88,208V48a8,8,0,0,1,13.66-5.66l80,80A8,8,0,0,1,181.66,133.66Z" />
