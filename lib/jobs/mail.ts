@@ -12,7 +12,8 @@ export class MailFailed extends Schema.TaggedError<MailFailed>()("MailFailed", {
   retryable: Schema.Boolean,
 }) {}
 
-export type Email = { from: string; to: string[]; subject: string; html: string; text: string };
+/** Resend's own field names. `reply_to` is where an answer goes when it isn't `from`. */
+export type Email = { from: string; to: string[]; reply_to?: string; subject: string; html: string; text: string };
 
 export class Mailer extends Context.Service<
   Mailer,

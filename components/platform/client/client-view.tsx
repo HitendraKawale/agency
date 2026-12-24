@@ -1,14 +1,14 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import Link from "next/link";
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
 import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
-import { ClientViewProp, shareAction, shareLabel } from "@/components/platform/client-share";
+import { ClientViewProp, ContactValue, shareAction, shareLabel } from "@/components/platform/client-share";
+import { ContactForm } from "@/components/platform/contact-form";
 import { pfPortal } from "@/components/platform/fonts";
-import { Icon } from "@/components/platform/icon";
-import { ActivityItem, Avatar, Chip, Kbd, ProjectIcon, PropRow } from "@/components/platform/primitives";
+import { ActivityItem, Avatar, Chip, Kbd, PropRow } from "@/components/platform/primitives";
+import { ClientHead } from "@/components/platform/client/client-head";
 import { EstimateView } from "@/components/platform/client/estimate-view";
 import { MoneyView } from "@/components/platform/client/money-view";
 import { useAgentTurns, WorkView } from "@/components/platform/client/work-view";
@@ -16,20 +16,20 @@ import { ScopeView } from "@/components/platform/scope-view";
 import { LifecycleStep, PhaseRow, UpdateComposer, WaitingCard } from "@/components/platform/project";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { health as healthWords, UpdatePost } from "@/components/platform/thread";
-import { clientTabs, type ClientOverview, type ClientTab, type ProjectUpdate, type WaitingAction, type WaitingItem } from "@/lib/platform/client";
+import type { ClientOverview, ClientTab, ProjectUpdate, WaitingAction, WaitingItem } from "@/lib/platform/client";
 import { acknowledge } from "@/lib/platform/fake-server";
 import type { Command } from "@/lib/platform/commands";
 import { invoiceSlug, invoiceStatus, invoiceTotals, type Issuer } from "@/lib/platform/invoice";
 import { useRegisterPageCommands } from "@/lib/platform/page-commands";
 import { lifecyclePosition, lifecycleSteps } from "@/lib/platform/lifecycle";
 import { toggleFavorite, useFavorites } from "@/lib/platform/favorites";
-import { agoLabel, daysBetween, formatRupees } from "@/lib/platform/format";
+import { agoLabel, daysBetween, firstName, formatRupees } from "@/lib/platform/format";
 import { activityKey, stepGlyph, stepLabel, type Crew, type PipelineRow } from "@/lib/platform/pipeline";
+import { gstWord } from "@/lib/platform/tax";
 import { applyToRow, type ProjectChange } from "@/lib/projects/change";
 import { toast } from "@/components/platform/toast";
 import { DetailsButton, SidePanel } from "@/components/platform/side-panel";
 import { useIsPhone, useKey } from "@/components/platform/use-key";
-import { LinkTabs } from "@/components/platform/view-tabs";
 
 type Props = {
   row: PipelineRow;
@@ -42,11 +42,6 @@ type Props = {
   /** on Postgres: sharing with the client is saved (the Pipeline's edit, lib/projects/edit.ts); the fixtures are read-only */
   live: boolean;
 };
-
-/** "Dr. Priya Shetty" is Priya in a sentence. */
-function firstName(name: string): string {
-  return name.replace(/^(Dr|Mr|Mrs|Ms)\.?\s+/, "").split(" ")[0] ?? name;
-}
 
 /**
  * The Client page (A3, an Object page): the title row with its four tabs, the body, and the properties column
@@ -69,6 +64,10 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
       if (!result.ok) toast(result.message);
     });
   };
+
+  // the contact form, mounted anew each time so it starts from the contact as it is
+  const [contact, setContact] = useState({ open: false, key: 0 });
+  const editContact = () => setContact((c) => ({ open: true, key: c.key + 1 }));
 
   const favorites = useFavorites();
   const favorite = favorites.some((f) => f.id === row.id);
@@ -177,6 +176,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
       });
     }
     if (shareKind) commands.push({ id: `page-${shareKind}`, group, label: shareLabel[shareKind], lead: { kind: "icon", name: "user" }, run: { kind: "page", id: shareKind } });
+    if (live) commands.push({ id: "page-contact", group, label: "Edit contact", lead: { kind: "icon", name: "mail" }, run: { kind: "page", id: "contact" } });
     commands.push({
       id: "page-favorite",
       group,
@@ -186,35 +186,19 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
       run: { kind: "page", id: "favorite" },
     });
     return { group, commands, hides: [`client-${row.id}`, ...(overdue ? [`invoice-${overdue.number}`] : [])] };
-  }, [row.id, row.name, draft.health, phase, waitingKey, agent.approveLabel, agent.waiting?.reviewer, overdue, overdueTotal, overdueDays, favorite, todayIso, shareKind]);
+  }, [row.id, row.name, draft.health, phase, waitingKey, agent.approveLabel, agent.waiting?.reviewer, overdue, overdueTotal, overdueDays, favorite, todayIso, shareKind, live]);
   useRegisterPageCommands(pageCommands, (id) => {
     if (id === "post-update") write();
     else if (id === "approve" && waitingKey) agent.approve(waitingKey);
     else if (id === "favorite") pin();
+    else if (id === "contact") editContact();
     else if (id === "share" || id === "unshare") edit({ kind: id });
   });
 
   return (
     <div className="pf-client">
       <section className="pf-page">
-        <header className="pf-head">
-          <Link href="/admin/pipeline" className="pf-crumb">
-            Pipeline
-          </Link>
-          <span className="pf-crumb-sep">
-            <Icon name="chevron" />
-          </span>
-          <h1 className="pf-client-name">
-            <ProjectIcon src={row.favicon} size="xs" />
-            {row.name}
-          </h1>
-          <LinkTabs
-            label="Client"
-            className="pf-client-tabs"
-            active={tab}
-            tabs={clientTabs.map((x) => ({ id: x.id, label: x.label, href: x.id === "overview" ? `/admin/clients/${row.id}` : `/admin/clients/${row.id}?tab=${x.id}` }))}
-          />
-          <span className="pf-grow" />
+        <ClientHead row={row} tab={tab}>
           <Menu.Root>
             <Menu.Trigger render={<IconButton icon="more" label="More" />} />
             <Menu.Portal>
@@ -223,6 +207,11 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
                   {share && (
                     <Menu.Item className="menu-item" onClick={() => edit({ kind: share.kind })}>
                       <span className="grow">{share.label}</span>
+                    </Menu.Item>
+                  )}
+                  {live && (
+                    <Menu.Item className="menu-item" onClick={editContact}>
+                      <span className="grow">Edit contact</span>
                     </Menu.Item>
                   )}
                   {live && (
@@ -242,7 +231,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
             Post update
           </Button>
           <DetailsButton open={details} onToggle={toggleDetails} />
-        </header>
+        </ClientHead>
 
         {tab === "overview" ? (
           <div className="pf-client-body">
@@ -324,7 +313,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
             ) : (
               <>
                 <span className="mono">{formatRupees(row.valuePaise)}</span>
-                <span className="dim">+ GST</span>
+                <span className="dim">{live ? gstWord : "+ GST"}</span>
               </>
             )}
           </PropRow>
@@ -348,8 +337,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
             )}
           </PropRow>
           <PropRow label="Contact">
-            {row.contact.name}
-            {row.contact.role && <span className="dim">{row.contact.role}</span>}
+            <ContactValue row={row} onEdit={live ? editContact : undefined} />
           </PropRow>
           <ClientViewProp row={row} />
         </div>
@@ -396,6 +384,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
         )}
       </aside>
       </SidePanel>
+      {contact.key > 0 && <ContactForm key={contact.key} row={row} open={contact.open} onOpenChange={(open) => setContact((c) => ({ ...c, open }))} />}
     </div>
   );
 }

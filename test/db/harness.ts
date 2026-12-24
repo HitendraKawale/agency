@@ -8,7 +8,7 @@ import { createLocalDatabase, dropLocalDatabase, localUrl, startLocal } from "@/
 import { migrateDatabase } from "@/lib/db/migrate";
 import { Mailer } from "@/lib/jobs/mail";
 
-export type Sent = { subject: string; text: string; idempotencyKey: string };
+export type Sent = { from: string; to: string[]; reply_to?: string; subject: string; text: string; idempotencyKey: string };
 
 export async function startHarness() {
   startLocal();
@@ -26,8 +26,8 @@ export async function startHarness() {
     req.on("end", () => {
       const status = answers.shift() ?? 200;
       if (status === 200) {
-        const email = JSON.parse(body) as { subject: string; text: string };
-        sent.push({ subject: email.subject, text: email.text, idempotencyKey: String(req.headers["idempotency-key"]) });
+        const email = JSON.parse(body) as Omit<Sent, "idempotencyKey">;
+        sent.push({ ...email, idempotencyKey: String(req.headers["idempotency-key"]) });
       }
       res.writeHead(status, { "content-type": "application/json" }).end("{}");
     });

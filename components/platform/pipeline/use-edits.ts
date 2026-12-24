@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useLayoutEffect, useRef } from "react";
-import { editProjectAction, type EditResult } from "@/app/(platform)/admin/pipeline/actions";
+import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
 import type { PipelineRow } from "@/lib/platform/pipeline";
 import type { ProjectChange } from "@/lib/projects/change";
+import type { Saved } from "@/lib/server/saved";
 
 export type Edit = { row: PipelineRow; change: ProjectChange };
 
@@ -25,7 +26,7 @@ export function useEdits(served: readonly PipelineRow[]) {
   const waiting = useRef(new Map<string, number>());
 
   const send = useCallback(
-    async ({ row, change }: Edit): Promise<EditResult> => {
+    async ({ row, change }: Edit): Promise<Saved<{ rev: number }>> => {
       waiting.current.set(row.id, (waiting.current.get(row.id) ?? 0) + 1);
       const before = queue.current.get(row.id);
       const sent = (async () => {

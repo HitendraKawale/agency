@@ -1,17 +1,32 @@
 import { notFound } from "next/navigation";
 import { EstimateView } from "@/components/platform/client/estimate-view";
 import { SubHeader } from "@/components/platform/portal/parts";
+import { ProposalMoment } from "@/components/platform/portal/proposal/moment";
 import { ScopeView } from "@/components/platform/scope-view";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { clientProject } from "@/lib/platform/fixtures/portal";
+import { portalFixtures } from "@/lib/platform/gate";
+import { openProject } from "@/lib/server/portal";
 
 type Props = { params: Promise<{ project: string }>; searchParams: Promise<{ today?: string }> };
 
 export const metadata = { title: "Proposal" };
 
-/** The client's Proposal page (C4): what the project could earn them, then what they get. */
+/**
+ * The client's Proposal page. On Postgres it opens on whatever is next for them: the whole read, what changed, their
+ * question, our answer, or what happens after signing. Not found until a version is sent. The fixtures
+ * (development) keep the earlier C4 frame.
+ */
 export default async function Proposal({ params, searchParams }: Props) {
-  const [{ project }, { today }] = await Promise.all([params, searchParams]);
+  const [{ project: id }, { today }] = await Promise.all([params, searchParams]);
+  if (portalFixtures(today)) return <FixtureProposal project={id} today={today} />;
+  const { project, viewer } = await openProject(id, "/proposal");
+  if (!project.proposal) notFound();
+  return <ProposalMoment project={project} proposal={project.proposal} viewer={viewer} nowIso={new Date().toISOString()} />;
+}
+
+/** The first C4 frame on the fixtures: what the project could earn them, then what they get. */
+function FixtureProposal({ project, today }: { project: string; today?: string }) {
   const found = clientProject(project, today);
   if (!found) notFound();
   const { row, overview } = found;

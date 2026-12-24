@@ -27,6 +27,7 @@ const columns: { title: string; keys: [string, ...string[]][] }[][] = [
       title: "In the Pipeline",
       keys: [
         ["Move down, up", "J", "K"],
+        ["New request", "C"],
         ["Peek", "Space"],
         ["Open", "↵"],
         ["Select", "X"],

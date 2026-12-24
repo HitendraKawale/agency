@@ -6,12 +6,14 @@
 // leaves it for the next tick. A failure is tried again after 1, 2, 4, 8 minutes (each give or take 20%);
 // the 5th failure, or one that can't get better (a rejected address, a bad key), marks the job dead.
 // Dead jobs stay in the table until `blank redrive <id>` sends them back.
-import { and, asc, eq, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 import { Db, type Database } from "@/lib/db/db";
 import { outbox } from "@/lib/db/schema";
 
 export const MAX_ATTEMPTS = 5;
+/** How long an email to a client waits before it can go, so whoever sent it can undo it. */
+export const UNDO_MS = 10_000;
 const CLAIM_MS = 5 * 60_000;
 
 export type Job = typeof outbox.$inferSelect;
@@ -114,6 +116,28 @@ export const drain = Effect.fn("outbox.drain")(function* <R>(
   }
   return result;
 });
+
+/**
+ * Take back the pending job `key`, in the transaction that undoes its change. False once a drainer has picked it
+ * up: a claimed job is locked, and one that has been tried may have reached the client.
+ */
+export async function stopJob(tx: Pick<Database, "delete">, key: string): Promise<boolean> {
+  const stopped = await tx
+    .delete(outbox)
+    .where(and(eq(outbox.key, key), isNull(outbox.doneAt), isNull(outbox.deadAt), isNull(outbox.lockedUntil), eq(outbox.attempts, 0)))
+    .returning({ id: outbox.id });
+  return stopped.length > 0;
+}
+
+/** Try the dead job `key` again from `now`, in a transaction. False when it isn't dead. */
+export async function reviveJob(tx: Pick<Database, "update">, key: string, now: Date): Promise<boolean> {
+  const again = await tx
+    .update(outbox)
+    .set({ deadAt: null, attempts: 0, lockedUntil: null, runAfter: now })
+    .where(and(eq(outbox.key, key), isNotNull(outbox.deadAt)))
+    .returning({ id: outbox.id });
+  return again.length > 0;
+}
 
 /** Send a dead job back: pending again from now, with its attempts reset. False when `id` isn't dead. */
 export const redrive = Effect.fn("outbox.redrive")(function* (id: number) {

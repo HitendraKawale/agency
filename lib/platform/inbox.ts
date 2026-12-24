@@ -3,6 +3,7 @@
 // in, which group, and the clock labels. The groups are computed, never set by hand.
 import type { GlyphState } from "@/components/platform/status-glyph";
 import { daysBetween, istDate } from "./format";
+import type { Crew } from "./pipeline";
 
 export type Person = { name: string; initials: string };
 
@@ -19,9 +20,14 @@ export type ThreadEntry =
       body: string;
       /** the chip a message is anchored to: a phase, a milestone, an invoice */
       anchor?: string;
-      /** sending: posted here, not yet confirmed by the server. fix and priced: crew pressed F or P on it */
-      state: "sent" | "sending" | "fix" | "priced";
+      /**
+       * sending: posted, and its email hasn't gone yet. failed: the email was refused or ran out of tries.
+       * fix and priced: crew pressed F or P on it
+       */
+      state: "sent" | "sending" | "failed" | "fix" | "priced";
       verdict?: string;
+      /** the stored reply's number, to send it again; fixtures have none */
+      messageId?: number;
     }
   | { kind: "note"; id: string; author: Person; atIso: string; body: string; state: "sent" | "sending" }
   | { kind: "event"; id: string; glyph: GlyphState; text: string; atIso: string };
@@ -49,17 +55,75 @@ export type InboxItem = {
   title: string;
   line: string;
   receivedIso: string;
-  /** a client message must be answered by this time (4 working hours); null when no reply is owed */
+  /** a client message must be answered by this time (4 working hours); null when no clock is running */
   replyByIso: string | null;
+  /** a stored client message waiting for our answer: it needs a reply, with how long it has waited, no clock */
+  asks?: boolean;
   threadId: string;
   /** the message in the thread that this item is about; its keys show beneath it */
   messageId?: string;
   spam?: boolean;
+  /** the last reply's email didn't go, so the item is back in the list */
+  unsent?: boolean;
   /** a crew reply (or a fix) has gone out; the item leaves the list once the cursor moves off it */
   answered?: boolean;
+  /** the stored project behind it, sent back with every write (lib/inbox/write.ts); fixtures have none */
+  stored?: {
+    projectId: string;
+    /** the request that opened it, which can be marked spam; null on a project added by hand */
+    requestId: number | null;
+    /** the project's version, for taking it */
+    rev: number;
+    /** where a reply goes */
+    email: string;
+    /** the newest reply in the thread as shown here, so a reply can tell that someone else got there first */
+    lastMessageId: number | null;
+  };
 };
 
-export type InboxData = { items: InboxItem[]; threads: Thread[]; nowIso: string };
+/** `live` is true when the items come from Postgres and writes are saved. */
+export type InboxData = { items: InboxItem[]; threads: Thread[]; crew: Crew[]; nowIso: string; live: boolean };
+
+/**
+ * One write, as the list shows it straight away. `state` is "sending" while the server has it; the fixtures
+ * apply it again with "sent" once their pretend server answers.
+ */
+export type InboxChange =
+  | { kind: "reply" | "note"; itemId: string; entryId: string; body: string; author: Person; atIso: string; state: "sending" | "sent" }
+  | { kind: "take"; itemId: string; ownerId: string; replyByIso: string | null }
+  | { kind: "spam"; itemId: string; spam: boolean }
+  /** P and F, on the message the item is about */
+  | { kind: "verdict"; itemId: string; state: "fix" | "priced"; verdict: string };
+
+/** The inbox with `change` applied. A reply answers its item; a note does not. */
+export function applyToInbox(data: InboxData, change: InboxChange): InboxData {
+  const item = data.items.find((i) => i.id === change.itemId);
+  if (!item) return data;
+  const patch = (p: Partial<InboxItem>) => data.items.map((i) => (i.id === item.id ? { ...i, ...p } : i));
+  const patchThread = (fn: (entries: ThreadEntry[]) => ThreadEntry[]) => data.threads.map((t) => (t.id === item.threadId ? { ...t, entries: fn(t.entries) } : t));
+  switch (change.kind) {
+    case "take":
+      return { ...data, items: patch({ ownerId: change.ownerId, replyByIso: change.replyByIso }) };
+    case "spam":
+      return { ...data, items: patch({ spam: change.spam }) };
+    case "verdict":
+      return {
+        ...data,
+        items: change.state === "fix" ? patch({ answered: true }) : data.items,
+        threads: patchThread((entries) => entries.map((e) => (e.id === item.messageId && e.kind === "message" ? { ...e, state: change.state, verdict: change.verdict } : e))),
+      };
+    case "reply":
+    case "note": {
+      const { entryId: id, author, atIso, body, state } = change;
+      const entry: ThreadEntry = change.kind === "note" ? { kind: "note", id, author, atIso, body, state } : { kind: "message", id, author, crew: true, atIso, body, state };
+      return {
+        ...data,
+        items: change.kind === "reply" ? patch({ answered: true, unsent: false }) : data.items,
+        threads: patchThread((entries) => [...entries.filter((e) => e.id !== id), entry]),
+      };
+    }
+  }
+}
 
 export const inboxViews = [
   { id: "mine", label: "Mine" },
@@ -83,9 +147,10 @@ export type InboxGroupId = (typeof inboxGroups)[number]["id"];
 
 export function groupOf(item: InboxItem): InboxGroupId {
   if (item.spam) return "spam";
+  if (item.unsent) return "reply";
   if (item.ownerId === null) return "unclaimed";
   if (item.kind === "request") return "request";
-  if (item.replyByIso) return "reply";
+  if (item.replyByIso || item.asks) return "reply";
   return "fyi";
 }
 
@@ -137,12 +202,13 @@ const ist = (iso: string) => {
 /** Whole calendar days in India between two instants: 0 for the same day, 1 for yesterday. */
 const daysAgo = (iso: string, nowIso: string) => daysBetween(istDate(new Date(iso)), istDate(new Date(nowIso)));
 
-/** "1h 50m", "2h", "45m". Whole minutes; never negative. */
+/** "1h 50m", "2h", "45m", and "6d" from two days on. Whole minutes; never negative. */
 export function duration(ms: number): string {
   const m = Math.max(0, Math.round(ms / 60_000));
   const h = Math.floor(m / 60);
   const r = m % 60;
   if (h === 0) return `${r}m`;
+  if (h >= 48) return `${Math.floor(h / 24)}d`;
   return r === 0 ? `${h}h` : `${h}h ${r}m`;
 }
 
@@ -163,15 +229,16 @@ export function rowTime(iso: string, nowIso: string): string {
 }
 
 /**
- * The figure on the right of a row. Needs a reply: the time left to answer. Nobody has it and new requests:
- * how long it has waited. For your information: when it happened.
+ * The figure on the right of a row. Needs a reply: the time left to answer, or how long it has waited when no
+ * clock is running. Nobody has it and new requests: how long it has waited. For your information: when it happened.
  */
 export function rowMeta(item: InboxItem, nowIso: string): string {
   if (item.answered) return "Answered";
+  if (item.unsent) return "Not sent";
   const now = Date.parse(nowIso);
   switch (groupOf(item)) {
     case "reply":
-      return duration(Date.parse(item.replyByIso ?? nowIso) - now);
+      return duration(item.replyByIso ? Date.parse(item.replyByIso) - now : now - Date.parse(item.receivedIso));
     case "unclaimed":
     case "request":
       return duration(now - Date.parse(item.receivedIso));

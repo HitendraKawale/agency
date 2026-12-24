@@ -105,17 +105,18 @@
   outline: 0;
 }
 
-/* the phone's sheet (morph-sheet.tsx): a card clear of the edges, drawn over the page it steps back from */
+/* the phone's sheet (morph-sheet.tsx): a card clear of the edges, drawn over the page it steps back from. Under the
+   forms (47) and menus (50) that open from it */
 .pf-morph-scrim {
   position: fixed;
   inset: 0;
-  z-index: 59;
+  z-index: 45;
   background: rgb(0 0 0 / 0.55);
 }
 .pf-morph-sheet {
   position: fixed;
   inset: auto 8px max(8px, env(safe-area-inset-bottom)) 8px;
-  z-index: 60;
+  z-index: 46;
   max-height: 82dvh;
   overflow: hidden;
   background: var(--color-overlay);
@@ -268,7 +269,7 @@
   background: transparent;
 }
 
-/* loading and error states (states.tsx), from the Doop SkeletonRow and StateNotice */
+/* the loading state (states.tsx), from the Doop SkeletonRow */
 .skr {
   display: flex;
   align-items: center;
@@ -331,46 +332,15 @@
 .skr[data-kind="group"] > .skm {
   width: 72px;
 }
+/* a page or list with nothing in it, or that didn't load: the notice sits in the middle of the space it has */
 .pf-notice {
   flex: 1;
+  height: 100%;
   display: grid;
   place-items: center;
   padding: 0 24px 96px;
 }
-.sn {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  max-width: 380px;
-  text-align: center;
-}
-.sng {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-md);
-  background: var(--color-raised);
-}
-.snt {
-  margin-top: 16px;
-  font-size: var(--text-md);
-  font-weight: var(--font-weight-semibold);
-  color: var(--color-ink);
-}
-.snb {
-  margin-top: 6px;
-  font-size: var(--text-base);
-  line-height: var(--leading-normal);
-  color: var(--color-ink-3);
-  text-wrap: pretty;
-}
-.sna {
-  margin-top: 18px;
-}
-.snm {
-  margin-top: 16px;
-  font: var(--text-xs) / 1 var(--font-mono);
+.pf .snm {
   color: var(--color-ink-3);
 }
 
@@ -891,9 +861,12 @@
   color: var(--color-ink-3);
 }
 /* the composer's field is a real textarea; the input border is the one edge the platform draws */
-/* two 16px lines: the field is the frame's 56px with its padding and edge */
+/* two 16px lines: the field is the frame's 56px with its padding and edge; it grows to twelve with what is written */
 .pf .cmpp.pf-ta {
-  height: 32px;
+  height: auto;
+  min-height: 32px;
+  max-height: 192px;
+  field-sizing: content;
   padding: 0;
   border: 0;
   outline: 0;
@@ -955,9 +928,15 @@
 }
 
 /* ---- Client page (A3): title row with tabs, the body, the properties column ---------------------- */
-/* on a desktop the page and its column are the work area's two flex children; on a phone they scroll as one */
+/* The page and its column are the work area's two flex children. The overview's column is closed until something
+   opens it (side-panel.tsx) and pushes in beside the page down to 900px. The proposal's is always there, so below
+   1200px it goes under the page and they scroll as one, as both do on a phone. The title row and the builder answer
+   to the page's own width, which also changes with the sidebar's fold and the column, so they never run into either. */
 .pf-client {
   display: contents;
+}
+.pf-client .pf-page {
+  container: client-page / inline-size;
 }
 .pf-crumb {
   font-size: var(--text-md);
@@ -977,9 +956,19 @@
   align-items: center;
   gap: 8px;
   margin-right: 14px;
+  min-width: 0;
   white-space: nowrap;
 }
+.pf-client-name > span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pf-client .pf-head .btn {
+  flex: none;
+}
 .pf-client-tabs {
+  flex: none;
   display: flex;
   gap: 6px;
 }
@@ -1092,7 +1081,7 @@
   flex-direction: column;
   gap: 14px;
 }
-@media (max-width: 899px) {
+@media (max-width: 1199px) {
   .pf-client {
     display: block;
     flex: 1;
@@ -1101,7 +1090,6 @@
   }
   .pf-client .pf-client-body {
     overflow: visible;
-    padding: 20px 16px 24px;
   }
   .pf-client-side.pf-peek-col {
     position: static;
@@ -1112,12 +1100,40 @@
     box-shadow: none;
   }
 }
-@media (max-width: 899px) {
+@media (min-width: 900px) and (max-width: 1199px) {
+  .pf-client:has(> .pf-side-slot) {
+    display: contents;
+  }
+  .pf-client:has(> .pf-side-slot) .pf-client-body {
+    overflow-y: auto;
+  }
+  .pf-side-slot > .pf-client-side.pf-peek-col {
+    width: 360px;
+    margin: 8px;
+  }
+}
+@container client-page (max-width: 799px) {
   .pf-crumb,
-  .pf-crumb-sep {
+  .pf-crumb-sep,
+  .pf-head .pf-wide {
     display: none;
   }
-  /* the name, More and Post update share the first row; the tabs take a row of their own below */
+}
+/* "Not saved, Try again" needs more room than "Saved", and so do three actions: the crumb gives it up before the
+   client's name does */
+@container client-page (max-width: 899px) {
+  .pf-head:is(:has(.pf-save[role="alert"]), :has(> .btn ~ .btn ~ .btn)) :is(.pf-crumb, .pf-crumb-sep),
+  .pf-head:has(> .btn ~ .btn ~ .btn) a.btn .pf-wide {
+    display: none;
+  }
+}
+@container client-page (max-width: 479px) {
+  .pf-head .pf-roomy {
+    display: none;
+  }
+}
+/* the name and the actions share the first row, the name giving way; the tabs take a row of their own below */
+@container client-page (max-width: 679px) {
   .pf-client .pf-head {
     flex-wrap: wrap;
     height: auto;
@@ -1126,18 +1142,20 @@
     padding-bottom: 6px;
     overflow-x: visible;
   }
+  .pf-client .pf-head .pf-client-name {
+    flex: 1 1 0;
+  }
   .pf-client .pf-head .pf-grow {
-    flex: 1;
+    display: none;
   }
   .pf-client-tabs {
     order: 1;
     flex-basis: 100%;
-    margin-left: -10px;
-  }
-}
-@media (max-width: 767px) {
-  .pf-client-tabs {
+    /* back past the fold or menu button above, to line up with the page's text */
     margin-left: -38px;
+  }
+  .pf-client .pf-client-body {
+    padding: 20px 16px 24px;
   }
 }
 
@@ -1168,8 +1186,8 @@
   display: flex;
   flex-direction: column;
 }
-@media (max-width: 767px) {
-  /* the fact goes under the name on a phone; the date stays on the name's line */
+@container client-page (max-width: 599px) {
+  /* the fact goes under the name on a narrow page; the date stays on the name's line */
   .pf-lifecycle .lc {
     flex-wrap: wrap;
     row-gap: 2px;
@@ -1785,6 +1803,10 @@
   width: max-content;
   max-width: calc(100vw - 32px);
 }
+/* the Inbox has its composer down there */
+body:has(.pf-thread) .pf-toasts {
+  bottom: 124px;
+}
 .pf-toast {
   grid-area: 1 / 1;
   display: flex;
@@ -1844,6 +1866,785 @@
    arrow keys reach them, so the popup draws no ring of its own */
 .pf .pop[role="menu"]:focus-visible {
   outline: 0;
+}
+
+/* ---- Forms over the page (New request, Contact): the Doop frame "A8 Record payment" ---------------- */
+/* under .pf-layer (50), so the form's own menus open above it */
+.pf-form-scrim {
+  z-index: 47;
+}
+.pf-form {
+  position: fixed;
+  z-index: 48;
+  top: max(16px, 12vh);
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: min(480px, calc(100vw - 32px));
+  max-height: calc(100dvh - max(16px, 12vh) - 16px);
+  overflow-y: auto;
+  padding: 20px 24px;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.5);
+}
+.pf-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  margin-right: -6px;
+}
+.pf-form-head h2 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+.pf-form-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  margin-top: 16px;
+}
+.pf-form-wide,
+.pf-form-note,
+.pf-form .pf-fd-area {
+  grid-column: 1 / -1;
+}
+.pf-form-note {
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.pf .pf-fd-area .fdb {
+  height: 84px;
+  padding: 0;
+}
+.pf .pf-fd-area .fdv {
+  padding: 7px 10px;
+  line-height: 18px;
+  resize: none;
+}
+.pf-form-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 20px;
+}
+.pf-form-foot p {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--text-sm);
+  color: var(--color-ink-1);
+}
+@media (max-width: 480px) {
+  .pf-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* a reply whose email didn't go: said under it, with Try again beside the words */
+.pf .msg[data-pf="Message"][data-state="failed"] .mv {
+  display: flex;
+}
+.pf .msg[data-pf="Message"][data-state="failed"] .mv::before {
+  background: var(--color-state-bad);
+}
+/* what people really send has line breaks and long links */
+.pf .msg[data-pf="Message"] .mb {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* on a phone the header scrolls sideways; its one action stays in reach, shortened */
+@media (max-width: 767px) {
+  .pf-head [data-head-action] {
+    position: sticky;
+    right: 0;
+    flex: none;
+  }
+  .pf-head [data-head-action] .pf-wide,
+  .pf-head [data-head-action] .bk {
+    display: none;
+  }
+}
+
+/* ---- A5 Proposal builder: the outline, the section being written, the properties column ------------ */
+.pf-build {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.pf-outline {
+  width: 268px;
+  flex: none;
+  padding: 20px 8px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+}
+.pf button.ni {
+  border: 0;
+  text-align: left;
+}
+.pf button.ni:not(:hover, [data-active="true"]) {
+  background: transparent;
+}
+/* a section with something still to finish */
+.pf-outline-gap {
+  width: 6px;
+  height: 6px;
+  margin-right: 4px;
+  border-radius: var(--radius-full);
+  background: var(--color-state-attention);
+}
+.pf-build-main {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 24px 28px 48px 12px;
+}
+.pf-build-title {
+  padding-left: 24px;
+  font-size: var(--text-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+  color: var(--color-ink);
+}
+.pf-build-sub {
+  margin-top: 8px;
+  padding: 0 20px 0 24px;
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+.pf-build-groups {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.pf-build-rows {
+  margin-top: 4px;
+}
+.pf-build-sub + .pf-build-rows {
+  margin-top: 14px;
+}
+/* a row at rest is one button */
+.pf button.sl {
+  width: 100%;
+  border: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.pf button.sl:not(:hover) {
+  background: transparent;
+}
+.pf .sl .sln {
+  overflow-wrap: anywhere;
+}
+/* a value in words: "Included", "6 Oct to 24 Oct" */
+.pf .sl .slp[data-words]::before {
+  content: none;
+}
+.pf .sl .slp[data-words] {
+  font-family: var(--font-sans);
+  color: var(--color-ink-3);
+}
+/* the open row's boxes hold real inputs */
+.pf .sl[data-state="editing"] :is(.slt, .slp, .sln):focus-within {
+  border-color: var(--color-ink-4);
+}
+.pf .sl[data-state="editing"] :is(input, textarea):not(.fdv) {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.pf .sl[data-state="editing"] .slt input {
+  font-weight: var(--font-weight-medium);
+}
+.pf .sl[data-state="editing"] .slp input {
+  text-align: right;
+}
+.pf .sl[data-state="editing"] .sln textarea {
+  min-height: 38px;
+  line-height: var(--leading-normal);
+  field-sizing: content;
+  resize: none;
+}
+.pf .sl[data-state="editing"] ::placeholder {
+  color: var(--color-ink-3);
+}
+.pf-edit-tools {
+  display: flex;
+  align-items: center;
+  margin: 2px 0 -4px -10px;
+}
+.pf-edit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 132px;
+  gap: 8px;
+}
+.pf-edit-grid[data-cols="first"] {
+  grid-template-columns: minmax(0, 1fr) 92px;
+}
+.pf-edit-grid[data-cols="payment"] {
+  grid-template-columns: minmax(0, 1fr) 92px 132px;
+}
+.pf-edit-grid[data-cols="dates"] {
+  grid-template-columns: minmax(0, 1fr) 132px 132px;
+}
+.pf-edit-grid[data-cols="monthly"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pf-monthly {
+  padding: 12px 20px 8px 24px;
+}
+.pf .fdv[type="date"] {
+  color-scheme: dark;
+}
+.pf .fdv[type="date"]::-webkit-calendar-picker-indicator {
+  margin: 0;
+  opacity: 0.5;
+}
+.pf-amount .fdb::before {
+  content: "₹";
+  color: var(--color-ink-3);
+}
+/* "Add a line" starts where the rows' words do: 24px less the button's own 10 */
+.pf-add {
+  padding: 6px 14px;
+}
+.pf-build-groups > .pf-add {
+  padding-top: 0;
+}
+.pf-build-warn {
+  padding: 6px 20px 6px 24px;
+  font-size: var(--text-base);
+  color: var(--color-state-attention);
+}
+.pf-build-fields {
+  margin-top: 22px;
+  padding: 0 20px 0 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.pf-build .pf-fd-area .fdb {
+  height: auto;
+}
+.pf-build .pf-fd-area .fdv {
+  min-height: 84px;
+  field-sizing: content;
+}
+.pf-valid {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+.pf-valid .fd {
+  width: 180px;
+}
+.pf-save {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+  white-space: nowrap;
+}
+.pf-side-rows {
+  gap: 0;
+}
+.pf-side-rows .pf-h {
+  margin-bottom: 4px;
+}
+.pf-client-side .mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.pf-client-side .dim {
+  color: var(--color-ink-3);
+}
+.pf-side-text {
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pf-quiet-link {
+  text-decoration: none;
+}
+.pf-quiet-link:hover {
+  color: var(--color-ink-2);
+}
+/* a version that has gone, at the width the client reads it */
+.pf-sent-doc {
+  max-width: 560px;
+}
+.pf-signed {
+  margin-top: 20px;
+  width: 240px;
+}
+@media (max-width: 1199px) {
+  .pf-client .pf-build-main {
+    overflow: visible;
+  }
+  .pf-outline {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    align-self: flex-start;
+  }
+}
+/* no room for the outline beside the section: it becomes a row above it */
+@container client-page (max-width: 799px) {
+  .pf-client .pf-build {
+    flex-direction: column;
+  }
+  .pf-outline {
+    align-self: stretch;
+    width: auto;
+    flex-direction: row;
+    padding: 8px 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    background: var(--color-surface);
+  }
+  .pf-outline .ni {
+    flex: none;
+  }
+  .pf-outline .nic {
+    display: none;
+  }
+  .pf-client .pf-build-main {
+    padding: 16px 0 24px;
+  }
+  .pf-build .pf-build-title,
+  .pf-build .pf-build-sub,
+  .pf-build .pf-build-fields {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .pf-build .sl,
+  .pf-build .gh,
+  .pf-build .pf-monthly,
+  .pf-build .pf-build-warn {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+  .pf-build .pf-add {
+    padding-left: 6px;
+  }
+}
+@container client-page (max-width: 559px) {
+  .pf-edit-grid[data-cols="dates"],
+  .pf-edit-grid[data-cols="payment"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .pf-edit-grid:is([data-cols="dates"], [data-cols="payment"]) > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* ---- A proposal as it is read (C4 reworked), in /c and beside a sent version ------------------------ */
+/* where it stands, and the same thing as a PDF */
+.pf-read-top {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pf-read-top .pf-c-status {
+  margin-top: 0;
+}
+.pf-read-intro {
+  margin-top: 24px;
+  font-size: var(--text-lg);
+  line-height: 1.45;
+  color: var(--color-ink-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pf-read-section {
+  margin-top: 44px;
+}
+.pf-read-section .pf-c-h {
+  margin-bottom: 10px;
+}
+.pf-read .amrt,
+.pf-read .msl,
+.pf-read .phn {
+  overflow-wrap: anywhere;
+}
+/* "Included" isn't a figure */
+.pf .amra[data-words] {
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+.pf-read-phases {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.pf-read-note {
+  margin-top: 8px;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-3);
+  white-space: pre-wrap;
+}
+.pf-read-text,
+.pf-read-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-1);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pf-read-section .lk {
+  margin: 0 -4px;
+}
+
+/* a signature, and the pad it is drawn on */
+.pf-sign-ink {
+  display: block;
+  width: 100%;
+  aspect-ratio: 358 / 148;
+}
+.pf-sign-ink path {
+  fill: none;
+  stroke: var(--color-ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---- The client's proposal: the moments N4 to N8 and signing, C8 and C9 ----------------------------- */
+.pf-c-home {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+.pf-c-num {
+  font-family: var(--font-mono);
+  font-size: 0.93em;
+}
+.pf-c-page.pf-moment {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding-bottom: 0;
+}
+.pf-moment-body {
+  flex: 1;
+  padding: 20px 0 32px;
+}
+.pf-moment-read {
+  flex: 1;
+  padding-bottom: 48px;
+}
+.pf-moment-title {
+  font-size: var(--text-2xl);
+  line-height: 1.12;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-display);
+  color: var(--color-ink);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.pf-moment-status {
+  margin-top: 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: var(--text-md);
+  line-height: 20px;
+  color: var(--color-ink-2);
+}
+.pf-moment-status .sg {
+  margin-top: 3px;
+}
+.pf-moment-h {
+  margin: 28px 0 8px;
+  font-size: var(--text-lg);
+  line-height: 1.3;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+.pf-moment-card {
+  margin-top: 24px;
+  padding: 6px 16px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.pf-moment-same {
+  margin-top: 20px;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-2);
+}
+.pf-moment-links {
+  margin: 12px -4px 0;
+}
+.pf-thread-c {
+  margin-top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.pf-dock {
+  flex: none;
+  margin: 0 -8px 8px;
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+.pf-dock-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: var(--text-md);
+  color: var(--color-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.pf-dock-top strong {
+  font-size: var(--text-xl);
+  line-height: 1.2;
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-display);
+  color: var(--color-ink);
+}
+.pf-dock-do {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pf-dock-line {
+  margin-top: 12px;
+  min-height: 36px;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-3);
+}
+.pf .btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* C8: the ask sheet, up from the bottom and as wide as the page's column; under .pf-layer (50) for its own menu */
+.pf-ask-scrim {
+  z-index: 47;
+}
+.pf-ask {
+  position: fixed;
+  inset: auto 0 0 0;
+  z-index: 48;
+  max-width: 600px;
+  max-height: 85dvh;
+  margin: 0 auto;
+  padding: 8px 16px 40px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-overlay);
+  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+  box-shadow: 0 -18px 48px rgb(0 0 0 / 0.5);
+}
+.pf-ask-grab {
+  align-self: center;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-raised-hover);
+}
+.pf-ask-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 0 10px;
+}
+.pf-ask-head h2 {
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+.pf-ask .pf-tabs {
+  margin-bottom: 14px;
+}
+.pf-ask .cmpp.pf-ta {
+  line-height: 22px;
+  min-height: 66px;
+}
+.pf-ask .sel {
+  max-width: 100%;
+}
+.pf-ask .selv {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pf-ask-then {
+  margin-top: 16px;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-3);
+}
+.pf-ask-then[data-error] {
+  color: var(--color-ink-1);
+}
+
+/* C9: price and terms, then the signature */
+.pf-c-back {
+  justify-content: space-between;
+}
+.pf-c-step {
+  font-size: var(--text-md);
+  color: var(--color-ink-3);
+}
+.pf-c-status .ic {
+  color: var(--color-ink-3);
+}
+.pf-c-section.pf-accept-first {
+  margin-top: 36px;
+}
+.pf-c-section.pf-accept-next {
+  margin-top: 40px;
+}
+.pf-accept-rows {
+  margin-top: 6px;
+}
+.pf-total {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+}
+.pf-total strong {
+  font-size: var(--text-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-display);
+}
+.pf .tmrb {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.pf-accept-go {
+  margin-top: 32px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* the two ways to pay: each is a radio with its price */
+.pf-plans {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pf-plans legend {
+  margin-bottom: 12px;
+  padding: 0;
+}
+.pf-plan {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-ink-1);
+  font-size: var(--text-md);
+  cursor: pointer;
+}
+.pf-plan:has(:checked) {
+  background: var(--color-raised-hover);
+}
+.pf-plan input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--color-ink);
+  color-scheme: dark;
+}
+.pf-plan-t {
+  flex: 1;
+  min-width: 0;
+}
+.pf-plan-t span {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--text-base);
+  line-height: 1.4;
+  color: var(--color-ink-3);
+}
+.pf-sign {
+  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.pf-sign-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 28px;
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+.pf-sign-pad {
+  margin-top: 6px;
+  border: 1px solid var(--color-field-edge);
+  border-radius: var(--radius-sm);
+  background: var(--color-raised);
+  cursor: crosshair;
+  touch-action: none;
+}
+.pf-sign-note {
+  margin-top: 0;
+}
+.pf-sign-go {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.pf-sign-go p {
+  font-size: var(--text-base);
+  line-height: 1.4;
+  color: var(--color-ink-1);
+}
+/* 16px or iOS zooms the page when the message takes focus */
+@media (pointer: coarse) {
+  .pf-ask .cmpp.pf-ta {
+    font-size: 16px;
+  }
 }
 
 /* ---- Settings, Crew: the list's last column, and the invite (settings/invite-dialog.tsx) --------------- */

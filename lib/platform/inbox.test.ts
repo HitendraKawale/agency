@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { inboxFixture } from "./fixtures/inbox";
-import { buildInbox, duration, messageTime, rowMeta, rowTime } from "./inbox";
+import { applyToInbox, buildInbox, duration, messageTime, rowMeta, rowTime } from "./inbox";
 
 // 11:00 in India on Wednesday 2 Dec 2026, the moment the Doop frame "A1 Inbox" shows.
 const NOW = "2026-12-02T05:30:00.000Z";
@@ -61,7 +61,33 @@ describe("clock labels", () => {
     assert.equal(messageTime("2026-11-20T06:00:00.000Z", NOW), "20 Nov");
     assert.equal(rowTime("2026-11-29T06:00:00.000Z", NOW), "29 Nov");
   });
+  it("counts in days from two days on", () => {
+    assert.equal(duration(47 * 3_600_000), "47h");
+    assert.equal(duration(6 * 86_400_000 + 5_000_000), "6d");
+  });
   it("never shows a negative duration", () => {
     assert.equal(duration(-5_000), "0m");
+  });
+});
+
+describe("applyToInbox", () => {
+  const author = { name: "Aryan", initials: "AK" };
+  const write = { itemId: "i1", entryId: "local-1", body: "Yes", author, atIso: NOW } as const;
+  const entries = (d: typeof data) => d.threads.find((t) => t.id === byId("i1").threadId)?.entries ?? [];
+  it("a reply answers its item and a note doesn't", () => {
+    const replied = applyToInbox(data, { kind: "reply", ...write, state: "sending" });
+    assert.equal(replied.items.find((i) => i.id === "i1")?.answered, true);
+    const noted = applyToInbox(data, { kind: "note", ...write, state: "sending" });
+    assert.ok(!noted.items.find((i) => i.id === "i1")?.answered);
+    assert.equal(entries(noted).at(-1)?.kind, "note");
+  });
+  it("applying the same reply again as sent replaces it", () => {
+    const twice = applyToInbox(applyToInbox(data, { kind: "reply", ...write, state: "sending" }), { kind: "reply", ...write, state: "sent" });
+    assert.equal(entries(twice).length, entries(data).length + 1);
+  });
+  it("a reply that didn't send is back under Needs a reply, whoever has it", () => {
+    const items = data.items.map((i) => (i.id === "i5" ? { ...i, unsent: true } : i));
+    assert.ok(buildInbox(items, "mine", "aryan").find((g) => g.id === "reply")?.items.some((i) => i.id === "i5"));
+    assert.equal(rowMeta({ ...byId("i5"), unsent: true }, NOW), "Not sent");
   });
 });

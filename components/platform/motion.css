@@ -281,6 +281,24 @@
   transition-duration: var(--m-overlay-close);
 }
 
+/* ---- Ask (C8): the client's sheet comes up from the bottom edge; under reduced motion it only fades ---- */
+.pf-ask {
+  transition:
+    opacity var(--m-overlay-open) linear,
+    transform var(--m-peek) var(--m-spring-surface);
+}
+.pf-ask[data-starting-style],
+.pf-ask[data-ending-style] {
+  opacity: 0;
+  transform: translateY(100%);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-ask[data-starting-style],
+  .pf-ask[data-ending-style] {
+    transform: none;
+  }
+}
+
 /* ---- Bulk bar: rises from the bottom --------------------------------------------------------------- */
 .pf-bulk {
   opacity: 0;

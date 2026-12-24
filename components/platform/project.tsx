@@ -101,19 +101,22 @@ export function ChecklistItem({ item, open, onToggle, tone = "crew" }: { item: P
 }
 
 /** A milestone inside a phase. "Yours" marks a date that depends on the client. */
-export function MilestoneRow({ label, dateIso, who }: Milestone) {
+export function MilestoneRow({ label, dateIso, who }: Omit<Milestone, "dateIso"> & { dateIso: string | null }) {
   return (
     <div className="ms" data-pf="MilestoneRow" data-who={who}>
       <span className="msd" />
       <span className="msl">{label}</span>
       <span className="msy">Yours</span>
-      <span className="msdt">{shortDate(dateIso)}</span>
+      <span className="msdt">{dateIso ? shortDate(dateIso) : "No date yet"}</span>
     </div>
   );
 }
 
-/** One proposal phase: glyph, name and dates; the current phase adds its note, progress and milestones. */
-export function PhaseRow({ phase }: { phase: Phase }) {
+/**
+ * One proposal phase: glyph, name and dates; the current phase adds its note, progress and milestones. A proposal
+ * passes `dates` in words, since a draft's phases may not have any yet.
+ */
+export function PhaseRow({ phase, dates }: { phase: Phase; dates?: undefined } | { phase: Omit<Phase, "startIso" | "endIso">; dates: string }) {
   const note = phase.note ?? (phase.state === "done" ? "Done" : undefined);
   return (
     <section className="ph" data-pf="PhaseRow" data-progress={phase.progress ?? "none"}>
@@ -122,9 +125,7 @@ export function PhaseRow({ phase }: { phase: Phase }) {
           <StatusGlyph state={phaseGlyph(phase.state)} />
         </span>
         <h4>{phase.name}</h4>
-        <span className="phd">
-          {shortDate(phase.startIso)} – {shortDate(phase.endIso)}
-        </span>
+        <span className="phd">{dates ?? `${shortDate(phase.startIso)} – ${shortDate(phase.endIso)}`}</span>
       </div>
       {note && <p className="phn">{note}</p>}
       <div className="phb">

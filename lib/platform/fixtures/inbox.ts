@@ -2,6 +2,7 @@
 // the Pipeline fixture; the crew are real. Times are offsets from now, so "reply in 1h 50m" stays true. The set
 // is the one drawn on the Doop frame "A1 Inbox", plus two items other crew own and four spam messages.
 import type { InboxData, InboxItem, Person, Thread } from "@/lib/platform/inbox";
+import { crew } from "./pipeline";
 
 const aryan: Person = { name: "Aryan", initials: "AK" };
 const mayank: Person = { name: "Mayank", initials: "MK" };
@@ -114,7 +115,7 @@ export function inboxFixture(nowIso: string): InboxData {
     ...junk.items,
   ];
 
-  return { items, threads: [...threads, ...junk.threads], nowIso };
+  return { items, threads: [...threads, ...junk.threads], crew, nowIso, live: false };
 }
 
 function spam(ago: (min: number) => string): { items: InboxItem[]; threads: Thread[] } {

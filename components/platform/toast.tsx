@@ -12,9 +12,13 @@ const manager = Toast.createToastManager();
 let last: string | null = null;
 let undoable: { id: string; run: () => void } | null = null;
 
-/** Show `message` for four seconds, or six with something to undo. `about` is what it happened to. */
-export function toast(message: string, { about, undo }: { about?: string; undo?: () => void } = {}) {
+/**
+ * Show `message` for four seconds, or six with something to undo (`ms` when the undo has its own deadline, as a
+ * reply's does). `about` is what it happened to. `undo` runs at most once.
+ */
+export function toast(message: string, { about, undo, ms = undo ? 6000 : 4000 }: { about?: string; undo?: () => void; ms?: number } = {}) {
   const run = undo && (() => {
+    if (undoable?.id !== id) return;
     undoable = null;
     manager.close(id);
     undo();
@@ -24,8 +28,8 @@ export function toast(message: string, { about, undo }: { about?: string; undo?:
   const id: string = manager.add({
     title: about ? message : undefined,
     description: about ?? message,
-    timeout: undo ? 6000 : 4000,
-    actionProps: run ? { children: "Undo", onClick: run } : undefined,
+    timeout: ms,
+    actionProps: run ? { onClick: run } : undefined,
     onClose: () => {
       if (undoable?.id === id) undoable = null;
     },
@@ -37,7 +41,9 @@ export function toast(message: string, { about, undo }: { about?: string; undo?:
 export function Toaster() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "z" || !(e.metaKey || e.ctrlKey) || e.shiftKey || isTyping(e.target) || !undoable) return;
+      if (e.key.toLowerCase() !== "z" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey || !undoable) return;
+      // in a field with words in it, Cmd Z is the field's own undo; the composer a reply just left is empty
+      if (isTyping(e.target) && (e.target as HTMLInputElement).value !== "") return;
       e.preventDefault();
       undoable.run();
     };
@@ -61,7 +67,12 @@ function ToastList() {
     <Toast.Root key={t.id} toast={t} className="pf-pop pop pf-toast">
       {t.title && <Toast.Title render={<span />} />}
       <Toast.Description render={<span />} className={t.title ? "dim" : undefined} />
-      {t.actionProps && <Toast.Action className="btn" data-pf="Button" data-tone="ghost" data-size="sm" />}
+      {t.actionProps && (
+        <Toast.Action className="btn" data-pf="Button" data-tone="ghost" data-size="sm">
+          <span>Undo</span>
+          <kbd className="bk">⌘Z</kbd>
+        </Toast.Action>
+      )}
     </Toast.Root>
   ));
 }

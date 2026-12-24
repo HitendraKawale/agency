@@ -43,9 +43,10 @@ export const slug = (s: string) =>
     .slice(0, 48)
     .replace(/-+$/, "");
 
-/** "Meera Iyer" → "MI", "kiran" → "K". */
+/** "Meera Iyer" → "MI", "kiran" → "K", "Dr. Ravi Menon" → "RM". */
 export const initials = (name: string) =>
   name
+    .replace(/^(Dr|Mr|Mrs|Ms)\.?\s+/, "")
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
@@ -61,7 +62,7 @@ export const summaryOf = (details: string) => {
   return `${space > 30 ? cut.slice(0, space) : cut}…`;
 };
 
-type Tx = Parameters<Parameters<Db["Service"]["drizzle"]["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<Db["Service"]["drizzle"]["transaction"]>[0]>[0];
 
 /** `base`, or the first of `base-2`, `base-3`… that `table` doesn't use as an id yet. */
 const freeId = async (tx: Tx, table: typeof client | typeof project, base: string) => {
@@ -73,6 +74,43 @@ const freeId = async (tx: Tx, table: typeof client | typeof project, base: strin
   if (!taken.has(base)) return base;
   for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
 };
+
+/**
+ * A new piece of work in the Pipeline at step Request, due the next day in India, under the client with that
+ * email or a new one. /contact and New request (lib/requests/add.ts) both file through here.
+ */
+export async function fileProject(
+  tx: Tx,
+  work: { name: string; company: string; email: string | null; details: string; source: { label: string; referrer?: string }; ownerId: string | null; at: Date },
+) {
+  const [known] = work.email
+    ? await tx
+        .select({ id: client.id, name: client.name })
+        .from(client)
+        .where(sql`lower(${client.contactEmail}) = lower(${work.email})`)
+        .orderBy(desc(client.createdAt))
+        .limit(1)
+    : [];
+  const clientId = known?.id ?? (await freeId(tx, client, slug(work.company || work.name) || "client"));
+  const name = known?.name ?? (work.company || work.name);
+  if (!known) await tx.insert(client).values({ id: clientId, name, contactName: work.name, contactEmail: work.email, createdAt: work.at });
+
+  const projectId = await freeId(tx, project, clientId);
+  await tx.insert(project).values({
+    id: projectId,
+    clientId,
+    name,
+    summary: summaryOf(work.details),
+    description: work.details,
+    ownerId: work.ownerId,
+    ball: "us",
+    sourceLabel: work.source.label,
+    referrer: work.source.referrer,
+    dueOn: addDays(istDate(work.at), 1),
+    createdAt: work.at,
+  });
+  return { projectId, clientId };
+}
 
 /**
  * Save `answers` from `sender`. Resolves `{ saved: false }` with the first request's ids when the same
@@ -97,27 +135,14 @@ export const saveRequest = Effect.fn("saveRequest")(function* (
         if (first) return { ...first, saved: false };
       }
 
-      const [known] = await tx
-        .select({ id: client.id, name: client.name })
-        .from(client)
-        .where(sql`lower(${client.contactEmail}) = lower(${answers.email})`)
-        .orderBy(desc(client.createdAt))
-        .limit(1);
-      const clientId = known?.id ?? (await freeId(tx, client, slug(answers.company || answers.name) || "client"));
-      const name = known?.name ?? (answers.company || answers.name);
-      if (!known) await tx.insert(client).values({ id: clientId, name, contactName: answers.name, contactEmail: answers.email, createdAt: at });
-
-      const projectId = await freeId(tx, project, clientId);
-      await tx.insert(project).values({
-        id: projectId,
-        clientId,
-        name,
-        summary: summaryOf(answers.details),
-        description: answers.details,
-        ball: "us",
-        sourceLabel: "Contact form",
-        dueOn: addDays(istDate(at), 1),
-        createdAt: at,
+      const { projectId } = await fileProject(tx, {
+        name: answers.name,
+        company: answers.company,
+        email: answers.email,
+        details: answers.details,
+        source: { label: "Contact form" },
+        ownerId: null,
+        at,
       });
       const first = answers.name.split(/\s+/)[0] ?? answers.name;
       await tx.insert(activity).values({ projectId, initials: initials(answers.name), text: `${first} sent a request from the contact form`, at });

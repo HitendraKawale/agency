@@ -9,13 +9,19 @@ import { clearApp } from "@/lib/auth/security";
 import { Db } from "@/lib/db/db";
 import { createLocalDatabase, localUrl, startLocal } from "@/lib/db/local";
 import { migrateDatabase } from "@/lib/db/migrate";
+import { loadPortalProject } from "@/lib/db/portal";
 import { activity, audit, authUser, client, crew, outbox, project } from "@/lib/db/schema";
+import { loadInbox } from "@/lib/inbox/load";
+import { setSpam } from "@/lib/inbox/write";
 import { Mailer } from "@/lib/jobs/mail";
 import { redrive } from "@/lib/jobs/outbox";
 import { tick } from "@/lib/jobs/tick";
 import { pipelineFixture } from "@/lib/platform/fixtures/pipeline";
-import { istDate } from "@/lib/platform/format";
+import { formatRupees, istDate } from "@/lib/platform/format";
+import { rowMeta } from "@/lib/platform/inbox";
 import { editProject } from "@/lib/projects/edit";
+import { problems, total } from "@/lib/proposals/content";
+import { loadProposal } from "@/lib/proposals/load";
 import { listRequests } from "@/lib/requests/save";
 
 const HELP = `blank <command> [options]
@@ -25,6 +31,12 @@ const HELP = `blank <command> [options]
   db seed [--today D]   fill an empty database with the Pipeline fixtures, dated from D (default today)
 
   requests [--json]     the newest 200 requests, newest first
+  inbox [--json]        what needs a reply now: who has it, how long it has waited, replies that didn't send
+  proposal <project> [--json]
+                        a project's proposal: the draft and what it still needs, each version sent and
+                        whether its email went, what was said about it, and who signed
+  spam <request> on|off --as <crew-id>
+                        take a request out of the Inbox, the Pipeline and the digest, or put it back
   outbox [--all] [--json]
                         pending and dead jobs (--all adds done ones)
   dead [--json]         dead jobs, with their last error
@@ -92,6 +104,14 @@ async function main() {
     }),
   );
 
+  /** the crew member `--as` names, for edits that record who made them */
+  const editor = async () => {
+    const as = option("as");
+    if (!as) fail("say who is doing this: --as <crew-id> (blank crew lists them)");
+    const [by] = await db.select().from(crew).where(eq(crew.id, as));
+    return by ?? fail(`no crew member ${as} (blank crew lists them)`);
+  };
+
   try {
     switch (command) {
       case "requests": {
@@ -103,6 +123,43 @@ async function main() {
                 .map((r) => `#${r.id}  ${when(r.at)}  ${r.country}  ${r.mailedAt ? "mailed" : "not mailed"}  → ${r.projectId}\n${r.name} <${r.email}>${r.company ? `, ${r.company}` : ""}\n${r.details}\n`)
                 .join("\n"),
         );
+      }
+
+      case "inbox": {
+        const data = await run(loadInbox(new Date()));
+        const items = data.items.filter((i) => !i.answered && !i.spam);
+        const owner = (id: string | null) => data.crew.find((c) => c.id === id)?.name ?? "nobody";
+        return print(items, () =>
+          items.length === 0
+            ? "Nothing to answer."
+            : items.map((i) => `${(i.stored?.requestId ? `#${i.stored.requestId}` : "-").padEnd(4)}  ${rowMeta(i, data.nowIso).padEnd(8)}  ${owner(i.ownerId).padEnd(9)} ${i.title}: ${i.line}`).join("\n"),
+        );
+      }
+
+      case "proposal": {
+        if (!sub) fail("which project: blank proposal <project>");
+        const found = await run(loadPortalProject(sub, { kind: "crew" }));
+        const record = found && (await run(loadProposal(sub)));
+        if (!found) fail(`no project ${sub}`);
+        if (!record) return print(null, () => `${sub} has no proposal yet.`);
+        const { draft, versions, signed } = record;
+        const missing = draft ? problems(draft, found.todayIso) : [];
+        return print({ ...record, moment: found.proposal?.moment ?? null, untilIso: found.proposal?.untilIso ?? null, problems: missing, said: found.said }, () =>
+          [
+            `${record.number}  ${found.name}${found.proposal ? `, ${found.proposal.moment}, valid until ${found.proposal.untilIso}` : ""}`,
+            ...versions.map((v) => `v${v.version}  ${when(new Date(v.sentAtIso))}  ${formatRupees(total(v.content))}  by ${v.by.name}, email ${v.email}`),
+            ...(draft ? [`v${(versions.at(-1)?.version ?? 0) + 1}  draft, ${formatRupees(total(draft))}${missing.length ? `. Still to do: ${missing.map((p) => p.text).join("; ")}` : ", ready to send"}`] : []),
+            ...found.said.map((m) => `${m.name}${m.anchor ? ` on ${m.anchor}` : ""}: ${m.body}`),
+            ...(signed ? [`Signed ${signed.dayIso} by ${signed.signerName} for ${signed.company}: v${signed.version}, ${formatRupees(signed.pricePaise)}${signed.plan === "monthly" ? " a month" : ""}`] : []),
+          ].join("\n"),
+        );
+      }
+
+      case "spam": {
+        const [, id, state] = args;
+        if (!Number.isInteger(Number(id)) || (state !== "on" && state !== "off")) fail("spam <request> on|off --as <crew-id>: the request's number from `blank requests`");
+        await run(setSpam({ requestId: Number(id), spam: state === "on", by: await editor() }));
+        return console.log(state === "on" ? `Request #${id} is spam.` : `Request #${id} is back.`);
       }
 
       case "outbox":
@@ -183,10 +240,8 @@ async function main() {
 
       case "share": {
         const [, id, state] = args;
-        const as = option("as");
-        if (!id || (state !== "on" && state !== "off") || !as) fail("share <project> on|off --as <crew-id>");
-        const [by] = await db.select().from(crew).where(eq(crew.id, as));
-        if (!by) fail(`no crew member ${as} (blank crew lists them)`);
+        if (!id || (state !== "on" && state !== "off")) fail("share <project> on|off --as <crew-id>");
+        const by = await editor();
         const [p] = await db.select({ rev: project.rev }).from(project).where(eq(project.id, id));
         if (!p) fail(`no project ${id}`);
         await run(editProject({ projectId: id, rev: p.rev, change: { kind: state === "on" ? "share" : "unshare" }, by }));
@@ -237,7 +292,7 @@ async function main() {
           }
         });
         return console.log(
-          `Seeded ${fixture.rows.length} projects dated from ${today}. Steps past Request (proposals, active work) show as Request until M2 and M3 store them.`,
+          `Seeded ${fixture.rows.length} projects dated from ${today}. They all start at Request: write a proposal on the Client page to move one along. Work in progress isn't stored yet.`,
         );
       }
 

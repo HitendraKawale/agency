@@ -2,7 +2,7 @@
 // sees the same steps from their side. Steps 6, 7 and 9 run alongside the rest once they start: updates keep
 // going out, the inactivity clock keeps running, and invoices follow the phases.
 import type { GlyphState } from "@/components/platform/status-glyph";
-import type { PipelineRow, Step } from "@/lib/platform/pipeline";
+import { isOpen, type OpenStep, type PipelineRow } from "@/lib/platform/pipeline";
 
 export const lifecycleSteps = [
   { id: "request", name: "Request", about: "From /contact, or added by hand for calls, referrals and offline leads", clientAbout: "You told us what you'd like built" },
@@ -33,18 +33,22 @@ export type LifecycleEntry = {
 export const inactivity = { pauseDays: 30, closeDays: 90 } as const;
 
 /** Where each Pipeline step sits in the lifecycle: the index of the step it is on. */
-const stepIndex: Record<Step, number> = { request: 0, proposal: 1, revision: 2, accepted: 3, active: 5, paused: 6, closed: 9 };
+const stepIndex: Record<OpenStep, number> = { request: 0, proposal: 1, revision: 2, accepted: 3, active: 5 };
+/** "Changes and inactivity": where a project whose work had started waits while it is paused. */
+const inactivityIndex = 6;
 
 /**
  * The lifecycle for a project that has no drawn history yet: every step before its Pipeline step is done, its
- * own step is now, and the rest are next. A paused project is on step 7, waiting on the client. `tone` picks
- * whose words each step's fact is in: the crew's (`about`) or the client's (`clientAbout`).
+ * own step is now, and the rest are next. A paused or closed project ticks only as far as it had `reached`: a
+ * closed one is on no step; a paused one is on step 7 if work had started, otherwise on the step it stopped at.
+ * `tone` picks whose words each step's fact is in: the crew's (`about`) or the client's (`clientAbout`).
  */
-export function lifecycleFromStep(row: Pick<PipelineRow, "step">, tone: "crew" | "client" = "crew"): LifecycleEntry[] {
-  const at = stepIndex[row.step];
+export function lifecycleFromStep(row: Pick<PipelineRow, "step" | "reached">, tone: "crew" | "client" = "crew"): LifecycleEntry[] {
+  const reached = isOpen(row.step) ? row.step : (row.reached ?? "active");
+  const at = row.step === "paused" && reached === "active" ? inactivityIndex : stepIndex[reached];
   return lifecycleSteps.map((s, i): LifecycleEntry => {
     const fact = tone === "client" ? s.clientAbout : s.about;
-    if (i < at) return { id: s.id, state: "done", glyph: "done", fact };
+    if (i < at || (i === at && row.step === "closed")) return { id: s.id, state: "done", glyph: "done", fact };
     if (i === at) return { id: s.id, state: "now", glyph: row.step === "paused" ? "paused" : "active", fact };
     return { id: s.id, state: "next", glyph: "draft", fact };
   });

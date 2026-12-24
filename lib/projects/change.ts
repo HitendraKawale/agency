@@ -3,7 +3,8 @@
 // The step stays computed (lib/db/pipeline.ts): pause, close and reopen set the dates it is computed from.
 // Share opens the project to its client in /c (and lets their contact address sign in); unshare closes it again.
 import { Schema } from "effect";
-import type { PipelineRow, Step } from "@/lib/platform/pipeline";
+import { firstName } from "@/lib/platform/format";
+import { isOpen, type PipelineRow, type Step } from "@/lib/platform/pipeline";
 
 export const ProjectChange = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("owner"), ownerId: Schema.NullOr(Schema.String) }),
@@ -43,8 +44,6 @@ export function nextState(before: ProjectState, change: ProjectChange, now: Date
 export const stepActions = (step: Step): ("pause" | "close" | "reopen")[] =>
   step === "closed" ? ["reopen"] : step === "paused" ? ["reopen", "close"] : ["pause", "close"];
 
-const first = (name: string) => name.replace(/^(Dr|Mr|Mrs|Ms)\.?\s+/, "").split(/\s+/)[0] ?? name;
-
 /** The activity line, in the Pipeline's voice: "Hitendra gave it to Mayank". */
 export function activityText(change: ProjectChange, by: { id: string; name: string }, names: { owner?: string; contact: string }): string {
   switch (change.kind) {
@@ -52,7 +51,7 @@ export function activityText(change: ProjectChange, by: { id: string; name: stri
       if (change.ownerId === null) return `${by.name} unassigned it`;
       return change.ownerId === by.id ? `${by.name} took it` : `${by.name} gave it to ${names.owner ?? "someone"}`;
     case "ball":
-      return change.ball === "client" ? `${by.name} marked it waiting on ${first(names.contact)}` : `${by.name} marked it as needing us`;
+      return change.ball === "client" ? `${by.name} marked it waiting on ${firstName(names.contact)}` : `${by.name} marked it as needing us`;
     case "pause":
       return `${by.name} paused it`;
     case "close":
@@ -60,9 +59,9 @@ export function activityText(change: ProjectChange, by: { id: string; name: stri
     case "reopen":
       return `${by.name} reopened it`;
     case "share":
-      return `${by.name} shared it with ${first(names.contact)}`;
+      return `${by.name} shared it with ${firstName(names.contact)}`;
     case "unshare":
-      return `${by.name} stopped sharing it with ${first(names.contact)}`;
+      return `${by.name} stopped sharing it with ${firstName(names.contact)}`;
   }
 }
 
@@ -74,11 +73,11 @@ export function applyToRow(row: PipelineRow, change: ProjectChange, todayIso: st
     case "ball":
       return { ...row, ball: change.ball };
     case "pause":
-      return row.step === "paused" || row.step === "closed" ? row : { ...row, step: "paused" };
+      return isOpen(row.step) ? { ...row, step: "paused", reached: row.step } : row;
     case "close":
-      return { ...row, step: "closed" };
+      return { ...row, step: "closed", reached: isOpen(row.step) ? row.step : row.reached };
     case "reopen":
-      return row.step === "paused" || row.step === "closed" ? { ...row, step: "request" } : row;
+      return isOpen(row.step) ? row : { ...row, step: row.reached ?? "request" };
     case "share":
       return row.sharedIso ? row : { ...row, sharedIso: todayIso };
     case "unshare":

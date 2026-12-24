@@ -50,6 +50,20 @@
       "when": 1798135760026,
       "tag": "0006_two_factor",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798137938429,
+      "tag": "0007_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798137939429,
+      "tag": "0008_proposals",
+      "breakpoints": true
     }
   ]
 }

@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
   // `*.localhost` matches one label, so the HMR socket (and dev hydration)
   // would be refused without this. *.trycloudflare.com is the public quick tunnel to the dev server.
   allowedDevOrigins: ["*.blank-agency.localhost", "*.trycloudflare.com"],
+  // `next dev` would otherwise write its own instructions for coding agents into the repo; CLAUDE.md is ours
+  agentRules: false,
   // the dev badge sits over the hero artwork and shows up in comparison screenshots
   devIndicators: false,
   // `pnpm dev` runs the realtime worker (alchemy dev, :8787) beside Next. In dev the page reaches it
@@ -21,10 +23,11 @@ const nextConfig: NextConfig = {
       { source: "/_realtime/:path*", destination: "http://localhost:8787/:path*" },
     ];
   },
-  // the invoice PDF reads its fonts from disk at request time, so they ship with that route
+  // the PDFs read their fonts, and the proposal its cover, from disk when they are drawn, so they ship with the routes
   outputFileTracingIncludes: {
     "/admin/clients/[id]/invoices/[invoice]": ["./lib/platform/pdf/fonts/**"],
     "/c/[project]/invoices/[invoice]": ["./lib/platform/pdf/fonts/**"],
+    "/c/[project]/proposal/pdf": ["./lib/platform/pdf/fonts/**", "./lib/platform/pdf/proposal-cover.jpg"],
   },
   turbopack: {
     root: projectRoot,

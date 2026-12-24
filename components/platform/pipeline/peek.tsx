@@ -5,11 +5,12 @@ import { useRef } from "react";
 import { useSwap } from "@/components/platform/cursor";
 import { pfPortal } from "@/components/platform/fonts";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
-import { ClientViewProp, shareAction } from "@/components/platform/client-share";
+import { ClientViewProp, ContactValue, shareAction } from "@/components/platform/client-share";
 import { ActivityItem, Avatar, Chip, Kbd, PropRow } from "@/components/platform/primitives";
 import { MorphGlyph } from "@/components/platform/status-glyph";
 import { agoLabel, daysBetween, formatRupees, shortDate } from "@/lib/platform/format";
 import { activityKey, rowGlyph, stepLabel, type Crew, type PipelineRow } from "@/lib/platform/pipeline";
+import { gstWord } from "@/lib/platform/tax";
 import { stepActions, type ProjectChange } from "@/lib/projects/change";
 
 type Props = {
@@ -21,6 +22,7 @@ type Props = {
   onEdit: (change: ProjectChange) => void;
   /** open Set owner beside `anchor` (the Owner row) */
   onSetOwner: (anchor: Element) => void;
+  onEditContact: () => void;
   owner: Crew | undefined;
   todayIso: string;
   /** its place in the list, so the next project arrives from below and the one before from above */
@@ -36,7 +38,7 @@ type Props = {
  * The peek (Space): one project's properties, activity and its one primary action, beside the list. It
  * follows the keyboard cursor while it is open, so J and K read down the pipeline without leaving it.
  */
-export function Peek({ row, me, editable, onEdit, onSetOwner, owner, todayIso, position, favorite, favoriteFlash, onToggleFavorite, onClose }: Props) {
+export function Peek({ row, me, editable, onEdit, onSetOwner, onEditContact, owner, todayIso, position, favorite, favoriteFlash, onToggleFavorite, onClose }: Props) {
   const validUntil = row.proposal?.validUntilIso;
   const untilDays = validUntil ? daysBetween(todayIso, validUntil) : null;
   const share = shareAction(row);
@@ -110,7 +112,7 @@ export function Peek({ row, me, editable, onEdit, onSetOwner, owner, todayIso, p
           ) : (
             <>
               <span className="mono">{formatRupees(row.valuePaise)}</span>
-              <span className="dim">+ GST</span>
+              <span className="dim">{editable ? gstWord : "+ GST"}</span>
             </>
           )}
         </PropRow>
@@ -145,8 +147,7 @@ export function Peek({ row, me, editable, onEdit, onSetOwner, owner, todayIso, p
           )}
         </PropRow>
         <PropRow label="Contact">
-          {row.contact.name}
-          {row.contact.role && <span className="dim">{row.contact.role}</span>}
+          <ContactValue row={row} onEdit={editable ? onEditContact : undefined} />
         </PropRow>
         <ClientViewProp row={row} />
       </div>

@@ -2,11 +2,12 @@
 // (`pnpm db:generate`); nothing else changes the database's shape. Money is integer paise; dates a person
 // reads on the India calendar are `date` columns, moments are `timestamptz`.
 //
-// A Pipeline project's step is never stored: it is worked out from the record (lib/db/pipeline.ts). In
-// this slice a project is a Request unless it has been paused or closed; proposals (M2) and work (M3)
-// add the other steps.
+// A Pipeline project's step is never stored: it is worked out from the record (lib/db/pipeline.ts): its
+// proposal's versions, the client's messages and the acceptance, or that it was paused or closed. Work (M3)
+// adds the step after Accepted.
 import { sql } from "drizzle-orm";
-import { bigint, boolean, date, index, integer, jsonb, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
+import type { Content } from "@/lib/proposals/content";
 
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
@@ -139,11 +140,126 @@ export const request = pgTable(
     country: text().notNull(),
     at: at("at").notNull().defaultNow(),
     mailedAt: at("mailed_at"),
+    /** when the crew marked it spam: its project then leaves the Pipeline and the digest; null puts it back */
+    spamAt: at("spam_at"),
     projectId: text()
       .notNull()
       .references(() => project.id),
   },
   (t) => [index("request_unmailed").on(t.id).where(sql`${t.mailedAt} is null`)],
+);
+
+/**
+ * What a client and the crew write to each other about a project. The crew's (`crew_id`) are replies, each written
+ * with the outbox job that emails it (`reply:<id>`, lib/jobs/reply.ts): whether it went is the job's state, not
+ * stored here, and Undo deletes the row before the email goes. The client's (`client_name`) come from their
+ * proposal in /c: a question, or a request for changes, which puts the project In revision.
+ */
+export const message = pgTable(
+  "message",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    /** who in the crew wrote it; null on the client's */
+    crewId: text().references(() => crew.id),
+    /** the client's contact as they were called when they wrote it; null on the crew's */
+    clientName: text(),
+    /** what the client is after; null on the crew's */
+    kind: text({ enum: ["question", "changes"] }),
+    /** the part of the proposal the client's message is about, "Dates" */
+    anchor: text(),
+    body: text().notNull(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("message_project_at").on(t.projectId, t.at),
+    check("message_one_author", sql`(${t.crewId} is null) <> (${t.clientName} is null)`),
+  ],
+);
+
+/**
+ * A project's proposal: its number ("LC-02") and the draft being written, if there is one. What the client has is
+ * in `proposal_version`. The draft is saved as it is typed, so `draft_rev` goes up by one each time and a save made
+ * against an older one is refused (lib/proposals/write.ts).
+ */
+export const proposal = pgTable("proposal", {
+  projectId: text()
+    .primaryKey()
+    .references(() => project.id),
+  number: text().notNull().unique(),
+  draft: jsonb().$type<Content>(),
+  draftRev: integer().notNull().default(0),
+  /** who saved the draft last, and when */
+  draftBy: text().references(() => crew.id),
+  draftAt: at("draft_at"),
+  createdAt: at("created_at").notNull().defaultNow(),
+});
+
+/** A version as it was sent. Never changed afterwards; Undo deletes it before its email goes. */
+export const proposalVersion = pgTable(
+  "proposal_version",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => proposal.projectId),
+    version: integer().notNull(),
+    content: jsonb().$type<Content>().notNull(),
+    /** the fixed price and the date, out of `content`, for lists */
+    totalPaise: bigint({ mode: "number" }).notNull(),
+    validUntil: date({ mode: "string" }).notNull(),
+    /** what the crew wrote above the facts in its email */
+    note: text().notNull(),
+    sentBy: text()
+      .notNull()
+      .references(() => crew.id),
+    sentAt: at("sent_at").notNull().defaultNow(),
+  },
+  (t) => [unique("proposal_version_number").on(t.projectId, t.version)],
+);
+
+/** The client's signature on one version, once per project: what was agreed, by whom and when. Never changed. */
+export const acceptance = pgTable("acceptance", {
+  projectId: text()
+    .primaryKey()
+    .references(() => project.id),
+  versionId: bigint({ mode: "number" })
+    .notNull()
+    .references(() => proposalVersion.id),
+  /** the fixed price, or by the month */
+  plan: text({ enum: ["fixed", "monthly"] }).notNull(),
+  /** the fixed price, or the price of one month */
+  pricePaise: bigint({ mode: "number" }).notNull(),
+  signerName: text().notNull(),
+  company: text().notNull(),
+  poNumber: text(),
+  /** the drawing as SVG path data in a 358 by 148 box */
+  signature: text().notNull(),
+  /** the address they were signed in with */
+  email: text().notNull(),
+  at: at("at").notNull().defaultNow(),
+});
+
+/**
+ * A crew note on a project. Its own table, and only lib/inbox/load.ts reads it, for /admin: nothing that
+ * serves /c may, so a note can't reach a client through a query that forgot a filter.
+ */
+export const note = pgTable(
+  "note",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    crewId: text()
+      .notNull()
+      .references(() => crew.id),
+    body: text().notNull(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("note_project_at").on(t.projectId, t.at)],
 );
 
 /**

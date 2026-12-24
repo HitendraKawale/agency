@@ -1,23 +1,49 @@
 // The Pipeline's rows out of Postgres, in the shape the fixtures had (lib/platform/pipeline.ts), so the
-// list, the peek and the Client page read either. The step is worked out here, never stored: closed if
-// closed, paused if paused, otherwise Request until proposals exist (M2).
-import { asc, desc, eq, inArray, max, sql } from "drizzle-orm";
+// list, the peek and the Client page read either. The step is worked out here, never stored: closed if closed,
+// paused if paused, otherwise from the proposal: accepted once signed, sent once a version is out, in revision
+// once the client asks for changes to the version they have, and Request before any of that.
+import { asc, desc, eq, inArray, isNotNull, max, notInArray, sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { istDate } from "@/lib/platform/format";
-import type { PipelineData, PipelineRow, Step } from "@/lib/platform/pipeline";
+import { istDate, shortDate } from "@/lib/platform/format";
+import type { OpenStep, PipelineData, PipelineRow, Step } from "@/lib/platform/pipeline";
+import { loadFacts, type ProposalFacts } from "@/lib/proposals/load";
 import { Db } from "./db";
-import { activity, authSession, authUser, client, crew, project } from "./schema";
+import { activity, authSession, authUser, client, crew, project, request } from "./schema";
 
 type ProjectRow = typeof project.$inferSelect;
 
-export const stepOf = (p: Pick<ProjectRow, "closedAt" | "pausedAt">): Step => (p.closedAt ? "closed" : p.pausedAt ? "paused" : "request");
+/** The step a project is on, and the one it has `reached` underneath a pause or a close. */
+export function stepOf(p: Pick<ProjectRow, "closedAt" | "pausedAt">, facts: ProposalFacts | undefined): { step: Step; reached: OpenStep } {
+  const reached = reachedStep(facts);
+  return { step: p.closedAt ? "closed" : p.pausedAt ? "paused" : reached, reached };
+}
 
-/** Every project and the crew, with `todayIso` as the Pipeline's today. */
+function reachedStep(facts: ProposalFacts | undefined): OpenStep {
+  if (facts?.acceptedAt) return "accepted";
+  if (!facts?.sent) return "request";
+  return facts.changesAt && facts.changesAt > facts.sent.at ? "revision" : "proposal";
+}
+
+/** "LC-02, version 2", with its date while the client can still accept it. */
+function proposalOf(facts: ProposalFacts | undefined): PipelineRow["proposal"] {
+  if (!facts) return undefined;
+  const { number, sent, acceptedAt } = facts;
+  if (!sent) return { label: `${number}, draft` };
+  if (acceptedAt) return { label: `${number}, version ${sent.version}, accepted ${shortDate(istDate(acceptedAt))}` };
+  return { label: `${number}, version ${sent.version}`, validUntilIso: sent.validUntil };
+}
+
+/** Every project but the spam ones, and the crew, with `todayIso` as the Pipeline's today. */
 export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: string) {
   const { use } = yield* Db;
   return yield* use(async (db): Promise<PipelineData> => {
     const [projects, clients, people, signIns] = await Promise.all([
-      db.select().from(project).orderBy(desc(project.createdAt)),
+      // a request marked spam takes its project out of the Pipeline (lib/inbox/write.ts)
+      db
+        .select()
+        .from(project)
+        .where(notInArray(project.id, db.select({ id: request.projectId }).from(request).where(isNotNull(request.spamAt))))
+        .orderBy(desc(project.createdAt)),
       db.select().from(client),
       db.select().from(crew).orderBy(asc(crew.name)),
       // each address's latest sign-in: a session starts at each sign-in
@@ -28,8 +54,9 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         .groupBy(sql`lower(${authUser.email})`),
     ]);
     const ids = projects.map((p) => p.id);
-    const lines = ids.length ? await db.select().from(activity).where(inArray(activity.projectId, ids)).orderBy(desc(activity.at)) : [];
+    const [lines, facts] = await Promise.all([ids.length ? db.select().from(activity).where(inArray(activity.projectId, ids)).orderBy(desc(activity.at)) : [], loadFacts(db, ids)]);
     const clientById = new Map(clients.map((c) => [c.id, c]));
+    const sharedClients = new Set(projects.filter((p) => p.sharedAt).map((p) => p.clientId));
     const signedInAt = new Map(signIns.map((s) => [s.email, s.at]));
 
     const rows = projects.map((p): PipelineRow => {
@@ -42,7 +69,8 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         name: p.name,
         summary: p.summary,
         description: p.description ?? undefined,
-        step: stepOf(p),
+        ...stepOf(p, facts.get(p.id)),
+        proposal: proposalOf(facts.get(p.id)),
         ball: p.ball,
         source: { label: p.sourceLabel, referrer: p.referrer ?? undefined },
         valuePaise: p.valuePaise,
@@ -55,6 +83,7 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         activity: mine.slice(0, 20).map((a) => ({ id: a.id, initials: a.initials, text: a.text, whenIso: istDate(a.at), quote: a.quote ?? undefined })),
         rev: p.rev,
         sharedIso: p.sharedAt ? istDate(p.sharedAt) : null,
+        clientShared: sharedClients.has(p.clientId),
         clientSignedInIso: signedIn ? istDate(signedIn) : null,
       };
     });
