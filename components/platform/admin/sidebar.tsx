@@ -317,7 +317,7 @@ function RowBody({
       className={cn(
         "relative flex h-7 items-center gap-2.5 rounded-md px-2 text-[13px] transition-colors duration-150 ease-[cubic-bezier(0.25,0.46,0.45,0.94)] group-hover/row:duration-0",
         indent && "pl-[46px]",
-        active ? "text-ink" : "text-faint group-hover/row:bg-tile-hover group-hover/row:text-ink-1",
+        active ? "text-ink" : "text-faint group-hover/row:bg-overlay group-hover/row:text-ink-1",
       )}
     >
       {active && <motion.span layoutId="admin-selected" className="absolute inset-0 -z-10 rounded-md bg-raised" />}

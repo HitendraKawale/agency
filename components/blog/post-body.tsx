@@ -137,7 +137,7 @@ function Diagram({ content, heat = 0 }: { content: string; heat?: number }) {
   let svg: string;
   try {
     svg = renderMermaidSVG(content, {
-      bg: "#141414",
+      bg: "#000000",
       fg: "#e6e6e6",
       line: "#757575",
       muted: "#757575",

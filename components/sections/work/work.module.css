@@ -17,10 +17,6 @@
   overflow: hidden;
   aspect-ratio: 16 / 10;
   background: var(--color-tile);
-  transition: background-color 0.5s var(--ease-expo);
-}
-.proj:hover .art {
-  background: var(--color-tile-hover);
 }
 .art img {
   display: block;
