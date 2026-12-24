@@ -2,11 +2,12 @@
    Every value is a custom property from lib/platform/motion.ts (set on the platform root).
 
    Rules: transform and opacity only, 80 to 200ms for microinteractions, no row entrance animation, no page
-   transitions. A tone change fades an overlay in, it never transitions a colour. Reduced motion removes
+   transitions. A tone change fades an overlay in, it never transitions a colour, except a hover leaving a
+   button or a tab: it shows at once and fades over --m-hover-out, as in Linear. Reduced motion removes
    every distance and scale (the vars below go to 0 and 1), so only opacity moves.
 
    Doop rules this file overrides, and why:
-     Button   transition: background .12s          a colour transition; press scales instead
+     Button   transition: background .12s          press scales; the hover is instant on and fades off
      ListRow  lrpulse keyframes on background       a colour animation; an overlay fades instead
      ListRow  selected and focused set background   a colour change; an overlay fades in
      ListRow  .lrs focus tick is a static bar       it scales in over --m-focus-tick
@@ -21,7 +22,6 @@
   .pf-layer * {
     --m-rise: 0px;
     --m-slide: 0px;
-    --m-sheet-rise: 0px;
     --m-press-scale: 1;
     --m-pop-scale: 1;
     --m-tick-from: 1;
@@ -32,7 +32,20 @@
 /* ---- Button: press ------------------------------------------------------------------------------- */
 .pf .btn[data-pf="Button"],
 .pf .ib[data-pf="IconButton"] {
-  transition: transform var(--m-press) var(--m-ease);
+  transition:
+    transform var(--m-press) var(--m-ease),
+    background-color var(--m-hover-out) var(--m-ease-quad),
+    color var(--m-hover-out) var(--m-ease-quad);
+}
+.pf .vt[data-pf="ViewTab"] {
+  transition: color var(--m-hover-out) var(--m-ease-quad);
+}
+.pf .btn[data-pf="Button"]:hover,
+.pf .ib[data-pf="IconButton"]:hover {
+  transition-duration: var(--m-press), 0ms, 0ms;
+}
+.pf .vt[data-pf="ViewTab"]:hover {
+  transition-duration: 0ms;
 }
 .pf .btn[data-pf="Button"]:active,
 .pf .ib[data-pf="IconButton"]:active {
@@ -164,14 +177,15 @@
   }
 }
 
-/* ---- Menus, popovers: open from their trigger (Base UI sets --transform-origin) ------------------- */
+/* ---- Menus, popovers, Cmd K, toasts: open from their trigger (Base UI sets --transform-origin) on Linear's
+   spring. Solid first, settled after; closing, they hold solid for a moment, then fade as they shrink ---- */
 .pf-pop {
   transform-origin: var(--transform-origin, top center);
   opacity: 1;
   transform: none;
   transition:
-    opacity var(--m-menu-open) linear,
-    transform var(--m-menu-open) var(--m-ease);
+    opacity var(--m-menu-solid) linear,
+    transform var(--m-menu-open) var(--m-spring-open);
 }
 .pf-pop[data-starting-style],
 .pf-pop[data-ending-style] {
@@ -179,13 +193,15 @@
   transform: scale(var(--m-pop-scale));
 }
 .pf-pop[data-ending-style] {
-  transition-duration: var(--m-menu-close);
+  transition:
+    opacity calc(var(--m-menu-close) - var(--m-menu-hold)) var(--m-ease-quad) var(--m-menu-hold),
+    transform var(--m-menu-close) var(--m-spring-close);
 }
 
 /* ---- Tooltips: fade only. Inside the delay group the next one appears at once (data-instant) ------ */
 .pf-tip {
   opacity: 1;
-  transition: opacity var(--m-tooltip) linear;
+  transition: opacity var(--m-tooltip) var(--m-ease-quad);
 }
 .pf-tip[data-starting-style],
 .pf-tip[data-ending-style] {
@@ -195,17 +211,53 @@
   transition-duration: 0ms;
 }
 
-/* ---- Peek: slides in from the right with a fade; the list stays where it is ----------------------- */
+/* ---- Peek: slides in from the right with a fade while the list's columns make room (use-list-motion.ts). Closing,
+   it leaves the layout at once, so the list takes its width back under it as it goes ---- */
 .pf-peek {
+  position: relative;
+  z-index: 3;
   opacity: 0;
   transform: translateX(var(--m-slide));
   transition:
-    opacity var(--m-peek) var(--m-ease),
-    transform var(--m-peek) var(--m-ease);
+    opacity 160ms var(--m-ease-quad),
+    transform var(--m-peek) var(--m-spring-surface);
 }
 .pf-peek[data-open="true"] {
   opacity: 1;
   transform: none;
+}
+.pf-peek[data-open="false"] {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  pointer-events: none;
+}
+
+/* ---- Overlay: Cmd K and dialogs fade in with a 4px rise; the page dims with them ---- */
+.pf-overlay {
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity var(--m-overlay-open) var(--m-ease),
+    transform var(--m-overlay-open) var(--m-ease);
+}
+.pf-overlay[data-starting-style],
+.pf-overlay[data-ending-style] {
+  opacity: 0;
+  transform: translateY(var(--m-rise));
+}
+.pf-scrim {
+  opacity: 1;
+  transition: opacity var(--m-overlay-open) linear;
+}
+.pf-scrim[data-starting-style],
+.pf-scrim[data-ending-style] {
+  opacity: 0;
+}
+.pf-overlay[data-ending-style],
+.pf-scrim[data-ending-style] {
+  transition-duration: var(--m-overlay-close);
 }
 
 /* ---- Bulk bar: rises from the bottom --------------------------------------------------------------- */
@@ -290,26 +342,23 @@
   }
 }
 
-/* ---- Sheet: the phone's peek and dialogs rise from the bottom ------------------------------------- */
-.pf-sheet {
-  opacity: 1;
-  transform: none;
-  transition:
-    opacity var(--m-sheet) var(--m-ease),
-    transform var(--m-sheet) var(--m-ease);
+/* ---- Skeleton to content: the bars breathe, then the page fades in over them in place ---- */
+.pf-main > .pf-page:not([aria-busy]),
+.pf-main > .pf-client > .pf-page {
+  animation: pf-fade var(--m-skeleton) linear both;
 }
-.pf-sheet[data-starting-style],
-.pf-sheet[data-ending-style] {
-  opacity: 0;
-  transform: translateY(var(--m-sheet-rise));
+@keyframes pf-breathe {
+  50% {
+    opacity: 0.5;
+  }
 }
-.pf-sheet-backdrop {
-  opacity: 1;
-  transition: opacity var(--m-sheet) linear;
+.skr > span:not(.sksp) {
+  animation: pf-breathe 1.8s ease-in-out infinite;
 }
-.pf-sheet-backdrop[data-starting-style],
-.pf-sheet-backdrop[data-ending-style] {
-  opacity: 0;
+@media (prefers-reduced-motion: reduce) {
+  .skr > span:not(.sksp) {
+    animation: none;
+  }
 }
 
 /* ---- Optimistic send: my message appears at once, marked "Sending" until the server confirms ------ */

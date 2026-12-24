@@ -1,4 +1,5 @@
 import { GoKeys } from "@/components/platform/admin/go-keys";
+import { Shortcuts } from "@/components/platform/admin/shortcuts";
 import { Toaster } from "@/components/platform/toast";
 import { CommandMenu } from "@/components/platform/command-menu";
 import { globalCommands } from "@/lib/platform/fixtures/commands";
@@ -32,6 +33,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
         </main>
       </FoldProvider>
       <GoKeys />
+      <Shortcuts />
       <Toaster />
       <CommandMenu globals={globalCommands(await pipelineData())} />
     </TooltipGroup>

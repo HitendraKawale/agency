@@ -21,7 +21,8 @@ type Props = {
   onSetOwner: (anchor: Element) => void;
   owner: Crew | undefined;
   todayIso: string;
-  open: boolean;
+  /** a column beside the list, or inside the phone's sheet, which moves it */
+  open: boolean | "sheet";
   favorite: boolean;
   /** replays the key hint's flash; bump it when the F key is pressed */
   favoriteFlash: number;
@@ -38,8 +39,8 @@ export function Peek({ row, me, editable, onEdit, onSetOwner, owner, todayIso, o
   const untilDays = validUntil ? daysBetween(todayIso, validUntil) : null;
   const share = shareAction(row);
   return (
-    <aside className="pf-peek-col pf-peek" data-open={open ? "true" : "false"} aria-label={`${row.name}, peek`}>
-      <div className="pf-peek-top">
+    <aside className={open === "sheet" ? "pf-peek-col" : "pf-peek-col pf-peek"} data-open={open === "sheet" ? undefined : open} aria-label={`${row.name}, peek`}>
+      <div className="pf-peek-top" data-sheet-grab>
         <MorphGlyph state={rowGlyph(row)} />
         <span>{row.health ? (row.health === "late" ? "Late" : "At risk") : stepLabel[row.step]}</span>
         <span className="pf-grow" />

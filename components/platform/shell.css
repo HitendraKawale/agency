@@ -91,25 +91,263 @@
   left: 8px;
   z-index: 10;
 }
-.pf-sheet {
+.pf-scrim {
   position: fixed;
-  inset: auto 0 0 0;
-  z-index: 60;
-  max-height: 85dvh;
-  overflow-y: auto;
-  padding: 12px 12px 20px;
-  background: var(--color-overlay);
-  border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-  box-shadow: 0 -18px 48px rgb(0 0 0 / 0.5);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  inset: 0;
+  z-index: 69;
+  background: rgb(0 0 0 / 0.5);
 }
-.pf-sheet-backdrop {
+
+/* a panel takes the focus when it opens; the ring is for its controls */
+.pf-layer > :is(.pf-keysheet, .pf-morph-sheet):focus-visible {
+  outline: 0;
+}
+
+/* the phone's sheet (morph-sheet.tsx): a card clear of the edges, drawn over the page it steps back from */
+.pf-morph-scrim {
   position: fixed;
   inset: 0;
   z-index: 59;
-  background: rgb(0 0 0 / 0.5);
+  background: rgb(0 0 0 / 0.55);
+}
+.pf-morph-sheet {
+  position: fixed;
+  inset: auto 8px max(8px, env(safe-area-inset-bottom)) 8px;
+  z-index: 60;
+  max-height: 82dvh;
+  overflow: hidden;
+  background: var(--color-overlay);
+  outline: 0;
+  display: flex;
+  flex-direction: column;
+  will-change: transform, clip-path;
+}
+.pf-morph-scrim[data-closing],
+.pf-morph-sheet[data-closing] {
+  pointer-events: none;
+}
+.pf-morph-row {
+  position: absolute;
+  top: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.pf-morph-body {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pf-morph-grab {
+  flex: none;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+.pf-morph-grab::before {
+  content: "";
+  width: 36px;
+  height: 4px;
+  border-radius: 9999px;
+  background: var(--color-raised-hover);
+}
+.pf-morph-nav .pf-morph-body {
+  padding: 0 12px 16px;
+  gap: 2px;
+}
+.pf-morph-nav li > :is(a, button) > span {
+  height: 40px;
+}
+.pf-morph-sheet .pf-peek-col {
+  position: static;
+  width: auto;
+  max-height: none;
+  margin: 0;
+  overflow: visible;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.pf-morph-sheet .pf-peek-top {
+  touch-action: none;
+}
+.pf-morph-sheet .pf-peek-activity {
+  overflow: visible;
+}
+
+/* tabs: the chosen one's fill is an element of its own, so it can slide (view-tabs.tsx) */
+.pf-viewtabs {
+  display: flex;
+  gap: 6px;
+}
+.pf .vt[data-pill] {
+  position: relative;
+  isolation: isolate;
+}
+.pf .vt[data-pill][data-active="true"] {
+  background: transparent;
+}
+.pf-tab-pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-sm);
+  background: var(--color-raised);
+}
+
+/* loading and error states (states.tsx), from the Doop SkeletonRow and StateNotice */
+.skr {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding: 0 20px 0 24px;
+}
+.skr > span:not(.sksp) {
+  flex: none;
+  border-radius: 4px;
+  background: var(--color-raised);
+}
+.skr > .skg {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+}
+.skr > .skt {
+  width: 96px;
+  height: 10px;
+  background: var(--color-raised-hover);
+}
+.skr > .sks {
+  width: 240px;
+  height: 10px;
+  flex-shrink: 1;
+}
+.sksp {
+  flex: 1;
+}
+.skr > .skm {
+  width: 36px;
+  height: 8px;
+}
+.skr[data-length="b"] > .skt {
+  width: 120px;
+}
+.skr[data-length="b"] > .sks {
+  width: 180px;
+}
+.skr[data-length="c"] > .skt {
+  width: 72px;
+}
+.skr[data-length="c"] > .sks {
+  width: 290px;
+}
+.skr[data-length="d"] > .skt {
+  width: 108px;
+}
+.skr[data-length="d"] > .sks {
+  width: 210px;
+}
+.skr[data-kind="group"] {
+  height: 34px;
+  background: var(--color-overlay);
+}
+.skr[data-kind="group"] > .sks {
+  width: 12px;
+}
+.skr[data-kind="group"] > .skm {
+  width: 72px;
+}
+.pf-notice {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 0 24px 96px;
+}
+.sn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 380px;
+  text-align: center;
+}
+.sng {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: var(--color-raised);
+}
+.snt {
+  margin-top: 16px;
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+.snb {
+  margin-top: 6px;
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-3);
+  text-wrap: pretty;
+}
+.sna {
+  margin-top: 18px;
+}
+.snm {
+  margin-top: 16px;
+  font: var(--text-xs) / 1 var(--font-mono);
+  color: var(--color-ink-3);
+}
+
+/* every key, by where it works (admin/shortcuts.tsx, Doop "shortcut sheet") */
+.pf-keysheet {
+  position: fixed;
+  z-index: 70;
+  inset: 0;
+  margin: auto;
+  width: min(760px, calc(100vw - 32px));
+  height: fit-content;
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+  padding: 14px 22px 26px;
+}
+.pf-keysheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+}
+.pf-keysheet-head h2 {
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+.pf-keysheet-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0 40px;
+}
+.pf-keysheet section {
+  margin-top: 18px;
+}
+.pf-keysheet .sl {
+  padding-left: 0;
+}
+.pf-keysheet dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 30px;
+  font-size: var(--text-base);
+  color: var(--color-ink-1);
+}
+.pf-keysheet dd {
+  display: flex;
+  gap: 4px;
 }
 
 /* group headers stay at the top of the scroll area while their rows pass under them */
@@ -393,13 +631,6 @@
     z-index: 5;
     box-shadow: 0 -18px 48px rgb(0 0 0 / 0.5);
   }
-  .pf-peek-col.pf-peek {
-    transform: translateY(var(--m-sheet-rise));
-    transition-duration: var(--m-sheet);
-  }
-  .pf-peek-col.pf-peek[data-open="true"] {
-    transform: none;
-  }
 }
 @media (max-width: 767px) {
   .pf-main {
@@ -436,6 +667,23 @@
   }
   .pf-bulk {
     bottom: 12px;
+  }
+  /* a finger needs 44px: rows grow to it, icon buttons and tabs reach past what they draw */
+  .pf .lr {
+    height: 44px;
+  }
+  .pf .ib,
+  .pf .vt {
+    position: relative;
+  }
+  .pf .ib::after,
+  .pf .vt::after {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
+  }
+  .pf .ib::after {
+    inset: -8px;
   }
 }
 
@@ -774,7 +1022,7 @@
     box-shadow: none;
   }
 }
-@media (max-width: 767px) {
+@media (max-width: 899px) {
   .pf-crumb,
   .pf-crumb-sep {
     display: none;
@@ -794,6 +1042,11 @@
   .pf-client-tabs {
     order: 1;
     flex-basis: 100%;
+    margin-left: -10px;
+  }
+}
+@media (max-width: 767px) {
+  .pf-client-tabs {
     margin-left: -38px;
   }
 }
@@ -1328,9 +1581,6 @@
 
 /* ---- Command menu (Cmd K, the Doop frame "A4 Command menu"): a panel high on the page over the dimmed
    app. The input carries no edge of its own: the panel is the field. ------------------------------------- */
-.pf-cmd-backdrop {
-  z-index: 69;
-}
 .pf-cmd {
   position: fixed;
   z-index: 70;
@@ -1422,6 +1672,8 @@
 
 /* the toast: one at a time, bottom centre, on the popover surface */
 .pf-toasts {
+  display: grid;
+  justify-items: center;
   position: fixed;
   left: 50%;
   bottom: 24px;
@@ -1431,7 +1683,12 @@
   max-width: calc(100vw - 32px);
 }
 .pf-toast {
-  padding: 10px 14px;
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 14px;
   font-size: var(--text-base);
   color: var(--color-ink-1);
   border-radius: var(--radius-md);
@@ -1443,6 +1700,13 @@
 .pf-toast[data-ending-style] {
   opacity: 0;
   transform: translateY(var(--m-rise));
+}
+
+.pf-toast .dim {
+  color: var(--color-ink-3);
+}
+.pf-toast .btn {
+  margin: 0 -8px 0 4px;
 }
 
 /* the owner picker's Nobody: an empty avatar-sized space so the names line up */

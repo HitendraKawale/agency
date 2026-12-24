@@ -2,7 +2,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import { useRouter } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { pfPortal } from "@/components/platform/fonts";
 import { Icon } from "@/components/platform/icon";
 import { Kbd, ProjectIcon, SectionLabel } from "@/components/platform/primitives";
@@ -42,12 +42,20 @@ export function CommandMenu({ globals }: { globals: StaticCommand[] }) {
     setOpen(true);
   };
 
+  const change = useCallback((next: boolean) => {
+    setOpen(next);
+    if (!next) {
+      setQuery("");
+      setSelected(0);
+    }
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        if (document.querySelector(".pf-cmd")) setOpen(false);
-        else show();
+        if (document.querySelector(".pf-cmd")) change(false);
+        else if (!document.querySelector("[data-pf-modal]")) show();
       }
     };
     const onOpen = () => show();
@@ -57,7 +65,7 @@ export function CommandMenu({ globals }: { globals: StaticCommand[] }) {
       window.removeEventListener("keydown", onKey);
       window.removeEventListener("pf:command-menu", onOpen);
     };
-  }, []);
+  }, [change]);
 
   const groups = useMemo(() => {
     const hidden = new Set(page?.hides);
@@ -72,17 +80,9 @@ export function CommandMenu({ globals }: { globals: StaticCommand[] }) {
     if (active) list.current?.querySelector(`[data-id="${CSS.escape(active.id)}"]`)?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
-  const close = (next: boolean) => {
-    setOpen(next);
-    if (!next) {
-      setQuery("");
-      setSelected(0);
-    }
-  };
-
   const run = (c: Command) => {
     ran.current = true;
-    close(false);
+    change(false);
     if (c.run.kind === "go") router.push(c.run.href);
     else if (c.run.kind === "open") window.open(c.run.href, "_blank", "noopener");
     else if (c.run.kind === "sign-out") void signOut();
@@ -90,11 +90,11 @@ export function CommandMenu({ globals }: { globals: StaticCommand[] }) {
   };
 
   return (
-    <Dialog.Root open={open} onOpenChange={close}>
+    <Dialog.Root open={open} onOpenChange={change}>
       <Dialog.Portal>
-        <Dialog.Backdrop className="pf-sheet-backdrop pf-cmd-backdrop" />
         <div {...pfPortal}>
-          <Dialog.Popup className="pf-pop pop pf-cmd" aria-label="Command menu" data-pf-modal finalFocus={() => (ran.current ? false : (returnTo.current ?? true))}>
+          <Dialog.Backdrop className="pf-scrim" />
+          <Dialog.Popup className="pf-overlay pop pf-cmd" aria-label="Command menu" data-pf-modal finalFocus={() => (ran.current ? false : (returnTo.current ?? true))}>
             <input
               className="pf-cmd-input"
               placeholder="Type a command or search"

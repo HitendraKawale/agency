@@ -1,13 +1,13 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useHotkeys } from "react-hotkeys-hook";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
 import { pfPortal } from "@/components/platform/fonts";
 import { Avatar, Kbd } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
+import { useKey } from "@/components/platform/use-key";
+import { LinkTabs, SwitchTabs } from "@/components/platform/view-tabs";
 import { Composer, EventLine, Message, UpdatePost } from "@/components/platform/thread";
 import { acknowledge } from "@/lib/platform/fake-server";
 import {
@@ -42,6 +42,7 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
   const [focusId, setFocusId] = useState<string | null>(null);
   const [threadOpen, setThreadOpen] = useState(false);
   const [mode, setMode] = useState<Mode>("reply");
+  // a reply and a crew note are two drafts: a note half-written must never turn up in the box that goes to the client
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [basisMenu, setBasisMenu] = useState<Basis | null>(null);
   const [flash, setFlash] = useState<Record<string, number>>({});
@@ -61,6 +62,7 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
   const thread = focused ? threads.get(focused.threadId) : undefined;
   const focusedEntry = thread?.entries.find((e) => e.id === focused?.messageId);
   const canBasis = !!thread && thread.basis.length > 0 && focusedEntry?.kind === "message" && !focusedEntry.crew && focusedEntry.state === "sent";
+  const draftKey = `${mode}:${thread?.id ?? ""}`;
   const canWrite = !!focused && focused.kind !== "event";
 
   const bump = (k: string) => setFlash((f) => ({ ...f, [k]: (f[k] ?? 0) + 1 }));
@@ -103,7 +105,7 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
     if (!focused || !thread) return;
     // pin the cursor here, so the item stays in view once it is answered
     setFocusId(focused.id);
-    const text = (drafts[thread.id] ?? "").trim();
+    const text = (drafts[draftKey] ?? "").trim();
     if (!text) return;
     const id = `local-${++localSeq.current}`;
     const atIso = new Date().toISOString();
@@ -112,7 +114,7 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
         ? { kind: "note", id, author, atIso, body: text, state: "sending" }
         : { kind: "message", id, author, crew: true, atIso, body: text, state: "sending" };
     patchThread(thread.id, (t) => ({ ...t, entries: [...t.entries, entry] }));
-    setDrafts((d) => ({ ...d, [thread.id]: "" }));
+    setDrafts((d) => ({ ...d, [draftKey]: "" }));
     const itemId = focused.id;
     void acknowledge().then(() => {
       patchEntry(thread.id, id, (e) => (e.kind === "message" || e.kind === "note" ? { ...e, state: "sent" } : e));
@@ -150,13 +152,13 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
   };
 
   const on = basisMenu === null;
-  useKey("j, down", () => move(1), on, [order, focused]);
-  useKey("k, up", () => move(-1), on, [order, focused]);
-  useKey("r", () => write("reply"), on, [focused, canWrite]);
-  useKey("n", () => write("note"), on, [focused, canWrite]);
-  useKey("p", () => openBasis("price"), on, [canBasis]);
-  useKey("f", () => openBasis("fix"), on, [canBasis]);
-  useKey("i", take, on, [focused]);
+  useInboxKey("j, down", () => move(1), [order, focused], on);
+  useInboxKey("k, up", () => move(-1), [order, focused], on);
+  useInboxKey("r", () => write("reply"), [focused, canWrite], on);
+  useInboxKey("n", () => write("note"), [focused, canWrite], on);
+  useInboxKey("p", () => openBasis("price"), [canBasis], on);
+  useInboxKey("f", () => openBasis("fix"), [canBasis], on);
+  useInboxKey("i", take, [focused], on);
 
   const owner = focused?.ownerId ? crew.find((c) => c.id === focused.ownerId) : undefined;
   const replyIn = focused?.replyByIso && !focused.answered ? duration(Date.parse(focused.replyByIso) - Date.parse(data.nowIso)) : null;
@@ -167,14 +169,14 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
       <section className="pf-page pf-inbox-list" data-thread-open={threadOpen ? "true" : "false"} aria-label="Inbox">
         <header className="pf-head">
           <h1>Inbox</h1>
-          {inboxViews.map((v) => {
-            const n = v.id === "spam" ? items.filter((i) => i.spam).length : 0;
-            return (
-              <Link key={v.id} href={v.id === "mine" ? "/admin/inbox" : `/admin/inbox?view=${v.id}`} scroll={false} className="vt" data-pf="ViewTab" data-active={view === v.id ? "true" : "false"} aria-current={view === v.id ? "page" : undefined}>
-                {n > 0 ? `${v.label} ${n}` : v.label}
-              </Link>
-            );
-          })}
+          <LinkTabs
+            label="Views"
+            active={view}
+            tabs={inboxViews.map((v) => {
+              const n = v.id === "spam" ? items.filter((i) => i.spam).length : 0;
+              return { id: v.id, label: n > 0 ? `${v.label} ${n}` : v.label, href: v.id === "mine" ? "/admin/inbox" : `/admin/inbox?view=${v.id}` };
+            })}
+          />
         </header>
         <div className="pf-scroll" role="listbox" aria-label="Inbox items">
           {groups.length === 0 ? (
@@ -268,21 +270,23 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
 
           {canWrite && (
             <div className="pf-thread-foot">
-              <div className="pf-tabs" role="tablist" aria-label="Write">
-                <button type="button" role="tab" aria-selected={mode === "reply"} className="vt" data-pf="ViewTab" data-active={mode === "reply" ? "true" : "false"} onClick={() => setMode("reply")}>
-                  Reply to {firstName}
-                </button>
-                <button type="button" role="tab" aria-selected={mode === "note"} className="vt" data-pf="ViewTab" data-active={mode === "note" ? "true" : "false"} onClick={() => setMode("note")}>
-                  Crew note
-                </button>
-              </div>
+              <SwitchTabs
+                label="Write"
+                className="pf-tabs"
+                active={mode}
+                onChange={setMode}
+                tabs={[
+                  { id: "reply", label: `Reply to ${firstName}` },
+                  { id: "note", label: "Crew note" },
+                ]}
+              />
               <Composer
                 ref={composer}
                 tone={mode === "note" ? "note" : "crew"}
                 label={mode === "note" ? "Crew note" : `Reply to ${firstName}`}
                 placeholder={mode === "note" ? "Write a note the client never sees" : "Write a reply"}
-                value={drafts[thread.id] ?? ""}
-                onChange={(v) => setDrafts((d) => ({ ...d, [thread.id]: v }))}
+                value={drafts[draftKey] ?? ""}
+                onChange={(v) => setDrafts((d) => ({ ...d, [draftKey]: v }))}
                 onSend={send}
               />
             </div>
@@ -293,16 +297,16 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
   );
 }
 
-/** A single-key shortcut for the inbox. Off while a menu has the keyboard, and never inside a text field. */
-function useKey(combo: string, fn: () => void, enabled: boolean, deps: unknown[]) {
-  useHotkeys(
+/** The key does this and nothing else: no letter lands in the composer it opens, no arrow scrolls the list. */
+function useInboxKey(combo: string, fn: () => void, deps: unknown[], enabled: boolean) {
+  useKey(
     combo,
     (e) => {
       e.preventDefault();
       fn();
     },
-    { enabled, enableOnFormTags: false },
     deps,
+    enabled,
   );
 }
 
