@@ -53,14 +53,14 @@ type Basis = "price" | "fix";
  * toast; a reply can be undone until its email goes. The fixtures keep theirs on this page only, and a pretend
  * server (lib/platform/fake-server.ts) confirms them.
  */
-export function InboxView({ data: served, view, me }: { data: InboxData; view: View; me: string }) {
+export function InboxView({ data: served, view, me, initialItem }: { data: InboxData; view: View; me: string; /** from ?item=, the item whose thread is open on arrival */ initialItem?: string }) {
   const router = useRouter();
   const [local, commitLocal] = useReducer(applyToInbox, served);
   const [data, applyNow] = useOptimistic(served.live ? served : local, applyToInbox);
   const { items, crew } = data;
   const [saving, startSaving] = useTransition();
-  const [focusId, setFocusId] = useState<string | null>(null);
-  const [threadOpen, setThreadOpen] = useState(false);
+  const [focusId, setFocusId] = useState<string | null>(initialItem ?? null);
+  const [threadOpen, setThreadOpen] = useState(initialItem !== undefined);
   const phone = useIsPhone();
   // on a phone the list slides back in, but only when you come back to it, never on arrival
   const [returned, setReturned] = useState(false);

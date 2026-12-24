@@ -5,9 +5,11 @@ import { ProposalTab } from "@/components/platform/proposal/proposal-tab";
 import { parseClientTab } from "@/lib/platform/client";
 import { clientFixture } from "@/lib/platform/fixtures/client";
 import { issuer } from "@/lib/platform/fixtures/invoices";
+import { waitingOn } from "@/lib/platform/waiting";
 import { requireCrew } from "@/lib/auth/server";
 import { sections } from "@/lib/proposals/content";
 import { loadProposal } from "@/lib/proposals/load";
+import { inboxData } from "@/lib/server/inbox";
 import { pipelineData } from "@/lib/server/pipeline";
 import { run } from "@/lib/server/runtime";
 
@@ -41,10 +43,13 @@ export default async function Client({ params, searchParams }: Props) {
     const record = await run(loadProposal(row.id));
     return <ProposalTab row={row} record={record} owner={owner} todayIso={data.todayIso} section={sections.find((s) => s.id === section)?.id ?? "intro"} />;
   }
+  const drawn = clientFixture(row, data.todayIso);
+  // the fixtures' cards are drawn; a stored project's come from its Inbox item and whose move it is
+  const overview = data.live ? { ...drawn, ...waitingOn(row, (await inboxData()).items.find((i) => i.id === row.id)) } : drawn;
   return (
     <ClientView
       row={row}
-      overview={clientFixture(row, data.todayIso)}
+      overview={overview}
       owner={owner}
       me={data.crew.find((c) => c.id === me.id)}
       issuer={issuer}

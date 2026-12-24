@@ -6,12 +6,14 @@ import { inboxData } from "@/lib/server/inbox";
 
 export const metadata: Metadata = { title: "Inbox" };
 
-type Props = { searchParams: Promise<{ view?: string | string[]; now?: string }> };
+type Props = { searchParams: Promise<{ view?: string | string[]; now?: string; item?: string | string[] }> };
 
 // The view lives in the URL (?view=everyone, ?view=spam), like every filter.
 export default async function InboxPage({ searchParams }: Props) {
-  const [me, { view, now }] = await Promise.all([requireCrew(), searchParams]);
+  const [me, { view, now, item }] = await Promise.all([requireCrew(), searchParams]);
   // development only: ?now=2026-12-02T11:00 (India time) renders the moment the Doop frame "A1 Inbox" shows
   const data = await inboxData(typeof now === "string" ? now : undefined);
-  return <InboxView data={data} view={parseInboxView(view)} me={me.id} />;
+  // ?item=<id> opens that item's thread, as the Client page's card does; an unknown id is ignored
+  const initialItem = data.items.find((i) => i.id === item && !i.spam)?.id;
+  return <InboxView data={data} view={parseInboxView(view)} me={me.id} initialItem={initialItem} />;
 }
