@@ -27,6 +27,8 @@ export function globalCommands(data: PipelineData): StaticCommand[] {
       run: { kind: "go", href: `/admin/${n.slug}` },
     }));
 
+  go.push({ id: "go-invite", group: "Go to", label: "Invite someone to the crew", keywords: "add member team user", lead: { kind: "icon", name: "user" }, run: { kind: "go", href: "/admin/settings?invite" } });
+
   // clients with a proposal out come first: they are waiting on a move; then everyone else, by name
   const waiting = (step: string) => step === "proposal" || step === "revision";
   const clients: StaticCommand[] = [...data.rows]

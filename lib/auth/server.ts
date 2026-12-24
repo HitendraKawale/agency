@@ -14,13 +14,13 @@ import { crew as fixtureCrew, currentCrewId } from "@/lib/platform/fixtures/pipe
 import { initials } from "@/lib/requests/save";
 import { hasDatabase, run } from "@/lib/server/runtime";
 import { authOrigins, makeAuth, whoIs, type Auth } from "./auth";
-import SignIn, { SUBJECT } from "./emails/sign-in";
+import SignIn, { JOIN_SUBJECT, SUBJECT } from "./emails/sign-in";
 
 const FROM = "Blank <sign-in@blankinterfaces.com>";
 
 /** The email with its link, as HTML and plain text. */
-export async function renderSignIn(url: string) {
-  const email = SignIn({ url });
+export async function renderSignIn(url: string, joining = false) {
+  const email = SignIn({ url, joining });
   const [html, text] = await Promise.all([render(email), render(email, { plainText: true, htmlToTextOptions: { selectors: plainTextSelectors } })]);
   return { html, text };
 }
@@ -29,14 +29,20 @@ export async function renderSignIn(url: string) {
  * Send the link through Resend. Without RESEND_API_KEY in development it prints the link to the server
  * log instead, so a local sign-in needs no email.
  */
-export const sendSignInLink = (mailer: Mailer["Service"]) => (email: string, url: string) =>
+export const sendSignInLink = (mailer: Mailer["Service"]) => (email: string, url: string, joining = false) =>
   Effect.runPromise(
     Effect.gen(function* () {
       if (!mailer.configured && process.env.NODE_ENV !== "production") return yield* Effect.log(`sign-in link for ${email}: ${url}`);
-      const { html, text } = yield* Effect.promise(() => renderSignIn(url));
-      yield* mailer.send({ from: FROM, to: [email], subject: SUBJECT, html, text }, crypto.randomUUID());
+      const { html, text } = yield* Effect.promise(() => renderSignIn(url, joining));
+      yield* mailer.send({ from: FROM, to: [email], subject: joining ? JOIN_SUBJECT : SUBJECT, html, text }, crypto.randomUUID());
     }).pipe(Effect.catchTag("MailFailed", (e: MailFailed) => Effect.die(new Error(e.message)))),
   );
+
+/** Our GitHub OAuth app, when its two variables are set. A preview has its own address, which GitHub wouldn't accept. */
+export function githubApp(env = process.env) {
+  const { GITHUB_CLIENT_ID: clientId, GITHUB_CLIENT_SECRET: clientSecret } = env;
+  return clientId && clientSecret && env.VERCEL_ENV !== "preview" ? { clientId, clientSecret } : undefined;
+}
 
 let auth: Promise<Auth> | undefined;
 
@@ -48,7 +54,7 @@ export const getAuth = (): Promise<Auth> =>
       const mailer = yield* Mailer;
       const secret = process.env.BETTER_AUTH_SECRET;
       if (!secret) return yield* Effect.die(new Error("BETTER_AUTH_SECRET is not set"));
-      return makeAuth({ db: db.drizzle, sendLink: sendSignInLink(mailer), secret, ...authOrigins() });
+      return makeAuth({ db: db.drizzle, sendLink: sendSignInLink(mailer), secret, github: githubApp(), ...authOrigins() });
     }),
   ));
 

@@ -10,3 +10,5 @@ removed (the paint and lettering are drawn by this site), and the geometry was w
 under the heat blur it renders the same.
 
 `aero.bin` is a coarse airflow field this site bakes from the car's shape (src/aero/bake.ts).
+
+`public/platform/pass/car*.webp`, the Car card in /join and Settings, are renders of the same model.

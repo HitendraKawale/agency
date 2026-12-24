@@ -49,7 +49,7 @@ export const initials = (name: string) =>
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((w) => w.charAt(0).toUpperCase())
+    .map((w) => ([...w][0] ?? "").toUpperCase())
     .join("") || "?";
 
 /** The details' first line, cut at a word to about 60 characters: the Pipeline row's summary. */
