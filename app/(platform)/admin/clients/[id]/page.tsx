@@ -6,7 +6,7 @@ import { parseClientTab } from "@/lib/platform/client";
 import { clientFixture } from "@/lib/platform/fixtures/client";
 import { issuer } from "@/lib/platform/fixtures/invoices";
 import { waitingOn } from "@/lib/platform/waiting";
-import { requireCrew } from "@/lib/auth/server";
+import { currentCrew, requireCrew } from "@/lib/auth/server";
 import { sections } from "@/lib/proposals/content";
 import { loadProposal } from "@/lib/proposals/load";
 import { inboxData } from "@/lib/server/inbox";
@@ -26,8 +26,9 @@ async function load(id: string, today: string | undefined) {
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { id } = await params;
-  return { title: (await load(id, undefined))?.row.name ?? "Client" };
+  // the title is worked out apart from the page, so it has to check who is asking too, or it tells anyone a client's name
+  const [me, { id }] = await Promise.all([currentCrew(), params]);
+  return { title: (me && (await load(id, undefined))?.row.name) ?? "Client" };
 }
 
 // The Client page (A3). The tab lives in the URL (?tab=proposal), so a tab can be linked and reloaded. On Postgres the

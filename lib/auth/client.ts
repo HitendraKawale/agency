@@ -15,10 +15,10 @@ export async function sendSignInLink(email: string, next: string): Promise<SendR
   return res.ok ? "sent" : "failed";
 }
 
-/** End the session and go to /sign-in. */
-export async function signOut() {
+/** End the session and go to /sign-in, to come back to `next` when it is given. */
+export async function signOut(next?: string) {
   await fetch("/api/auth/sign-out", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).catch(() => null);
-  window.location.assign("/sign-in");
+  window.location.assign(next ? `/sign-in?next=${encodeURIComponent(next)}` : "/sign-in");
 }
 
 /** Go to GitHub to sign in. Only an account linked in Settings gets in; any other comes back to /sign-in with `via=github`. */

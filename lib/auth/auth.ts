@@ -1,11 +1,12 @@
-// Sign-in for the crew and for clients: Better Auth with a link sent by email, and GitHub for crew who linked their
-// account in Settings. Crew can also ask themselves for a code from an authenticator app (second-step.ts). The link works once,
+// Sign-in for the crew and for clients: Better Auth with a link sent by email, and GitHub or a passkey for crew who
+// added one in Settings. Crew can also ask themselves for a code from an authenticator app (second-step.ts). The link works once,
 // for 15 minutes, and leaves a 30-day session cookie. Only an address on a `crew` row, or a client's contact
 // address while one of their projects is shared (lib/db/portal.ts), or an address on an open crew invite
 // (lib/crew/invites.ts), gets a link or an account; anyone else sees
 // the same "check your email" and nothing is sent, so the form doesn't tell a stranger who is crew or a client.
 // `makeAuth` is the whole setup and takes its database and mail sender, so the server (lib/auth/server.ts) and
 // the database tests each build one on their own.
+import { passkey } from "@better-auth/passkey";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { betterAuth } from "better-auth/minimal";
 import { nextCookies } from "better-auth/next-js";
@@ -15,7 +16,7 @@ import { eq, sql } from "drizzle-orm";
 import { acceptClaim, openClaim } from "@/lib/crew/invites";
 import type { Database } from "@/lib/db/db";
 import { sharedWith } from "@/lib/db/portal";
-import { authAccount, authRateLimit, authSession, authTwoFactor, authUser, authVerification, crew } from "@/lib/db/schema";
+import { authAccount, authPasskey, authRateLimit, authSession, authTwoFactor, authUser, authVerification, crew } from "@/lib/db/schema";
 import { JOIN_PATH, LINK_MINUTES } from "./link";
 import { secondStep } from "./second-step";
 
@@ -76,7 +77,7 @@ export function makeAuth({ db, sendLink, secret, baseURL, github, trustedOrigins
     trustedOrigins: [baseURL, ...trustedOrigins],
     database: drizzleAdapter(db, {
       provider: "pg",
-      schema: { user: authUser, session: authSession, account: authAccount, verification: authVerification, rateLimit: authRateLimit, twoFactor: authTwoFactor },
+      schema: { user: authUser, session: authSession, account: authAccount, verification: authVerification, rateLimit: authRateLimit, twoFactor: authTwoFactor, passkey: authPasskey },
     }),
     session: { expiresIn: SESSION_DAYS * 24 * 60 * 60, updateAge: 24 * 60 * 60 },
     // GitHub never makes an account, and never finds one by its email: only an account linked in Settings signs in, so
@@ -84,7 +85,7 @@ export function makeAuth({ db, sendLink, secret, baseURL, github, trustedOrigins
     socialProviders: github ? { github: { ...github, disableSignUp: true } } : {},
     account: { encryptOAuthTokens: true, accountLinking: { enabled: true, disableImplicitLinking: true, allowDifferentEmails: true, trustedProviders: ["github"] } },
     // these change how someone signs in, so they are server actions that check who is asking (admin/settings/security.ts)
-    disabledPaths: ["/link-social", "/unlink-account", "/get-access-token", "/refresh-token", "/two-factor/enable", "/two-factor/disable", "/two-factor/get-totp-uri", "/two-factor/generate-backup-codes", "/two-factor/send-otp", "/two-factor/verify-otp"],
+    disabledPaths: ["/link-social", "/unlink-account", "/get-access-token", "/refresh-token", "/passkey/generate-register-options", "/passkey/verify-registration", "/passkey/list-user-passkeys", "/passkey/delete-passkey", "/passkey/update-passkey", "/two-factor/enable", "/two-factor/disable", "/two-factor/get-totp-uri", "/two-factor/generate-backup-codes", "/two-factor/send-otp", "/two-factor/verify-otp"],
     // a function instance's memory isn't shared, so the counts live in Postgres
     rateLimit: { storage: "database" },
     advanced: { ipAddress: { ipAddressHeaders: ["x-real-ip", "x-forwarded-for"] } },
@@ -131,6 +132,10 @@ export function makeAuth({ db, sendLink, secret, baseURL, github, trustedOrigins
         },
       }),
       twoFactor({ issuer: "BLANK", allowPasswordless: true }),
+      // A passkey signs in without the code from an authenticator app, because it is two steps itself: the device, and the
+      // face, fingerprint or PIN that `userVerification` makes it ask for. It is kept for the whole domain, so moving off
+      // www wouldn't lose anyone's; the answer must still come from this site's own address.
+      passkey({ rpName: "BLANK", rpID: new URL(baseURL).hostname.replace(/^www\./, ""), origin: [baseURL, ...trustedOrigins].map((o) => new URL(o).origin), authenticatorSelection: { residentKey: "required", userVerification: "required" } }),
       secondStep(),
       nextCookies(), // last, so a server action's Set-Cookie reaches the browser
     ],

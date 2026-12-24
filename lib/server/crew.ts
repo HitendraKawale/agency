@@ -5,8 +5,9 @@ import { Effect } from "effect";
 import { githubApp } from "@/lib/auth/server";
 import { pendingInvites } from "@/lib/crew/invites";
 import { Db } from "@/lib/db/db";
-import { authAccount, authSession, authUser, crew } from "@/lib/db/schema";
+import { authAccount, authPasskey, authSession, authUser, crew } from "@/lib/db/schema";
 import { crew as fixtureCrew } from "@/lib/platform/fixtures/pipeline";
+import { istDate } from "@/lib/platform/format";
 import { hasDatabase, run } from "./runtime";
 
 export type Member = { id: string; name: string; initials: string; title: string | null; city: string | null; pass: string | null; email: string | null; /** null when they have no session: never, or signed out */ lastSeenIso: string | null; hasSignedIn: boolean };
@@ -14,25 +15,27 @@ export type Invite = { id: number; title: string | null; invitedBy: string; expi
 export type CrewSettings = { members: Member[]; invites: Invite[]; live: boolean };
 
 /** How someone signs in, for their own Settings. */
-export type MySignIn = { email: string; github: boolean; app: boolean; /** our GitHub app is set up */ githubReady: boolean };
+export type MySignIn = { email: string; github: boolean; app: boolean; passkeys: { id: string; name: string | null; addedOn: string }[]; /** our GitHub app is set up */ githubReady: boolean };
 
 export async function mySignIn(crewId: string): Promise<MySignIn | null> {
   if (!hasDatabase()) return null;
-  const [mine] = await run(
+  return run(
     Effect.gen(function* () {
       const { use } = yield* Db;
-      return yield* use((db) =>
-        db
-          .select({ email: authUser.email, app: authUser.twoFactorEnabled, github: authAccount.id })
+      return yield* use(async (db) => {
+        const [mine] = await db
+          .select({ user: authUser.id, email: authUser.email, app: authUser.twoFactorEnabled, github: authAccount.id })
           .from(crew)
           .innerJoin(authUser, eq(sql`lower(${authUser.email})`, sql`lower(${crew.email})`))
           .leftJoin(authAccount, and(eq(authAccount.userId, authUser.id), eq(authAccount.providerId, "github")))
           .where(eq(crew.id, crewId))
-          .limit(1),
-      );
+          .limit(1);
+        if (!mine) return null;
+        const passkeys = await db.select({ id: authPasskey.id, name: authPasskey.name, at: authPasskey.createdAt }).from(authPasskey).where(eq(authPasskey.userId, mine.user)).orderBy(authPasskey.createdAt);
+        return { email: mine.email, app: mine.app, github: mine.github !== null, githubReady: githubApp() !== undefined, passkeys: passkeys.map(({ at, ...p }) => ({ ...p, addedOn: istDate(at) })) };
+      });
     }),
   );
-  return mine ? { ...mine, github: mine.github !== null, githubReady: githubApp() !== undefined } : null;
 }
 
 export async function crewSettings(): Promise<CrewSettings> {

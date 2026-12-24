@@ -126,7 +126,7 @@ export const sendProposal = Effect.fn("sendProposal")(function* (input: { projec
 
 /**
  * Take back `by`'s own version before its email goes: it becomes the draft again, and the project goes back to how it
- * was if nobody has changed it since. Refused once the email has been picked up.
+ * was if nobody has changed it since. Refused once the client can see it.
  */
 export const undoSend = Effect.fn("undoSend")(function* (input: { projectId: string; version: number; by: Editor; now?: Date }) {
   const { projectId, version, by } = input;
@@ -135,6 +135,9 @@ export const undoSend = Effect.fn("undoSend")(function* (input: { projectId: str
     const p = await lockProject(tx, projectId);
     const [v] = p ? await tx.select().from(proposalVersion).where(and(eq(proposalVersion.projectId, projectId), eq(proposalVersion.version, version), eq(proposalVersion.sentBy, by.id))) : [];
     if (!p || !v) return refused(`no version ${version} of ${projectId} sent by ${by.id}`);
+    // the client sees it from here on (lib/db/portal.ts), even while its email waits for the next tick. Taking it back now would
+    // let another take its number, and the client sign that one while still reading this
+    if (now.getTime() - v.sentAt.getTime() >= UNDO_MS) return refused(`version ${version} has gone`);
     const done = await settled(tx, p);
     if (done) return refused(done);
     const [d] = await tx.select({ draftAt: proposal.draftAt }).from(proposal).where(eq(proposal.projectId, projectId)).for("update");

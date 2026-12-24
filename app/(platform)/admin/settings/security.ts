@@ -8,7 +8,7 @@ import { Effect } from "effect";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import type { Auth } from "@/lib/auth/auth";
-import { startApp, stopApp, type CodeResult } from "@/lib/auth/security";
+import { removePasskey, startApp, stopApp, type CodeResult } from "@/lib/auth/security";
 import { getAuth, githubApp, requireCrew } from "@/lib/auth/server";
 import { Db, type Database } from "@/lib/db/db";
 import { authAccount } from "@/lib/db/schema";
@@ -53,4 +53,10 @@ export async function stopAppAction(code: unknown): Promise<CodeResult> {
   const result = typeof code === "string" ? await asMe("failed" as const, (auth, db, h) => stopApp(auth, db, h, code)) : "failed";
   if (result === "ok") revalidatePath("/admin/settings");
   return result;
+}
+
+export async function removePasskeyAction(id: unknown): Promise<boolean> {
+  const done = typeof id === "string" && (await asMe(false, (auth, db, h) => removePasskey(auth, db, h, id)));
+  if (done) revalidatePath("/admin/settings");
+  return done;
 }

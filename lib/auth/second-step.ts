@@ -6,7 +6,7 @@
 // five tries) and a trip to CODE_PATH. The plugin's /two-factor/verify-totp and /verify-backup-code take it from there and
 // make the real session. There is never a half signed-in session for a page to forget to check.
 import type { BetterAuthPlugin } from "better-auth";
-import { createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
 import { deleteSessionCookie } from "better-auth/cookies";
 import { generateRandomString } from "better-auth/crypto";
 import { CODE_PATH } from "./link";
@@ -24,6 +24,16 @@ export const secondStep = () =>
   ({
     id: "second-step",
     hooks: {
+      before: [
+        {
+          // The plugin counts wrong codes only while signing in, so a browser that is signed in could guess here for ever, and
+          // use what it found to turn codes off. Settings counts its own (security.ts), and asks without a request.
+          matcher: (ctx) => (ctx.path ?? "").startsWith("/two-factor/verify-") && ctx.request !== undefined,
+          handler: createAuthMiddleware(async (ctx) => {
+            if (await getSessionFromCtx(ctx)) throw new APIError("FORBIDDEN", { message: "Already signed in" });
+          }),
+        },
+      ],
       after: [
         {
           matcher: (ctx) => SIGN_INS.includes(ctx.path ?? ""),

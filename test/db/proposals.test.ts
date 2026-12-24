@@ -167,6 +167,7 @@ describe("proposals on Postgres", () => {
     assert.ok(!(await db.select().from(activity).where(eq(activity.projectId, p.projectId))).some((a) => /sent version/.test(a.text)));
 
     await sendIt(p.projectId, at(100));
+    assert.equal(await failure(undoSend({ projectId: p.projectId, version: 1, by: aryan, now: at(110) })), "EditRefused", "the client can see it now, though its email hasn't gone");
     await send(at(111));
     assert.equal(await failure(undoSend({ projectId: p.projectId, version: 1, by: aryan, now: at(112) })), "EditRefused");
   });

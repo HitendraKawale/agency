@@ -4,12 +4,15 @@ import { Dialog } from "@base-ui/react/dialog";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { encode } from "uqr";
-import { linkGithubAction, startAppAction, stopAppAction, unlinkGithubAction } from "@/app/(platform)/admin/settings/security";
+import { linkGithubAction, removePasskeyAction, startAppAction, stopAppAction, unlinkGithubAction } from "@/app/(platform)/admin/settings/security";
 import { Button, IconButton } from "@/components/platform/button";
 import { pfPortal } from "@/components/platform/fonts";
 import { Field } from "@/components/platform/primitives";
 import { toast } from "@/components/platform/toast";
+import { signOut } from "@/lib/auth/client";
+import { addPasskey, type PasskeyAdded } from "@/lib/auth/passkey-client";
 import type { CodeResult } from "@/lib/auth/security";
+import { shortDate } from "@/lib/platform/format";
 import type { MySignIn } from "@/lib/server/crew";
 
 const problem: Record<Exclude<CodeResult, "ok">, string> = {
@@ -18,12 +21,23 @@ const problem: Record<Exclude<CodeResult, "ok">, string> = {
   failed: "It didn't go through. Try again.",
 };
 
-/** How you sign in: the emailed link, GitHub once it is linked, and a code from an authenticator app on top of either. */
+const passkeyProblem: Record<Exclude<PasskeyAdded, "added" | "cancelled" | "code">, string> = {
+  ...problem,
+  failed: "It didn't save. Try again.",
+  already: "This device has a passkey for you already.",
+  unsupported: "This browser can't make passkeys.",
+  stale: "You signed in a while ago. Sign out, sign in again, then add it.",
+};
+
+/** How you sign in: the emailed link, GitHub once it is linked, a passkey, and a code from an authenticator app on top of the first two. */
 export function SignInSettings({ mine, github }: { mine: MySignIn; /** how a trip to GitHub to link it ended */ github: "linked" | "failed" | null }) {
   const router = useRouter();
   const [busy, start] = useTransition();
-  const [open, setOpen] = useState(false);
-  const toApp = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState<"app" | "passkey" | "stale" | null>(null);
+  // the dialog keeps what it says while it closes
+  const [about, setAbout] = useState(open);
+  if (open && open !== about) setAbout(open);
+  const [toApp, toPasskey] = [useRef<HTMLButtonElement>(null), useRef<HTMLButtonElement>(null)];
   const link = () =>
     start(async () => {
       const url = await linkGithubAction().catch(() => null);
@@ -35,6 +49,22 @@ export function SignInSettings({ mine, github }: { mine: MySignIn; /** how a tri
       const done = await unlinkGithubAction().catch(() => false);
       toast(done ? "GitHub unlinked" : "Didn't unlink it. Try again.");
       if (done) router.replace("/admin/settings", { scroll: false });
+    });
+
+  const add = () =>
+    start(async () => {
+      const result = await addPasskey();
+      if (result === "added") {
+        toast("Passkey added");
+        router.refresh();
+      } else if (result === "code") setOpen("passkey");
+      else if (result === "stale") setOpen("stale");
+      else if (result !== "cancelled") toast(passkeyProblem[result]);
+    });
+  const remove = (id: string) =>
+    start(async () => {
+      const done = await removePasskeyAction(id).catch(() => false);
+      toast(done ? "Passkey removed" : "Didn't remove it. Try again.");
     });
 
   return (
@@ -53,20 +83,32 @@ export function SignInSettings({ mine, github }: { mine: MySignIn; /** how a tri
           )
         )}
       </Row>
-      <Row title="Authenticator app" about={mine.app ? "On. You give a code every time you sign in" : "Off. Turn it on to be asked for a code after the email or GitHub"}>
-        <Button ref={toApp} tone={mine.app ? "ghost" : "quiet"} onClick={() => setOpen(true)}>
+      {mine.passkeys.map((p) => (
+        <Row key={p.id} title="Passkey" about={`${p.name ? `In ${p.name}, added` : "Added"} ${shortDate(p.addedOn)}`}>
+          <Button tone="ghost" onClick={() => remove(p.id)} disabled={busy} aria-label={`Remove the passkey ${p.name ? `in ${p.name}` : `added ${shortDate(p.addedOn)}`}`}>
+            Remove
+          </Button>
+        </Row>
+      ))}
+      <Row title={mine.passkeys.length ? "Another passkey" : "Passkey"} about={mine.passkeys.length ? "For another device or password manager" : "Sign in with your face, fingerprint or screen lock. No email, no code"}>
+        <Button ref={toPasskey} tone={mine.passkeys.length ? "ghost" : "quiet"} onClick={add} disabled={busy}>
+          Add a passkey
+        </Button>
+      </Row>
+      <Row title="Authenticator app" about={mine.app ? "On. You give a code after the email or GitHub" : "Off. Turn it on to be asked for a code after the email or GitHub"}>
+        <Button ref={toApp} tone={mine.app ? "ghost" : "quiet"} onClick={() => setOpen("app")}>
           {mine.app ? "Turn off" : "Turn on"}
         </Button>
       </Row>
-      <Dialog.Root open={open} onOpenChange={setOpen} onOpenChangeComplete={(o) => !o && router.refresh()}>
+      <Dialog.Root open={open !== null} onOpenChange={(o) => !o && setOpen(null)} onOpenChangeComplete={(o) => !o && router.refresh()}>
         <Dialog.Portal>
           <div {...pfPortal}>
             <Dialog.Backdrop className="pf-scrim" />
-            <Dialog.Popup className="pf-overlay pop pf-invite pf-app" data-pf-modal finalFocus={toApp}>
+            <Dialog.Popup className="pf-overlay pop pf-invite pf-app" data-pf-modal finalFocus={about === "app" ? toApp : toPasskey}>
               <div className="pf-invite-close">
                 <Dialog.Close render={<IconButton icon="close" label="Close" keys={["Esc"]} />} />
               </div>
-              {mine.app ? <TurnOff done={() => setOpen(false)} /> : <TurnOn done={() => setOpen(false)} />}
+              {about === "passkey" ? <PasskeyCode done={() => setOpen(null)} /> : about === "stale" ? <Stale /> : mine.app ? <TurnOff done={() => setOpen(null)} /> : <TurnOn done={() => setOpen(null)} />}
             </Dialog.Popup>
           </div>
         </Dialog.Portal>
@@ -140,7 +182,7 @@ function TurnOn({ done }: { done: () => void }) {
     return (
       <div className="pf-invite-side">
         <Dialog.Title>Turn on codes</Dialog.Title>
-        <Dialog.Description>You&apos;ll need an authenticator app on your phone, like 1Password or Google Authenticator. After this, signing in takes a code from it. Anywhere else you&apos;re signed in gets signed out.</Dialog.Description>
+        <Dialog.Description>You&apos;ll need an authenticator app on your phone, like 1Password or Google Authenticator. After this, signing in by email or GitHub takes a code from it. Anywhere else you&apos;re signed in gets signed out.</Dialog.Description>
         {state === "failed" && <p role="alert">{problem.failed}</p>}
         <div className="pf-invite-act">
           <Button tone="primary" onClick={() => void begin()} disabled={state === "busy"} autoFocus>
@@ -193,6 +235,52 @@ function TurnOff({ done }: { done: () => void }) {
           </Button>
         </div>
       </form>
+    </div>
+  );
+}
+
+/** A passkey signs in without a code, so making one takes a code first. */
+function PasskeyCode({ done }: { done: () => void }) {
+  const [code, setCode] = useState("");
+  const [state, setState] = useState<"idle" | "busy" | keyof typeof passkeyProblem>("idle");
+  const add = async (e: FormEvent) => {
+    e.preventDefault();
+    setState("busy");
+    const result = await addPasskey(code);
+    if (result === "added") {
+      toast("Passkey added");
+      return done();
+    }
+    setCode("");
+    setState(result === "cancelled" || result === "code" ? "idle" : result);
+  };
+  return (
+    <div className="pf-invite-side">
+      <Dialog.Title>Your code first</Dialog.Title>
+      <Dialog.Description>A passkey signs you in without a code, so type one from your authenticator app before you add it.</Dialog.Description>
+      <form onSubmit={add}>
+        <Field label="Code" inputMode="text" autoComplete="one-time-code" autoFocus required value={code} onChange={setCode} />
+        {state !== "idle" && state !== "busy" && <p role="alert">{passkeyProblem[state]}</p>}
+        <div className="pf-invite-act">
+          <Button tone="primary" type="submit" disabled={state === "busy" || !code.trim()}>
+            {state === "busy" ? "Waiting for your device" : "Add a passkey"}
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function Stale() {
+  return (
+    <div className="pf-invite-side">
+      <Dialog.Title>Sign in again first</Dialog.Title>
+      <Dialog.Description>You signed in more than a day ago. To add a passkey, sign out, sign in again, then come back here.</Dialog.Description>
+      <div className="pf-invite-act">
+        <Button tone="primary" onClick={() => void signOut("/admin/settings")}>
+          Sign out
+        </Button>
+      </div>
     </div>
   );
 }

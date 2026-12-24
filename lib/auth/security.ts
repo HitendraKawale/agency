@@ -1,9 +1,10 @@
-// Turning the authenticator app on and off, for whoever's cookies are in `headers`. Better Auth holds the secret and checks
+// Turning the authenticator app on and off, and adding passkeys, for whoever's cookies are in `headers`. Better Auth holds the secret and checks
 // the codes; this adds what it leaves out when there is no password: turning it off takes a code, wrong codes are
 // counted for someone who is signed in too, and turning it on signs out every other browser.
+import { getAuthenticatorName } from "@better-auth/passkey";
 import { and, eq, gte, inArray, ne, sql } from "drizzle-orm";
 import type { Database } from "@/lib/db/db";
-import { authSession, authTwoFactor, authUser } from "@/lib/db/schema";
+import { authPasskey, authSession, authTwoFactor, authUser } from "@/lib/db/schema";
 import type { Auth } from "./auth";
 
 const WRONG_CODES = 10;
@@ -75,5 +76,53 @@ export async function clearApp(db: Database, userId: string) {
   await db.transaction(async (tx) => {
     await tx.delete(authTwoFactor).where(eq(authTwoFactor.userId, userId));
     await tx.update(authUser).set({ twoFactorEnabled: false }).where(eq(authUser.id, userId));
+  });
+}
+
+const FRESH_MS = 24 * 60 * 60_000;
+
+export type PasskeyStart<Options> = { options: Options } | { problem: Exclude<CodeResult, "ok"> | "code" | "stale" };
+
+/**
+ * What the browser needs to make a passkey. A passkey gets round the authenticator app, so someone who uses one gives a code
+ * first; and nobody can add one from a browser that signed in more than a day ago.
+ */
+export async function startPasskey(auth: Auth, db: Database, headers: Headers, code: string | null) {
+  type Options = Awaited<ReturnType<Auth["api"]["generatePasskeyRegistrationOptions"]>>;
+  const problem = (p: Exclude<CodeResult, "ok"> | "code" | "stale"): PasskeyStart<Options> => ({ problem: p });
+  const session = await auth.api.getSession({ headers });
+  if (!session) return problem("failed");
+  if (Date.now() - session.session.createdAt.getTime() >= FRESH_MS) return problem("stale");
+  const [user] = await db.select({ app: authUser.twoFactorEnabled }).from(authUser).where(eq(authUser.id, session.user.id));
+  if (user?.app) {
+    if (!code) return problem("code");
+    const result = await check(auth, db, headers, session.user.id, code);
+    if (result !== "ok") return problem(result);
+  }
+  // only now: this also sets the cookie that `finishPasskey` needs
+  return { options: await auth.api.generatePasskeyRegistrationOptions({ headers }) } satisfies PasskeyStart<Options>;
+}
+
+/** Keep the passkey the browser made, named after where it is kept. */
+export async function finishPasskey(auth: Auth, db: Database, headers: Headers, response: unknown): Promise<boolean> {
+  const made = await auth.api.verifyPasskeyRegistration({ body: { response }, headers }).catch(() => null);
+  if (!made) return false;
+  await db.update(authPasskey).set({ name: getAuthenticatorName(made.aaguid) ?? null }).where(eq(authPasskey.id, made.id));
+  return true;
+}
+
+export async function removePasskey(auth: Auth, db: Database, headers: Headers, id: string): Promise<boolean> {
+  const session = await auth.api.getSession({ headers });
+  if (!session) return false;
+  const gone = await db.delete(authPasskey).where(and(eq(authPasskey.id, id), eq(authPasskey.userId, session.user.id))).returning({ id: authPasskey.id });
+  return gone.length > 0;
+}
+
+/** By hand, for a lost or stolen device: every passkey goes, and every browser is signed out. */
+export async function clearPasskeys(db: Database, userId: string): Promise<number> {
+  return db.transaction(async (tx) => {
+    const gone = await tx.delete(authPasskey).where(eq(authPasskey.userId, userId)).returning({ id: authPasskey.id });
+    await tx.delete(authSession).where(eq(authSession.userId, userId));
+    return gone.length;
   });
 }

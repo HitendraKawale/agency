@@ -5,7 +5,7 @@ import { inspect } from "node:util";
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Effect, Layer, ManagedRuntime } from "effect";
 import { authOrigins, makeAuth, whoIs } from "@/lib/auth/auth";
-import { clearApp } from "@/lib/auth/security";
+import { clearApp, clearPasskeys } from "@/lib/auth/security";
 import { Db } from "@/lib/db/db";
 import { createLocalDatabase, localUrl, startLocal } from "@/lib/db/local";
 import { migrateDatabase } from "@/lib/db/migrate";
@@ -51,6 +51,8 @@ const HELP = `blank <command> [options]
                         set the address a crew member signs in with ("-" clears it and locks them out)
   crew reset-codes <id>
                         take the authenticator app off a crew member who lost their phone and recovery codes
+  crew reset-passkeys <id>
+                        remove a crew member's passkeys and sign them out everywhere, for a lost or stolen device
   share <project> on|off --as <crew-id>
                         open a project to its client in /c, or close it again, as that crew member
                         (the same edit as the peek's Share with client: an activity line and an audit row)
@@ -225,6 +227,13 @@ async function main() {
           const [row] = await db.update(crew).set({ email }).where(eq(crew.id, id)).returning({ id: crew.id });
           if (!row) fail(`no crew member ${id} (blank crew lists them)`);
           return console.log(email ? `${id} signs in with ${email}.` : `${id} has no address now and can't sign in.`);
+        }
+        if (sub === "reset-passkeys") {
+          const [, , id] = args;
+          const [row] = id ? await db.select({ user: authUser.id }).from(crew).innerJoin(authUser, eq(sql`lower(${authUser.email})`, sql`lower(${crew.email})`)).where(eq(crew.id, id)) : [];
+          if (!row) fail("crew reset-passkeys <id>: the id of a crew member who has signed in (blank crew lists them)");
+          const gone = await clearPasskeys(db, row.user);
+          return console.log(`${id}: ${gone} passkey${gone === 1 ? "" : "s"} removed, and signed out everywhere.`);
         }
         if (sub === "reset-codes") {
           const [, , id] = args;

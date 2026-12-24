@@ -197,6 +197,16 @@ describe("GitHub and the authenticator app", () => {
     }
   });
 
+  test("a browser that is signed in can't guess codes where nobody counts them", async () => {
+    await calm();
+    const b = new Browser(auth);
+    await byEmail(b);
+    await b.go("/api/auth/two-factor/verify-totp", { code: codeNow() });
+    assert.equal(await b.who(), "aryan@blank.test");
+    await calm();
+    for (const [path, code] of [["verify-totp", codeNow()], ["verify-backup-code", recovery[2]]]) assert.equal((await b.go(`/api/auth/two-factor/${path}`, { code })).status, 403, path);
+  });
+
   test("turning it off takes a code, and guessing locks it", async () => {
     await calm();
     const b = new Browser(auth);

@@ -385,6 +385,28 @@ export const authVerification = pgTable(
   (t) => [index("auth_verification_identifier").on(t.identifier)],
 );
 
+/** The passkeys crew sign in with: only the public half is here, the private one never leaves their device. */
+export const authPasskey = pgTable(
+  "auth_passkey",
+  {
+    id: text().primaryKey(),
+    /** where it is kept, "Apple Passwords", when that is known */
+    name: text(),
+    publicKey: text().notNull(),
+    userId: text()
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    credentialID: text().notNull().unique(),
+    counter: bigint({ mode: "number" }).notNull(),
+    deviceType: text().notNull(),
+    backedUp: boolean().notNull(),
+    transports: text(),
+    aaguid: text(),
+    createdAt: at("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("auth_passkey_user").on(t.userId)],
+);
+
 /** A person's authenticator app: its secret and the recovery codes left, both encrypted by Better Auth. */
 export const authTwoFactor = pgTable("auth_two_factor", {
   id: text().primaryKey(),
