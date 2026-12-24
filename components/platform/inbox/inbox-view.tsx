@@ -6,10 +6,13 @@ import { Button, ButtonLink, IconButton } from "@/components/platform/button";
 import { pfPortal } from "@/components/platform/fonts";
 import { Avatar, Kbd } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
+import { SidePanel } from "@/components/platform/side-panel";
 import { useKey } from "@/components/platform/use-key";
 import { Cursor, useSwap } from "@/components/platform/cursor";
 import { LinkTabs, SwitchTabs } from "@/components/platform/view-tabs";
 import { Composer, EventLine, Message, UpdatePost } from "@/components/platform/thread";
+import { onInteractive } from "@/lib/platform/keys";
+import { table } from "@/lib/platform/motion";
 import { acknowledge } from "@/lib/platform/fake-server";
 import {
   buildInbox,
@@ -30,8 +33,8 @@ type Mode = "reply" | "note";
 type Basis = "price" | "fix";
 
 /**
- * A1 Inbox. One list for every channel, grouped by what each item needs, beside the thread of the item under
- * the cursor. J and K move; R replies and N writes a crew note; P prices a message and F marks it a fix at no
+ * A1 Inbox. One list for every channel, grouped by what each item needs. Opening an item (click, Space or Enter)
+ * brings its thread in beside the list, and it follows the cursor until Escape closes it. J and K move; R replies and N writes a crew note; P prices a message and F marks it a fix at no
  * charge, each against a line of the accepted proposal; I takes an item nobody has.
  *
  * Writes are optimistic: a message shows "Sending" until the server confirms it. Until M1 the server is
@@ -88,7 +91,7 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
   const entryCount = thread?.entries.length ?? 0;
   useEffect(() => {
     body.current?.scrollTo({ top: body.current.scrollHeight });
-  }, [thread?.id, entryCount]);
+  }, [thread?.id, entryCount, threadOpen]);
 
   const patchThread = (id: string, fn: (t: Thread) => Thread) =>
     setThreads((m) => {
@@ -101,10 +104,11 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
 
   const write = (m: Mode) => {
     if (!canWrite) return;
+    setThreadOpen(true);
     setMode(m);
     bump(m === "reply" ? "R" : "N");
-    // the key that opened the composer must not land in it
-    requestAnimationFrame(() => composer.current?.focus());
+    // the key that opened the composer must not land in it; and a panel still coming in must not be scrolled to it
+    requestAnimationFrame(() => composer.current?.focus({ preventScroll: true }));
   };
 
   const send = () => {
@@ -146,7 +150,9 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
   const openBasis = (kind: Basis) => {
     if (!canBasis) return;
     bump(kind === "price" ? "P" : "F");
-    setBasisMenu(kind);
+    // its menu opens beside the message, so the thread has to have arrived
+    setThreadOpen(true);
+    setTimeout(() => setBasisMenu(kind), threadOpen ? 0 : table.peek);
   };
 
   const take = () => {
@@ -165,13 +171,29 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
   useInboxKey("p", () => openBasis("price"), [canBasis], on);
   useInboxKey("f", () => openBasis("fix"), [canBasis], on);
   useInboxKey("i", take, [focused], on);
+  const close = () => {
+    setThreadOpen(false);
+    setReturned(true);
+  };
+  useKey(
+    "space, enter",
+    (e) => {
+      if (onInteractive()) return;
+      e.preventDefault();
+      if (threadOpen) close();
+      else setThreadOpen(true);
+    },
+    [threadOpen],
+    on,
+  );
+  useKey("escape", close, [], on && threadOpen);
 
   const owner = focused?.ownerId ? crew.find((c) => c.id === focused.ownerId) : undefined;
   const replyIn = focused?.replyByIso && !focused.answered ? duration(Date.parse(focused.replyByIso) - Date.parse(data.nowIso)) : null;
   const firstName = focused?.sender?.name.split(" ")[0] ?? "";
 
   return (
-    <>
+    <div className="pf-inbox">
       <section className="pf-page pf-inbox-list" data-returned={returned} data-thread-open={threadOpen ? "true" : "false"} aria-label="Inbox">
         <header className="pf-head">
           <h1>Inbox</h1>
@@ -219,14 +241,12 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
         </div>
       </section>
 
-      {focused && thread && (
+      <SidePanel open={threadOpen && thread !== undefined} kind="thread">
+        {focused && thread && (
         <section className="pf-thread" data-thread-open={threadOpen ? "true" : "false"} aria-label={`${thread.title}, ${thread.label}`}>
           <div className="pf-thread-head">
             <span className="pf-back">
-              <IconButton icon="close" label="Back to the inbox" onClick={() => {
-                  setThreadOpen(false);
-                  setReturned(true);
-                }} />
+              <IconButton icon="close" label="Back to the inbox" onClick={close} />
             </span>
             <span className="t">{thread.title}</span>
             <span className="l">{thread.label}</span>
@@ -243,6 +263,9 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
                 {focused.answered && " · answered"}
               </span>
             )}
+            <span className="pf-thread-close">
+              <IconButton icon="close" label="Close" keys={["Esc"]} onClick={close} />
+            </span>
           </div>
 
           <div className="pf-thread-body" ref={body}>
@@ -304,8 +327,9 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
             </div>
           )}
         </section>
-      )}
-    </>
+        )}
+      </SidePanel>
+    </div>
   );
 }
 

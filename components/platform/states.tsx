@@ -5,10 +5,9 @@ import type { ReactNode } from "react";
 type Bar = { group?: boolean; length: "a" | "b" | "c" | "d" };
 const bars = "gc a b c gb d a gd b ga c d a".split(" ").map((s): Bar => ({ group: s.length > 1, length: s.at(-1) as Bar["length"] }));
 
-/** A list while it loads: the page's real title over rows of the height the real ones have, so nothing shifts. `beside` adds the empty panel next to it. */
-export function ListSkeleton({ title, className, beside }: { title: string; className?: string; beside?: boolean }) {
+/** A list while it loads: the page's real title over rows of the height the real ones have, so nothing shifts. */
+export function ListSkeleton({ title, className }: { title: string; className?: string }) {
   return (
-    <>
     <section className={`pf-page ${className ?? ""}`} aria-label={title} aria-busy>
       <header className="pf-head">
         <h1>{title}</h1>
@@ -25,8 +24,6 @@ export function ListSkeleton({ title, className, beside }: { title: string; clas
         ))}
       </div>
     </section>
-      {beside && <section className="pf-thread" aria-busy />}
-    </>
   );
 }
 

@@ -203,6 +203,40 @@
   background: var(--color-raised);
 }
 
+.pf-details-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.pf-details-btn rect {
+  transform-origin: right;
+  transform-box: fill-box;
+  transform: scaleX(0.28);
+  transition: transform var(--m-peek) var(--m-spring-surface);
+}
+.pf-details-btn[aria-expanded="true"] rect {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-details-btn rect {
+    transition: none;
+  }
+}
+@media (max-width: 899px) {
+  /* a phone has no column: what it holds is on the page, or is the page */
+  .pf-side-slot {
+    display: contents;
+  }
+  .pf .pf-details-btn,
+  .pf-thread-close {
+    display: none;
+  }
+  .pf-side-slot > .pf-thread,
+  .pf-side-slot > .pf-client-side {
+    width: auto;
+    height: auto;
+  }
+}
+
 /* a list's cursor (cursor.tsx): the tone behind the row, and Linear's tick at its left */
 .pf-cursor {
   position: absolute;
@@ -747,13 +781,14 @@
 }
 
 /* ---- A1 Inbox: the list beside the thread (Doop frame "A1 Inbox") ------------------------------- */
-.pf-inbox-list {
-  width: 560px;
-  flex: none;
-}
-.pf-thread {
+/* the list has the page until something is open; then it is 560px and the thread has the rest */
+.pf-inbox {
   flex: 1;
   min-width: 0;
+  display: flex;
+  container-type: inline-size;
+}
+.pf-thread {
   margin: 8px;
   background: var(--color-overlay);
   border-radius: var(--radius-lg);
@@ -891,6 +926,8 @@
     display: none;
   }
   .pf-thread {
+    flex: 1;
+    min-width: 0;
     margin: 0;
     border-radius: 0;
   }
@@ -954,7 +991,8 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 28px 40px 48px;
+  /* reads at most 960px wide, from the left, so opening the details moves nothing it doesn't have to */
+  padding: 28px max(40px, 100% - 960px) 48px 40px;
 }
 .pf-client-headline {
   font-size: var(--text-xl);
@@ -965,6 +1003,13 @@
   text-wrap: balance;
 }
 .pf-client-status {
+  border: 0;
+  padding: 0;
+  background: none;
+  font-family: inherit;
+  letter-spacing: inherit;
+  text-align: left;
+  cursor: pointer;
   margin-top: 10px;
   display: flex;
   align-items: center;

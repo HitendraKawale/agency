@@ -27,7 +27,8 @@ import { agoLabel, daysBetween, formatRupees } from "@/lib/platform/format";
 import { activityKey, stepGlyph, stepLabel, type Crew, type PipelineRow } from "@/lib/platform/pipeline";
 import { applyToRow, type ProjectChange } from "@/lib/projects/change";
 import { toast } from "@/components/platform/toast";
-import { useKey } from "@/components/platform/use-key";
+import { DetailsButton, SidePanel } from "@/components/platform/side-panel";
+import { useIsPhone, useKey } from "@/components/platform/use-key";
 import { LinkTabs } from "@/components/platform/view-tabs";
 
 type Props = {
@@ -88,9 +89,19 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
   const field = useRef<HTMLTextAreaElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (writing) field.current?.focus();
+    // the column may still be coming in: focusing must not scroll it
+    if (writing) field.current?.focus({ preventScroll: true });
   }, [writing]);
-  const write = () => setWriting(true);
+  // the details column: opened from the header, the status line or `]`, and by Post update, which writes in it
+  const phone = useIsPhone();
+  const [details, setDetails] = useState(false);
+  const toggleDetails = () => setDetails((d) => !d);
+  useKey("bracketright", toggleDetails, []);
+  useKey("escape", () => setDetails(false), [], details && !writing);
+  const write = () => {
+    setDetails(true);
+    setWriting(true);
+  };
   const close = () => {
     setWriting(false);
     opener.current?.focus();
@@ -230,16 +241,17 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
           <Button ref={opener} tone="primary" onClick={write} aria-keyshortcuts="U">
             Post update
           </Button>
+          <DetailsButton open={details} onToggle={toggleDetails} />
         </header>
 
         {tab === "overview" ? (
           <div className="pf-client-body">
             <h2 className="pf-client-headline">{overview.headline}</h2>
-            <p className="pf-client-status">
+            <button type="button" className="pf-client-status" onClick={toggleDetails} aria-expanded={details}>
               <StatusGlyph state={stepGlyph[row.step]} />
               {stepLabel[row.step]}
               {overview.statusLine && <span className="dim">{overview.statusLine}</span>}
-            </p>
+            </button>
 
             <div className="pf-waiting">
               <WaitingColumn heading={`Waiting on ${overview.shortName}`} items={overview.onClient} />
@@ -298,6 +310,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
         ) : null}
       </section>
 
+      <SidePanel open={details || phone} kind="details">
       <aside className="pf-peek-col pf-client-side" aria-label={`${row.name}, properties`}>
         <div className="pf-peek-props">
           <PropRow label="Step">
@@ -382,6 +395,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
           </section>
         )}
       </aside>
+      </SidePanel>
     </div>
   );
 }

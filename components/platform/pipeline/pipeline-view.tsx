@@ -8,6 +8,7 @@ import { shareAction } from "@/components/platform/client-share";
 import { MorphSheet } from "@/components/platform/morph-sheet";
 import { Avatar } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
+import { SidePanel } from "@/components/platform/side-panel";
 import { toast } from "@/components/platform/toast";
 import { useIsPhone, useKey } from "@/components/platform/use-key";
 import { LinkTabs } from "@/components/platform/view-tabs";
@@ -157,7 +158,6 @@ export function PipelineView({ data: served, view, initialPeek, me }: { data: Pi
   // beside the list on a desktop; on a phone the row you press grows into it
   const phone = useIsPhone();
   const peekWanted = peekOpen && focusedRow !== undefined;
-  const peek = usePresence(peekWanted && !phone, table.peek);
   const shape = `${view} ${JSON.stringify(display)}`;
   useRowMotion(scroller, order, shape, isMine);
   const rowElement = useCallback(() => (focusId ? (scroller.current?.querySelector(`[data-row-id="${CSS.escape(focusId)}"]`) ?? null) : null), [focusId]);
@@ -431,9 +431,9 @@ export function PipelineView({ data: served, view, initialPeek, me }: { data: Pi
         />
       )}
 
-      <div className="pf-peek-slot" data-open={peek.shown && peekOpen} inert={!peekOpen}>
-        {peek.mounted && peekShown && <Peek {...peekProps(peekShown)} position={order.indexOf(peekShown)} />}
-      </div>
+      <SidePanel open={peekWanted && !phone} kind="peek">
+        {peekShown && <Peek {...peekProps(peekShown)} position={order.indexOf(peekShown)} />}
+      </SidePanel>
       <MorphSheet open={phone && peekWanted} onClose={closePeek} origin={rowElement} label={peekShown ? `${peekShown.name}, peek` : "Peek"}>
         {peekShown && <Peek {...peekProps(peekShown)} position={0} />}
       </MorphSheet>

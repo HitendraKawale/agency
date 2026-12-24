@@ -200,25 +200,35 @@
   transition-duration: 0ms;
 }
 
-/* ---- Peek: pushes in from the right edge. The slot's width is what moves, so the list ends exactly where the peek
+/* ---- Side panel (side-panel.tsx): the peek, a thread, a client's details push in from the right edge. The slot's width is what moves, so the list ends exactly where the peek
    begins in every frame and its text and columns give way as they would to a dragged edge ---- */
-.pf-peek-slot {
+.pf-side-slot {
   flex: none;
   width: 0;
   overflow: hidden;
   transition: width var(--m-peek) var(--m-spring-surface);
 }
-.pf-peek-slot[data-open="true"] {
+.pf-side-slot[data-open="true"] {
   width: 416px;
 }
-.pf-peek-slot > .pf-peek-col {
+.pf-side-slot[data-kind="details"][data-open="true"] {
+  width: 376px;
+}
+.pf-side-slot[data-kind="thread"][data-open="true"] {
+  width: calc(100% - 560px);
+}
+.pf-side-slot > * {
   height: calc(100% - 16px);
 }
+/* laid out at its full width from the first frame, so its text never rewraps on the way in */
+.pf-side-slot > .pf-thread {
+  width: calc(100cqi - 576px);
+}
 @media (prefers-reduced-motion: reduce) {
-  .pf-peek-slot {
+  .pf-side-slot {
     transition: none;
   }
-  .pf-peek-slot > .pf-peek-col {
+  .pf-side-slot > * {
     animation: pf-fade 120ms linear both;
   }
 }
@@ -228,7 +238,7 @@
   .pf-thread[data-thread-open="true"] {
     animation: pf-from-right var(--m-travel) var(--m-spring-surface);
   }
-  .pf-main > .pf-inbox-list[data-returned="true"][data-thread-open="false"] {
+  .pf-inbox-list[data-returned="true"][data-thread-open="false"] {
     animation: pf-from-left var(--m-travel) var(--m-spring-surface);
   }
 }
@@ -355,7 +365,8 @@
 
 /* ---- Skeleton to content: the bars breathe, then the page fades in over them in place ---- */
 .pf-main > .pf-page:not([aria-busy]),
-.pf-main > .pf-client > .pf-page {
+.pf-main > .pf-client > .pf-page,
+.pf-inbox > .pf-page:not([data-returned="true"]) {
   animation: pf-fade var(--m-skeleton) linear both;
 }
 @keyframes pf-breathe {

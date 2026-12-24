@@ -40,6 +40,7 @@ const columns: { title: string; keys: [string, ...string[]][] }[][] = [
     {
       title: "In the Inbox",
       keys: [
+        ["Open, close", "Space"],
         ["Take it", "I"],
         ["Reply", "R"],
         ["Crew note", "N"],
@@ -52,6 +53,7 @@ const columns: { title: string; keys: [string, ...string[]][] }[][] = [
       title: "On a client",
       keys: [
         ["Post update", "U"],
+        ["Details", "]"],
         ["Approve the agent's turn", "A"],
         ["Favorite", "F"],
       ],
