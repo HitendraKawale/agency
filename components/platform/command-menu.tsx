@@ -9,6 +9,7 @@ import { Kbd, ProjectIcon, SectionLabel } from "@/components/platform/primitives
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { signOut } from "@/lib/auth/client";
 import { searchCommands, type Command, type CommandLead, type StaticCommand } from "@/lib/platform/commands";
+import { Cursor } from "@/components/platform/cursor";
 import { usePageCommands } from "@/lib/platform/page-commands";
 
 /** Open the command menu from anywhere: the sidebar's search button sends this. */
@@ -37,7 +38,8 @@ export function CommandMenu({ globals }: { globals: StaticCommand[] }) {
   const returnTo = useRef<HTMLElement | null>(null);
   const ran = useRef(false);
   const show = () => {
-    returnTo.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // the page itself can't take focus back; asked to, the browser would ring the first link instead
+    returnTo.current = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     ran.current = false;
     setOpen(true);
   };
@@ -75,6 +77,7 @@ export function CommandMenu({ globals }: { globals: StaticCommand[] }) {
   const flat = groups.flatMap((g) => g.items);
   const active = flat[Math.min(selected, flat.length - 1)];
 
+
   // keep the selected row in view as the arrow keys move it
   useEffect(() => {
     if (active) list.current?.querySelector(`[data-id="${CSS.escape(active.id)}"]`)?.scrollIntoView({ block: "nearest" });
@@ -94,7 +97,7 @@ export function CommandMenu({ globals }: { globals: StaticCommand[] }) {
       <Dialog.Portal>
         <div {...pfPortal}>
           <Dialog.Backdrop className="pf-scrim" />
-          <Dialog.Popup className="pf-overlay pop pf-cmd" aria-label="Command menu" data-pf-modal finalFocus={() => (ran.current ? false : (returnTo.current ?? true))}>
+          <Dialog.Popup className="pf-overlay pop pf-cmd" aria-label="Command menu" data-pf-modal finalFocus={() => (ran.current ? false : (returnTo.current ?? false))}>
             <input
               className="pf-cmd-input"
               placeholder="Type a command or search"
@@ -122,6 +125,7 @@ export function CommandMenu({ globals }: { globals: StaticCommand[] }) {
               }}
             />
             <div className="pf-cmd-list" ref={list} id={listId} role="listbox" aria-label="Commands">
+              <Cursor at={active ? `[data-id="${active.id}"]` : null} shape={`${open} ${query}`} />
               {flat.length === 0 ? (
                 <p className="pf-cmd-none">Nothing matches &ldquo;{query}&rdquo;.</p>
               ) : (

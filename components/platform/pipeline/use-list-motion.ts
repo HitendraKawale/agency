@@ -1,38 +1,11 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { spring, table } from "@/lib/platform/motion";
 import type { PipelineRow } from "@/lib/platform/pipeline";
 
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const glide = { duration: table.travel, easing: spring.surface };
-
-/**
- * When the peek takes or gives back its column, the list changes width in one frame. This starts the right-hand
- * columns where they were and lets them glide to where they are, so nothing jumps.
- */
-export function useColumnGlide(page: RefObject<HTMLElement | null>, beside: boolean) {
-  const width = useRef(0);
-  useEffect(() => {
-    const el = page.current;
-    if (!el) return;
-    const seen = new ResizeObserver(() => (width.current = el.offsetWidth));
-    seen.observe(el);
-    return () => seen.disconnect();
-  }, [page]);
-  useLayoutEffect(() => {
-    const el = page.current;
-    if (!el) return;
-    const dx = width.current - el.offsetWidth;
-    width.current = el.offsetWidth;
-    if (!dx || Math.abs(dx) === width.current || still()) return;
-    for (const c of el.querySelectorAll<HTMLElement>(".lrr, .lrm, .ght, .pf-head > .ib")) {
-      const { top } = c.getBoundingClientRect();
-      if (top > window.innerHeight || top < -40) continue;
-      c.animate([{ transform: `translateX(${dx}px)` }, { transform: "none" }], glide);
-    }
-  }, [page, beside]);
-}
 
 /**
  * What happens to the list when its data changes. A row whose step or order changed travels to its new place and

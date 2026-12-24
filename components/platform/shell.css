@@ -73,6 +73,8 @@
   }
 }
 .pf-scroll {
+  position: relative;
+  isolation: isolate;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -182,9 +184,13 @@
   display: flex;
   gap: 6px;
 }
+/* the group is one layer: the fill sits under every label, the one it leaves and the one it reaches */
+.pf-viewtabs,
+.pf-tabs {
+  isolation: isolate;
+}
 .pf .vt[data-pill] {
   position: relative;
-  isolation: isolate;
 }
 .pf .vt[data-pill][data-active="true"] {
   background: transparent;
@@ -195,6 +201,37 @@
   z-index: -1;
   border-radius: var(--radius-sm);
   background: var(--color-raised);
+}
+
+/* a list's cursor (cursor.tsx): the tone behind the row, and Linear's tick at its left */
+.pf-cursor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: -1;
+  opacity: 0;
+  background: var(--color-raised);
+  pointer-events: none;
+}
+.pf-scroll > .pf-cursor::before {
+  content: "";
+  position: absolute;
+  left: 8px;
+  top: 50%;
+  width: 3px;
+  height: 14px;
+  margin-top: -7px;
+  border-radius: 2px;
+  background: var(--color-ink);
+}
+.pf-cmd-list > .pf-cursor {
+  left: 6px;
+  right: 6px;
+  border-radius: var(--radius-sm);
+}
+.pf .pf-cmd-list .cmi[data-state="selected"] {
+  background: transparent;
 }
 
 /* loading and error states (states.tsx), from the Doop SkeletonRow and StateNotice */
@@ -403,6 +440,12 @@
   color: var(--color-ink-2);
   font-size: var(--text-base);
   flex: none;
+}
+.pf-peek-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 .pf-peek-title {
   padding: 8px 20px 0;
@@ -764,6 +807,8 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 8px 24px 16px;
+}
+.pf-thread-entries {
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -1612,6 +1657,8 @@
   color: var(--color-ink-3);
 }
 .pf-cmd-list {
+  position: relative;
+  isolation: isolate;
   max-height: min(480px, calc(100dvh - max(48px, 12vh) - 100px));
   overflow-y: auto;
   overscroll-behavior: contain;

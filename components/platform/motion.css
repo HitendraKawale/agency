@@ -10,7 +10,7 @@
      Button   transition: background .12s          press scales; the hover is instant on and fades off
      ListRow  lrpulse keyframes on background       a colour animation; an overlay fades instead
      ListRow  selected and focused set background   a colour change; an overlay fades in
-     ListRow  .lrs focus tick is a static bar       it scales in over --m-focus-tick
+     ListRow  focused background and .lrs tick      one cursor behind the rows travels instead (cursor.tsx)
      Toggle   transition: background                a colour transition; the on-track is an overlay
      Toggle   knob background and its transition    the same, on the knob
      ChecklistItem  transition: transform .12s      the duration comes from --m-disclose; reduced motion snaps it */
@@ -21,10 +21,8 @@
   .pf *,
   .pf-layer * {
     --m-rise: 0px;
-    --m-slide: 0px;
     --m-press-scale: 1;
     --m-pop-scale: 1;
-    --m-tick-from: 1;
     --m-flash-scale: 1;
   }
 }
@@ -83,20 +81,11 @@
   isolation: isolate;
   animation: none;
 }
-.pf .lr[data-pf="ListRow"] .lrs {
-  background: var(--color-ink);
+.pf .pf-cursor ~ * .lr[data-pf="ListRow"][data-focused="true"] {
+  background: transparent;
+}
+.pf .pf-cursor ~ * .lr[data-pf="ListRow"] .lrs {
   opacity: 0;
-  transform: scaleY(var(--m-tick-from));
-  transition:
-    opacity var(--m-focus-tick) linear,
-    transform var(--m-focus-tick) var(--m-ease);
-}
-.pf .lr[data-pf="ListRow"][data-focused="true"] {
-  background: var(--color-raised);
-}
-.pf .lr[data-pf="ListRow"][data-focused="true"] .lrs {
-  opacity: 1;
-  transform: none;
 }
 /* ::before is the selected tone and ::after is the live pulse; both sit under the row's content */
 .pf .lr[data-pf="ListRow"]::before,
@@ -211,27 +200,49 @@
   transition-duration: 0ms;
 }
 
-/* ---- Peek: slides in from the right with a fade while the list's columns make room (use-list-motion.ts). Closing,
-   it leaves the layout at once, so the list takes its width back under it as it goes ---- */
-.pf-peek {
-  position: relative;
-  z-index: 3;
-  opacity: 0;
-  transform: translateX(var(--m-slide));
-  transition:
-    opacity 160ms var(--m-ease-quad),
-    transform var(--m-peek) var(--m-spring-surface);
+/* ---- Peek: pushes in from the right edge. The slot's width is what moves, so the list ends exactly where the peek
+   begins in every frame and its text and columns give way as they would to a dragged edge ---- */
+.pf-peek-slot {
+  flex: none;
+  width: 0;
+  overflow: hidden;
+  transition: width var(--m-peek) var(--m-spring-surface);
 }
-.pf-peek[data-open="true"] {
-  opacity: 1;
-  transform: none;
+.pf-peek-slot[data-open="true"] {
+  width: 416px;
 }
-.pf-peek[data-open="false"] {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  pointer-events: none;
+.pf-peek-slot > .pf-peek-col {
+  height: calc(100% - 16px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-peek-slot {
+    transition: none;
+  }
+  .pf-peek-slot > .pf-peek-col {
+    animation: pf-fade 120ms linear both;
+  }
+}
+
+/* ---- Inbox on a phone: the thread comes in from the right, and the list back from the left ---- */
+@media (max-width: 899px) and (prefers-reduced-motion: no-preference) {
+  .pf-thread[data-thread-open="true"] {
+    animation: pf-from-right var(--m-travel) var(--m-spring-surface);
+  }
+  .pf-main > .pf-inbox-list[data-returned="true"][data-thread-open="false"] {
+    animation: pf-from-left var(--m-travel) var(--m-spring-surface);
+  }
+}
+@keyframes pf-from-right {
+  from {
+    opacity: 0;
+    transform: translateX(40px);
+  }
+}
+@keyframes pf-from-left {
+  from {
+    opacity: 0;
+    transform: translateX(-40px);
+  }
 }
 
 /* ---- Overlay: Cmd K and dialogs fade in with a 4px rise; the page dims with them ---- */
@@ -351,6 +362,10 @@
   50% {
     opacity: 0.5;
   }
+}
+.pf-page[aria-busy] > .pf-scroll,
+.pf-thread[aria-busy] {
+  animation: pf-fade 160ms linear var(--m-skeleton-after) both;
 }
 .skr > span:not(.sksp) {
   animation: pf-breathe 1.8s ease-in-out infinite;

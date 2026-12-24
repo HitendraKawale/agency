@@ -24,7 +24,8 @@ import { Peek } from "./peek";
 import { PipelineListRow } from "./row";
 import { useDisplay } from "./use-display";
 import { useEdits, type Edit } from "./use-edits";
-import { useColumnGlide, useRowMotion } from "./use-list-motion";
+import { Cursor } from "@/components/platform/cursor";
+import { useRowMotion } from "./use-list-motion";
 import { usePresence } from "./use-presence";
 
 /** How often the list asks for what the others changed while it is on screen. */
@@ -157,9 +158,8 @@ export function PipelineView({ data: served, view, initialPeek, me }: { data: Pi
   const phone = useIsPhone();
   const peekWanted = peekOpen && focusedRow !== undefined;
   const peek = usePresence(peekWanted && !phone, table.peek);
-  const page = useRef<HTMLElement>(null);
-  useColumnGlide(page, peek.shown && peekOpen);
-  useRowMotion(scroller, order, `${view} ${JSON.stringify(display)}`, isMine);
+  const shape = `${view} ${JSON.stringify(display)}`;
+  useRowMotion(scroller, order, shape, isMine);
   const rowElement = useCallback(() => (focusId ? (scroller.current?.querySelector(`[data-row-id="${CSS.escape(focusId)}"]`) ?? null) : null), [focusId]);
   const closePeek = useCallback(() => setPeekOpen(false), []);
   const bulk = usePresence(selectedRows.length > 0, table.overlayOpen);
@@ -352,7 +352,7 @@ export function PipelineView({ data: served, view, initialPeek, me }: { data: Pi
 
   return (
     <>
-      <section className="pf-page" aria-label="Pipeline" ref={page}>
+      <section className="pf-page" aria-label="Pipeline">
         <header className="pf-head">
           <h1>Pipeline</h1>
           <LinkTabs
@@ -375,6 +375,7 @@ export function PipelineView({ data: served, view, initialPeek, me }: { data: Pi
         </header>
 
         <div className="pf-scroll" ref={scroller} role="listbox" aria-label="Projects" aria-multiselectable>
+          <Cursor at={focusId ? `[data-row-id="${focusId}"]` : null} shape={shape} />
           {groups.length === 0 ? (
             <div className="pf-empty">
               <p>No projects in this view.</p>
@@ -430,9 +431,11 @@ export function PipelineView({ data: served, view, initialPeek, me }: { data: Pi
         />
       )}
 
-      {peek.mounted && peekShown && <Peek {...peekProps(peekShown)} open={peek.shown && peekOpen} />}
+      <div className="pf-peek-slot" data-open={peek.shown && peekOpen} inert={!peekOpen}>
+        {peek.mounted && peekShown && <Peek {...peekProps(peekShown)} position={order.indexOf(peekShown)} />}
+      </div>
       <MorphSheet open={phone && peekWanted} onClose={closePeek} origin={rowElement} label={peekShown ? `${peekShown.name}, peek` : "Peek"}>
-        {peekShown && <Peek {...peekProps(peekShown)} open="sheet" />}
+        {peekShown && <Peek {...peekProps(peekShown)} position={0} />}
       </MorphSheet>
     </>
   );

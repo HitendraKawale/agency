@@ -7,6 +7,7 @@ import { pfPortal } from "@/components/platform/fonts";
 import { Avatar, Kbd } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { useKey } from "@/components/platform/use-key";
+import { Cursor, useSwap } from "@/components/platform/cursor";
 import { LinkTabs, SwitchTabs } from "@/components/platform/view-tabs";
 import { Composer, EventLine, Message, UpdatePost } from "@/components/platform/thread";
 import { acknowledge } from "@/lib/platform/fake-server";
@@ -41,6 +42,8 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
   const [threads, setThreads] = useState(() => new Map(data.threads.map((t) => [t.id, t])));
   const [focusId, setFocusId] = useState<string | null>(null);
   const [threadOpen, setThreadOpen] = useState(false);
+  // on a phone the list slides back in, but only when you come back to it, never on arrival
+  const [returned, setReturned] = useState(false);
   const [mode, setMode] = useState<Mode>("reply");
   // a reply and a crew note are two drafts: a note half-written must never turn up in the box that goes to the client
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -74,6 +77,9 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
     if (next) setFocusId(next.id);
     setMode("reply");
   };
+
+  const reading = useRef<HTMLDivElement>(null);
+  useSwap(reading, focused?.id, focused ? order.indexOf(focused) : 0);
 
   // keep the cursor's row in view, and show the newest entry of the thread it opens
   useEffect(() => {
@@ -166,7 +172,7 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
 
   return (
     <>
-      <section className="pf-page pf-inbox-list" data-thread-open={threadOpen ? "true" : "false"} aria-label="Inbox">
+      <section className="pf-page pf-inbox-list" data-returned={returned} data-thread-open={threadOpen ? "true" : "false"} aria-label="Inbox">
         <header className="pf-head">
           <h1>Inbox</h1>
           <LinkTabs
@@ -179,6 +185,7 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
           />
         </header>
         <div className="pf-scroll" role="listbox" aria-label="Inbox items">
+          <Cursor at={focused ? `[data-item-id="${focused.id}"]` : null} shape={view} />
           {groups.length === 0 ? (
             <p className="pf-empty">Nothing here.</p>
           ) : (
@@ -216,7 +223,10 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
         <section className="pf-thread" data-thread-open={threadOpen ? "true" : "false"} aria-label={`${thread.title}, ${thread.label}`}>
           <div className="pf-thread-head">
             <span className="pf-back">
-              <IconButton icon="close" label="Back to the inbox" onClick={() => setThreadOpen(false)} />
+              <IconButton icon="close" label="Back to the inbox" onClick={() => {
+                  setThreadOpen(false);
+                  setReturned(true);
+                }} />
             </span>
             <span className="t">{thread.title}</span>
             <span className="l">{thread.label}</span>
@@ -236,6 +246,7 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
           </div>
 
           <div className="pf-thread-body" ref={body}>
+            <div className="pf-thread-entries" ref={reading}>
             {thread.entries.map((e) => {
               const entry = <Entry key={e.id} entry={e} nowIso={data.nowIso} />;
               if (e.id !== focused.messageId || e.kind !== "message" || e.crew || focused.answered) return entry;
@@ -266,6 +277,7 @@ export function InboxView({ data, view, me, crew }: { data: InboxData; view: Vie
                 <ButtonLink href={`/admin/pipeline?peek=${thread.pipelineId}`}>Open in Pipeline</ButtonLink>
               </p>
             )}
+            </div>
           </div>
 
           {canWrite && (

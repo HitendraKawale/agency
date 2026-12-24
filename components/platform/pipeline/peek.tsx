@@ -1,6 +1,8 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
+import { useRef } from "react";
+import { useSwap } from "@/components/platform/cursor";
 import { pfPortal } from "@/components/platform/fonts";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
 import { ClientViewProp, shareAction } from "@/components/platform/client-share";
@@ -21,8 +23,8 @@ type Props = {
   onSetOwner: (anchor: Element) => void;
   owner: Crew | undefined;
   todayIso: string;
-  /** a column beside the list, or inside the phone's sheet, which moves it */
-  open: boolean | "sheet";
+  /** its place in the list, so the next project arrives from below and the one before from above */
+  position: number;
   favorite: boolean;
   /** replays the key hint's flash; bump it when the F key is pressed */
   favoriteFlash: number;
@@ -34,12 +36,14 @@ type Props = {
  * The peek (Space): one project's properties, activity and its one primary action, beside the list. It
  * follows the keyboard cursor while it is open, so J and K read down the pipeline without leaving it.
  */
-export function Peek({ row, me, editable, onEdit, onSetOwner, owner, todayIso, open, favorite, favoriteFlash, onToggleFavorite, onClose }: Props) {
+export function Peek({ row, me, editable, onEdit, onSetOwner, owner, todayIso, position, favorite, favoriteFlash, onToggleFavorite, onClose }: Props) {
   const validUntil = row.proposal?.validUntilIso;
   const untilDays = validUntil ? daysBetween(todayIso, validUntil) : null;
   const share = shareAction(row);
+  const body = useRef<HTMLDivElement>(null);
+  useSwap(body, row.id, position);
   return (
-    <aside className={open === "sheet" ? "pf-peek-col" : "pf-peek-col pf-peek"} data-open={open === "sheet" ? undefined : open} aria-label={`${row.name}, peek`}>
+    <aside className="pf-peek-col" aria-label={`${row.name}, peek`}>
       <div className="pf-peek-top" data-sheet-grab>
         <MorphGlyph state={rowGlyph(row)} />
         <span>{row.health ? (row.health === "late" ? "Late" : "At risk") : stepLabel[row.step]}</span>
@@ -92,6 +96,7 @@ export function Peek({ row, me, editable, onEdit, onSetOwner, owner, todayIso, o
         <IconButton icon="close" label="Close" keys={["Esc"]} onClick={onClose} />
       </div>
 
+      <div className="pf-peek-body" ref={body}>
       <div className="pf-peek-title">
         <h2>{row.name}</h2>
         <p>{row.description ?? row.summary}</p>
@@ -155,6 +160,8 @@ export function Peek({ row, me, editable, onEdit, onSetOwner, owner, todayIso, o
               <ActivityItem key={activityKey(a, i)} initials={a.initials} action={a.text} when={agoLabel(a.whenIso, todayIso)} quote={a.quote} />
             ))}
         </ol>
+      </div>
+
       </div>
 
       <div className="pf-peek-foot">

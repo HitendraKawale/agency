@@ -41,9 +41,9 @@ export const table = {
   /** Cmd K and dialogs: fade plus a 4px rise */
   overlayOpen: 160,
   overlayClose: 120,
-  /** Space: the peek slides 24px in from the right with a fade, on `spring.surface`; the list's columns make room */
+  /** Space: the peek pushes in from the right edge on `spring.surface`; the list ends where it begins, all the way */
   peek: 340,
-  /** a row moves to its new group, a column makes room for the peek: `spring.surface` */
+  /** a row moves to its new group: `spring.surface` */
   travel: 340,
   /** X or click: the row's tone fades in; the bulk bar rises */
   select: 80,
@@ -60,7 +60,6 @@ export const table = {
 /** Distances for the transforms above, in px. */
 export const distance = {
   overlayRise: 4,
-  peekSlide: 24,
 } as const;
 
 /**
@@ -93,8 +92,12 @@ export const tabSlide = { type: "spring", visualDuration: 0.22, bounce: 0 } as c
 export const micro = {
   /** a button is pressed: scale down, release */
   press: 80,
-  /** J/K: the focus tick scales in beside the row */
-  focusTick: 100,
+  /** J/K: the cursor travels to the next row */
+  cursor: 160,
+  /** the peek or the thread shows the next item: it arrives from the side it came from */
+  swap: 180,
+  /** a page that loads faster than this never shows its skeleton */
+  skeletonAfter: 200,
   /** a key hint flashes when its key is pressed */
   kbdFlash: 120,
   /** a toggle's knob */
@@ -134,7 +137,6 @@ export const tooltipGroup = {
 export const scale = {
   press: 0.97,
   menuPop: 0.98,
-  focusTickFrom: 0.4,
   kbdFlash: 1.15,
 } as const;
 
@@ -157,7 +159,8 @@ export const motionVars = {
   "--m-signed": ms(table.signed),
   "--m-skeleton": ms(table.skeleton),
   "--m-press": ms(micro.press),
-  "--m-focus-tick": ms(micro.focusTick),
+  "--m-travel": ms(table.travel),
+  "--m-skeleton-after": ms(micro.skeletonAfter),
   "--m-kbd-flash": ms(micro.kbdFlash),
   "--m-toggle": ms(micro.toggle),
   "--m-menu-solid": ms(micro.menuSolid),
@@ -171,9 +174,7 @@ export const motionVars = {
   "--m-send": ms(micro.optimisticSend),
   "--m-disclose": ms(micro.disclose),
   "--m-rise": px(distance.overlayRise),
-  "--m-slide": px(distance.peekSlide),
   "--m-press-scale": String(scale.press),
   "--m-pop-scale": String(scale.menuPop),
-  "--m-tick-from": String(scale.focusTickFrom),
   "--m-flash-scale": String(scale.kbdFlash),
 } as const satisfies Record<`--${string}`, string>;
