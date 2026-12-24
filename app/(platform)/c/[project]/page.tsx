@@ -1,56 +1,76 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { cache, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { ButtonLink } from "@/components/platform/button";
 import { PortalAction } from "@/components/platform/portal/actions";
 import { LinkRow, PortalHeader, UpdateCard } from "@/components/platform/portal/parts";
+import { Thread } from "@/components/platform/portal/proposal/moment";
 import { ProjectIcon } from "@/components/platform/primitives";
 import { LifecycleStep, PhaseRow, WaitingCard } from "@/components/platform/project";
 import { StatusGlyph, type GlyphState } from "@/components/platform/status-glyph";
-import { currentViewer, requireViewer, type Viewer } from "@/lib/auth/server";
-import { loadPortalProject, type PortalProject } from "@/lib/db/portal";
+import type { Viewer } from "@/lib/auth/server";
+import type { PortalProject } from "@/lib/db/portal";
 import { clientProject } from "@/lib/platform/fixtures/portal";
-import { formatRupees, shortDate } from "@/lib/platform/format";
+import { firstName, formatRupees, shortDate } from "@/lib/platform/format";
 import { portalFixtures } from "@/lib/platform/gate";
 import { lifecycleFromStep, lifecyclePosition, lifecycleSteps, type LifecycleEntry } from "@/lib/platform/lifecycle";
+import { rangeLabel, span, total } from "@/lib/proposals/content";
 import { initials } from "@/lib/requests/save";
-import { run } from "@/lib/server/runtime";
+import { openProject, peekProject } from "@/lib/server/portal";
 
 type Props = { params: Promise<{ project: string }>; searchParams: Promise<{ today?: string }> };
-
-/** Stored project `id` as `viewer` may see it, or null; one database read per request for the page and its title. */
-const stored = cache((id: string, viewer: Viewer) => run(loadPortalProject(id, viewer.kind === "crew" ? { kind: "crew" } : { kind: "client", email: viewer.email })));
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const [{ project }, { today }] = await Promise.all([params, searchParams]);
   if (portalFixtures(today)) return { title: clientProject(project, today)?.overview.headline ?? "Your project" };
-  const me = await currentViewer();
-  const found = me ? await stored(project, me) : null;
-  return { title: found?.name ?? "Your project" };
+  return { title: (await peekProject(project))?.name ?? "Your project" };
 }
 
 /**
- * The client's Project page (C2). On Postgres it is the project as far as it is stored: where it stands, what
- * they sent, and the nine steps; only a project shared with this client opens (lib/db/portal.ts), and the crew
- * sees any project as its client would. On the fixtures (development) it is the whole Doop frame.
+ * The client's Project page (C2). On Postgres it is the project as far as it is stored: where it stands, the
+ * proposal, what they and the crew wrote, and the nine steps; only a project shared with this client opens
+ * (lib/db/portal.ts), and the crew sees any project as its client would. On the fixtures (development) it is the
+ * whole Doop frame.
  */
 export default async function Project({ params, searchParams }: Props) {
   const [{ project }, { today }] = await Promise.all([params, searchParams]);
   if (portalFixtures(today)) return <FixtureProject project={project} today={today} />;
-  const me = await requireViewer(`/c/${project}`);
-  const found = await stored(project, me);
-  if (!found) notFound();
-  return <LiveProject project={found} viewer={{ name: me.name, initials: me.initials }} />;
+  const { project: found, viewer } = await openProject(project);
+  return <LiveProject project={found} viewer={viewer} />;
 }
 
-/** Where a stored project stands, in the client's words, with its glyph. Request is the only open step until M2. */
+/** Where a stored project stands, in the client's words, with its glyph. */
 function standing(p: PortalProject): { glyph: GlyphState; line: string } {
   if (p.step === "closed") return { glyph: "closed", line: "Closed" };
   if (p.step === "paused") return { glyph: "paused", line: "Paused" };
+  const who = p.ownerName ? firstName(p.ownerName) : null;
+  if (p.proposal) {
+    const { signed, moment, latest, untilIso } = p.proposal;
+    if (signed) return { glyph: "accepted", line: `You accepted the proposal on ${shortDate(signed.dayIso)}.` };
+    switch (moment) {
+      case "waiting":
+        return { glyph: "waiting", line: `${who ? `${who} is` : "We're"} checking on what you asked.` };
+      case "answered":
+        return { glyph: "proposal", line: "We answered you about the proposal." };
+      case "ended":
+        return { glyph: "paused", line: `The proposal ended on ${shortDate(untilIso)}.` };
+      default:
+        return { glyph: "proposal", line: latest.version > 1 ? `Version ${latest.version} of your proposal is ready.` : "Your proposal is ready." };
+    }
+  }
   return p.ball === "client" ? { glyph: "waiting", line: "We're waiting on your reply to our last email." } : { glyph: "request", line: "Your proposal is next. We'll email you when it's ready." };
 }
 
-function LiveProject({ project: p, viewer }: { project: PortalProject; viewer: { name: string; initials: string } }) {
+/** The one thing to do about the proposal, when the next move is theirs. */
+const nextMove = { read: "Read the proposal", changed: "See what changed", answered: "Read the answer", ended: "Ask for new dates" } as const;
+
+function LiveProject({ project: p, viewer }: { project: PortalProject; viewer: Viewer }) {
   const status = standing(p);
+  const { proposal } = p;
+  const href = `/c/${p.id}/proposal`;
+  const move = proposal && proposal.moment in nextMove ? nextMove[proposal.moment as keyof typeof nextMove] : null;
+  const content = proposal?.latest.content;
+  const dates = content && span(content);
   return (
     <main className="pf-c-page">
       <PortalHeader initials={viewer.initials} name={viewer.name} />
@@ -62,14 +82,45 @@ function LiveProject({ project: p, viewer }: { project: PortalProject; viewer: {
         </p>
       </div>
 
+      {proposal && content && dates && move && (
+        <section className="pf-c-section pf-c-first" aria-label="Waiting on you">
+          <h2 className="pf-c-h">Waiting on you</h2>
+          <div className="pf-c-cards">
+            <WaitingCard
+              tone="client"
+              glyph="proposal"
+              title={content.title}
+              body={proposal.canAccept ? `${formatRupees(total(content))}, ${rangeLabel(dates.startIso, dates.endIso)}. Valid until ${shortDate(proposal.untilIso)}.` : `${formatRupees(total(content))}. The dates have to be set again.`}
+              action={
+                <ButtonLink size="md" tone="primary" href={href}>
+                  {move}
+                </ButtonLink>
+              }
+            />
+          </div>
+        </section>
+      )}
+      {proposal && !move && (
+        <nav className="pf-c-links" aria-label="More about this project">
+          <LinkRow href={href} icon="file" label="Proposal" meta={proposal.signed ? `Signed ${shortDate(proposal.signed.dayIso)}` : `Version ${proposal.latest.version}`} />
+        </nav>
+      )}
+
       {p.requests.length > 0 && (
-        <section className="pf-c-section pf-c-first" aria-label="Your request">
+        <section className={proposal ? "pf-c-section" : "pf-c-section pf-c-first"} aria-label="Your request">
           <h2 className="pf-c-h">Your request</h2>
           <div className="pf-c-updates">
             {p.requests.map((r) => (
               <UpdateCard key={r.atIso + r.details} initials={initials(r.name)} author={r.name} date={shortDate(r.atIso)} body={r.details} />
             ))}
           </div>
+        </section>
+      )}
+
+      {p.said.length > 0 && (
+        <section className="pf-c-section" aria-label="Messages">
+          <h2 className="pf-c-h">Messages</h2>
+          <Thread said={p.said} viewer={viewer} nowIso={new Date().toISOString()} />
         </section>
       )}
 

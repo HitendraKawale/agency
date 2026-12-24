@@ -4,10 +4,11 @@ import { Effect } from "effect";
 import { runDigest } from "./digest";
 import { enqueueDue } from "./due";
 import { drain } from "./outbox";
+import { runProposal } from "./proposal";
 import { runReply } from "./reply";
 
 /** Every kind of outbox job, and what runs it. */
-export const handlers = { digest: runDigest, reply: runReply };
+export const handlers = { digest: runDigest, reply: runReply, proposal: runProposal };
 
 /**
  * Run one tick. `at` pretends it is that moment for both steps (the tests and `blank tick --at` use it);

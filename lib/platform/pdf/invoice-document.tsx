@@ -5,29 +5,18 @@ import { Document, Font, Page, StyleSheet, Text, View } from "@react-pdf/rendere
 import path from "node:path";
 import { daysBetween, formatRupees } from "@/lib/platform/format";
 import { invoiceTotals, rupeesInWords, type BillingProfile, type Invoice, type Issuer } from "@/lib/platform/invoice";
+import { fontDir, px } from "./geist";
 import { paper } from "./paper";
 
-const fonts = path.join(process.cwd(), "lib/platform/pdf/fonts");
-Font.register({
-  family: "Geist",
-  fonts: [
-    { src: path.join(fonts, "Geist-Regular.ttf"), fontWeight: 400 },
-    { src: path.join(fonts, "Geist-Medium.ttf"), fontWeight: 500 },
-    { src: path.join(fonts, "Geist-SemiBold.ttf"), fontWeight: 600 },
-  ],
-});
-Font.register({ family: "Geist Mono", src: path.join(fonts, "GeistMono-Regular.ttf") });
+Font.register({ family: "Geist Mono", src: path.join(fontDir, "GeistMono-Regular.ttf") });
 Font.register({
   family: "Fraunces",
   fonts: [
-    { src: path.join(fonts, "fraunces-latin-400-normal.woff"), fontWeight: 400 },
-    { src: path.join(fonts, "fraunces-latin-600-normal.woff"), fontWeight: 600 },
+    { src: path.join(fontDir, "fraunces-latin-400-normal.woff"), fontWeight: 400 },
+    { src: path.join(fontDir, "fraunces-latin-600-normal.woff"), fontWeight: 600 },
   ],
 });
-// words break where they would in the frame, never mid-word with a hyphen
-Font.registerHyphenationCallback((word) => [word]);
 
-const px = (n: number) => n * 0.75;
 // A unitless lineHeight on the Page is resolved at the page's font size and inherited as a fixed height, so every
 // style with its own font size repeats lineHeight 1.5 (the frame's body line height).
 

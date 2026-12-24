@@ -1,9 +1,16 @@
-// A crew member's reply to a project request (lib/jobs/reply.ts sends it). It reads as a letter from a person:
-// what they wrote, their name, then what the client sent, so the answer has its context in any mail app.
+// A crew member's reply to a client (lib/jobs/reply.ts sends it). It reads as a letter from a person: what they
+// wrote, their name, then what the client wrote, so the answer has its context in any mail app.
 import { Fragment } from "react";
-import { Body, Container, Head, Html, Preview, Section, Text } from "react-email";
+import { Body, Container, Head, Html, Link, Preview, Section, Text } from "react-email";
 
-export type ReplyProps = { body: string; from: string; request: { details: string; at: Date } };
+export type ReplyProps = {
+  body: string;
+  from: string;
+  /** what they wrote to us, quoted under the answer */
+  wrote: { details: string; at: Date } | null;
+  /** their proposal in /c, when that is what they asked about */
+  proposalUrl: string | null;
+};
 
 const font = '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif';
 const grey = "#6b6b6b";
@@ -22,7 +29,7 @@ const Lines = ({ children }: { children: string }) =>
 
 export const SUBJECT = "Your project request";
 
-export default function Reply({ body, from, request }: ReplyProps) {
+export default function Reply({ body, from, wrote, proposalUrl }: ReplyProps) {
   return (
     <Html lang="en">
       <Head />
@@ -35,12 +42,21 @@ export default function Reply({ body, from, request }: ReplyProps) {
           <Text style={{ ...text, marginTop: 24 }}>
             <Lines>{`${from}\nBlank Interfaces`}</Lines>
           </Text>
-          <Section style={{ marginTop: 40 }}>
-            <Text style={{ margin: 0, fontSize: 13, lineHeight: "20px", color: grey }}>You wrote on {day(request.at)}:</Text>
-            <Text style={{ ...text, marginTop: 8, fontSize: 14, lineHeight: "21px", color: grey }}>
-              <Lines>{request.details}</Lines>
+          {proposalUrl && (
+            <Text style={{ ...text, marginTop: 24 }}>
+              <Link href={proposalUrl} style={{ color: "#000000", textDecoration: "underline" }}>
+                Open your proposal
+              </Link>
             </Text>
-          </Section>
+          )}
+          {wrote && (
+            <Section style={{ marginTop: 40 }}>
+              <Text style={{ margin: 0, fontSize: 13, lineHeight: "20px", color: grey }}>You wrote on {day(wrote.at)}:</Text>
+              <Text style={{ ...text, marginTop: 8, fontSize: 14, lineHeight: "21px", color: grey }}>
+                <Lines>{wrote.details}</Lines>
+              </Text>
+            </Section>
+          )}
         </Container>
       </Body>
     </Html>

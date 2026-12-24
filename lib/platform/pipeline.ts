@@ -4,6 +4,9 @@ import type { GlyphState } from "@/components/platform/status-glyph";
 
 export const steps = ["request", "proposal", "revision", "accepted", "active", "paused", "closed"] as const;
 export type Step = (typeof steps)[number];
+/** A step a project is on while it is open; pausing or closing hides it, reopening brings it back. */
+export type OpenStep = Exclude<Step, "paused" | "closed">;
+export const isOpen = (step: Step): step is OpenStep => step !== "paused" && step !== "closed";
 
 export const stepLabel: Record<Step, string> = {
   request: "Request",
@@ -43,6 +46,8 @@ export type PipelineRow = {
   /** the peek's longer line under the name; falls back to the summary */
   description?: string;
   step: Step;
+  /** on a paused or closed project, the step it had reached; what the nine steps tick (lib/platform/lifecycle.ts) */
+  reached?: OpenStep;
   /** "At risk" or "Late" replaces the step glyph on an active project */
   health?: "atrisk" | "late";
   /** who has the next move: drives the "Needs us" and "Waiting on client" views */

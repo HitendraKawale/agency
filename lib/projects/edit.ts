@@ -2,10 +2,12 @@
 // line, and an audit row. The edit carries the rev the person was looking at; if the project has moved on
 // since (someone else changed it), nothing is written and the edit fails as StaleEdit, naming who and when,
 // so the Pipeline can roll back and say "Aryan changed this 3 s ago".
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 import { Db } from "@/lib/db/db";
-import { activity, audit, client, crew, project } from "@/lib/db/schema";
+import { acceptance, activity, audit, client, crew, message, project } from "@/lib/db/schema";
+import { firstName } from "@/lib/platform/format";
+import type { Tx } from "@/lib/requests/save";
 import { activityText, nextState, type ProjectChange, type ProjectState } from "./change";
 
 export class StaleEdit extends Schema.TaggedError<StaleEdit>()("StaleEdit", {
@@ -33,6 +35,17 @@ const stored = (s: ProjectState) => ({
   sharedAt: s.sharedAt?.toISOString() ?? null,
 });
 
+/** Whoever changed a project last, for an edit that missed it: the crew by their audit row, or the client by writing or signing. */
+export async function lastChange(tx: Tx, projectId: string, now: Date): Promise<{ by: string | null; secondsAgo: number | null }> {
+  const [byCrew, wrote, signed] = await Promise.all([
+    tx.select({ name: crew.name, at: audit.at }).from(audit).innerJoin(crew, eq(crew.id, audit.crewId)).where(eq(audit.projectId, projectId)).orderBy(desc(audit.id)).limit(1),
+    tx.select({ name: message.clientName, at: message.at }).from(message).where(and(eq(message.projectId, projectId), isNotNull(message.clientName))).orderBy(desc(message.id)).limit(1),
+    tx.select({ name: acceptance.signerName, at: acceptance.at }).from(acceptance).where(eq(acceptance.projectId, projectId)),
+  ]);
+  const last = [...byCrew, ...wrote, ...signed].sort((a, b) => b.at.getTime() - a.at.getTime())[0];
+  return last ? { by: last.name && firstName(last.name), secondsAgo: Math.max(0, Math.round((now.getTime() - last.at.getTime()) / 1000)) } : { by: null, secondsAgo: null };
+}
+
 /** Apply `change` to project `projectId` as `by`, if the project is still at `rev`. Returns the new rev. */
 export const editProject = Effect.fn("editProject")(function* (input: { projectId: string; rev: number; change: ProjectChange; by: Editor; now?: Date }) {
   const { projectId, rev, change, by } = input;
@@ -42,16 +55,7 @@ export const editProject = Effect.fn("editProject")(function* (input: { projectI
     db.transaction(async (tx): Promise<Outcome> => {
       const [p] = await tx.select().from(project).where(eq(project.id, projectId)).for("update");
       if (!p) return { kind: "refused", reason: `no project ${projectId}` };
-      if (p.rev !== rev) {
-        const [last] = await tx
-          .select({ name: crew.name, at: audit.at })
-          .from(audit)
-          .innerJoin(crew, eq(crew.id, audit.crewId))
-          .where(eq(audit.projectId, projectId))
-          .orderBy(desc(audit.id))
-          .limit(1);
-        return { kind: "stale", by: last?.name ?? null, secondsAgo: last ? Math.max(0, Math.round((now.getTime() - last.at.getTime()) / 1000)) : null };
-      }
+      if (p.rev !== rev) return { kind: "stale", ...(await lastChange(tx, projectId, now)) };
 
       let ownerName: string | undefined;
       if (change.kind === "owner" && change.ownerId !== null) {

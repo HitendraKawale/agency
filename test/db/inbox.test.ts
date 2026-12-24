@@ -10,7 +10,7 @@ import { loadPipeline } from "@/lib/db/pipeline";
 import { loadPortalProject } from "@/lib/db/portal";
 import { activity, audit, client, crew, message, project, request } from "@/lib/db/schema";
 import { loadInbox } from "@/lib/inbox/load";
-import { addNote, replyToRequest, retryReply, setSpam, undoReply } from "@/lib/inbox/write";
+import { addNote, replyToClient, retryReply, setSpam, undoReply } from "@/lib/inbox/write";
 import type { Mailer } from "@/lib/jobs/mail";
 import { drain } from "@/lib/jobs/outbox";
 import { handlers, tick } from "@/lib/jobs/tick";
@@ -66,7 +66,7 @@ describe("the Inbox on Postgres", () => {
 
   test("a reply answers it, takes it, waits on the client and is emailed after 10 seconds, once", async () => {
     const r = await ask("Ravi Menon", "ravi@tidal.in", "Tidal", "A booking site");
-    const { messageId } = await h.run(replyToRequest({ requestId: r.id, body: "  Happy to help.\nCan we call at 4?  ", after: null, by: mayank, now: at(10) }));
+    const { messageId } = await h.run(replyToClient({ projectId: r.projectId, body: "  Happy to help.\nCan we call at 4?  ", after: null, by: mayank, now: at(10) }));
     const p = await projectOf(r.projectId);
     assert.deepEqual([p?.ownerId, p?.ball], ["mayank", "client"]);
     assert.equal((await item(r.id))?.answered, true);
@@ -89,7 +89,7 @@ describe("the Inbox on Postgres", () => {
   test("two people answering at once: the second is told who got there first", async () => {
     const r = await ask("Tara Bose", "tara@relay.in", "Relay", "An app");
     const both = await Promise.all(
-      [aryan, mayank].map((by) => failure(replyToRequest({ requestId: r.id, body: "Hello", after: null, by, now: at(10) }))),
+      [aryan, mayank].map((by) => failure(replyToClient({ projectId: r.projectId, body: "Hello", after: null, by, now: at(10) }))),
     );
     assert.deepEqual(both.sort(), ["StaleEdit", "ok"]);
     assert.equal((await db.select().from(message).where(eq(message.projectId, r.projectId))).length, 1);
@@ -97,7 +97,7 @@ describe("the Inbox on Postgres", () => {
 
   test("undo stops the email and puts the project back; after it has gone there is no undo", async () => {
     const r = await ask("Imran Khan", "imran@moneybee.in", "Moneybee", "Invoices");
-    const { messageId } = await h.run(replyToRequest({ requestId: r.id, body: "Too soon", after: null, by: aryan, now: at(10) }));
+    const { messageId } = await h.run(replyToClient({ projectId: r.projectId, body: "Too soon", after: null, by: aryan, now: at(10) }));
     assert.equal(await failure(undoReply({ messageId, by: mayank })), "EditRefused", "only its writer can take it back");
     const undone = await h.run(undoReply({ messageId, by: aryan, now: at(14) }));
     assert.equal(undone.body, "Too soon");
@@ -109,14 +109,14 @@ describe("the Inbox on Postgres", () => {
     assert.equal((await item(r.id))?.answered, false);
     assert.ok(!(await db.select().from(activity).where(eq(activity.projectId, r.projectId))).some((a) => /replied/.test(a.text)));
 
-    const again = await h.run(replyToRequest({ requestId: r.id, body: "Now then", after: null, by: aryan, now: at(700) }));
+    const again = await h.run(replyToClient({ projectId: r.projectId, body: "Now then", after: null, by: aryan, now: at(700) }));
     assert.equal((await send(at(711))).done, 1);
     assert.equal(await failure(undoReply({ messageId: again.messageId, by: aryan, now: at(712) })), "EditRefused");
   });
 
   test("undo leaves alone what someone changed after the reply", async () => {
     const r = await ask("Nila Rao", "nila@loom.in", "Loom", "A shop");
-    const { messageId } = await h.run(replyToRequest({ requestId: r.id, body: "Hi", after: null, by: aryan, now: at(10) }));
+    const { messageId } = await h.run(replyToClient({ projectId: r.projectId, body: "Hi", after: null, by: aryan, now: at(10) }));
     const p = await projectOf(r.projectId);
     await h.run(editProject({ projectId: r.projectId, rev: p?.rev ?? -1, change: { kind: "owner", ownerId: "mayank" }, by: mayank }));
     await h.run(undoReply({ messageId, by: aryan, now: at(15) }));
@@ -125,7 +125,7 @@ describe("the Inbox on Postgres", () => {
 
   test("a reply whose email is refused comes back as not sent, and goes to the corrected address on the next try", async () => {
     const r = await ask("Asha Pillai", "asha@typo", "Pillai Homes", "A site");
-    const { messageId } = await h.run(replyToRequest({ requestId: r.id, body: "Hello Asha", after: null, by: aryan, now: at(10) }));
+    const { messageId } = await h.run(replyToClient({ projectId: r.projectId, body: "Hello Asha", after: null, by: aryan, now: at(10) }));
     h.answers.push(422);
     assert.equal((await send(at(30))).dead, 1);
     const back = await item(r.id);
@@ -142,7 +142,7 @@ describe("the Inbox on Postgres", () => {
 
   test("a crew note is in the thread and nowhere the client can see", async () => {
     const r = await ask("Dev Shah", "dev@kite.in", "Kite", "A dashboard");
-    await h.run(addNote({ requestId: r.id, body: "Budget is tight", by: aryan, now: at(20) }));
+    await h.run(addNote({ projectId: r.projectId, body: "Budget is tight", by: aryan, now: at(20) }));
     const { threads } = await inbox();
     assert.ok(threads.find((t) => t.id === r.projectId)?.entries.some((e) => e.kind === "note" && e.body === "Budget is tight"));
     assert.ok(!JSON.stringify(await h.run(loadPortalProject(r.projectId, { kind: "crew" }))).includes("Budget is tight"));
@@ -157,7 +157,7 @@ describe("the Inbox on Postgres", () => {
     assert.equal(await listed(), false);
     assert.equal((await item(r.id))?.spam, true);
     assert.equal(await whoIs(db, "win@prize.biz"), null);
-    assert.equal(await failure(replyToRequest({ requestId: r.id, body: "No", after: null, by: aryan })), "EditRefused");
+    assert.equal(await failure(replyToClient({ projectId: r.projectId, body: "No", after: null, by: aryan })), "EditRefused");
 
     await h.run(tick(new Date("2026-12-07T04:00:00Z")));
     assert.ok(h.sent.some((m) => /project request/.test(m.subject) && /Tidal/.test(m.text)));

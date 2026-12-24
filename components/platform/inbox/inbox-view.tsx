@@ -42,7 +42,7 @@ type Basis = "price" | "fix";
  * A1 Inbox. One list for every channel, grouped by what each item needs, beside the thread of the item under
  * the cursor. J and K move; R replies and N writes a crew note; I takes an item nobody has; spam is in the
  * thread's More menu and Cmd K. P prices a message and F marks it a fix at no charge, each against a line of
- * the accepted proposal, so they show only on threads that have one (the fixtures, until M2).
+ * the accepted proposal, so they show only on threads that have one (the fixtures; change requests aren't stored yet).
  *
  * Writes show at once. On Postgres (`data.live`) they are saved, and one the server refuses rolls back with a
  * toast; a reply can be undone until its email goes. The fixtures keep theirs on this page only, and a pretend
@@ -154,8 +154,8 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
       { kind: mode, itemId: focused.id, entryId: `local-${++localSeq.current}`, body: text, author, atIso: new Date().toISOString(), state: "sending" },
       async () => {
         if (!stored) return { ok: true };
-        if (mode === "note") return noteAction({ requestId: stored.requestId, body: text });
-        const result = await replyAction({ requestId: stored.requestId, body: text, after: stored.lastMessageId });
+        if (mode === "note") return noteAction({ projectId: stored.projectId, body: text });
+        const result = await replyAction({ projectId: stored.projectId, body: text, after: stored.lastMessageId });
         if (result.ok) toastUndo(`Sending your reply to ${to}`, () => undo(result.messageId, thread.id), 10_000);
         return result;
       },
@@ -190,13 +190,14 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
   };
 
   const setSpam = (item: InboxItem, spam: boolean) => {
-    const { stored } = item;
+    if (!canSpam(item)) return;
+    const requestId = item.stored?.requestId;
     // the item leaves this view, so the cursor goes to the one after it
     const at = order.findIndex((i) => i.id === item.id);
     setFocusId((order[at + 1] ?? order[at - 1])?.id ?? null);
     setThreadOpen(false);
     commit({ kind: "spam", itemId: item.id, spam }, async () => {
-      const result: Saved = stored ? await spamAction({ requestId: stored.requestId, spam }) : { ok: true };
+      const result: Saved = requestId ? await spamAction({ requestId, spam }) : { ok: true };
       if (result.ok) toastUndo(spam ? "Marked as spam" : "Put back in the Inbox", () => setSpam(item, !spam));
       return result;
     });
@@ -223,7 +224,8 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
   const to = firstName(senderName);
   const isSpam = focused?.spam ?? false;
   const unclaimed = focused?.ownerId === null;
-  const pageCommands = useMemo(() => (title === null ? null : itemCommands(title, senderName, isSpam, unclaimed)), [title, senderName, isSpam, unclaimed]);
+  const spammable = focused ? canSpam(focused) : false;
+  const pageCommands = useMemo(() => (title === null ? null : itemCommands(title, senderName, isSpam, unclaimed, spammable)), [title, senderName, isSpam, unclaimed, spammable]);
   useRegisterPageCommands(pageCommands, (id) => {
     if (id === "reply" || id === "note") write(id);
     else if (id === "take") take();
@@ -253,7 +255,7 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
               {view === "spam" ? (
                 <StateNotice icon="inbox" title="No spam" body="Requests you mark as spam are kept here, and can be put back." />
               ) : (
-                <StateNotice icon="inbox" title="Nothing to answer" body="A request from the contact form stays here until one of us replies." />
+                <StateNotice icon="inbox" title="Nothing to answer" body="Requests from the contact form and questions about proposals stay here until one of us replies." />
               )}
             </div>
           ) : (
@@ -310,7 +312,7 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
                 {focused.answered && " · answered"}
               </span>
             )}
-            {!focused.spam && focused.kind !== "event" && (
+            {!focused.spam && focused.kind !== "event" && canSpam(focused) && (
               <Menu.Root>
                 <Menu.Trigger render={<IconButton icon="more" label="More" />} />
                 <Menu.Portal>
@@ -401,12 +403,15 @@ export function InboxView({ data: served, view, me }: { data: InboxData; view: V
   );
 }
 
-function itemCommands(group: string, sender: string, spam: boolean, unclaimed: boolean): PageCommands {
+/** Only a request can be spam: not a project we added by hand, nor a client writing from /c. */
+const canSpam = (item: InboxItem) => item.spam || !item.stored || (item.stored.requestId !== null && item.kind === "request");
+
+function itemCommands(group: string, sender: string, spam: boolean, unclaimed: boolean, spammable: boolean): PageCommands {
   const command = (id: string, label: string, lead: CommandLead, keys?: string[]): Command => ({ id: `page-${id}`, group, label, lead, keys, run: { kind: "page", id } });
   if (spam) return { group, hides: [], commands: [command("spam", "Not spam", { kind: "icon", name: "inbox" })] };
   const commands = [command("reply", `Reply to ${firstName(sender)}`, { kind: "icon", name: "mail" }, ["R"]), command("note", "Crew note", { kind: "icon", name: "file" }, ["N"])];
   if (unclaimed) commands.push(command("take", "Take it", { kind: "icon", name: "user" }, ["I"]));
-  commands.push(command("spam", "Mark as spam", { kind: "icon", name: "close" }));
+  if (spammable) commands.push(command("spam", "Mark as spam", { kind: "icon", name: "close" }));
   return { group, hides: [], commands };
 }
 

@@ -55,8 +55,10 @@ export type InboxItem = {
   title: string;
   line: string;
   receivedIso: string;
-  /** a client message must be answered by this time (4 working hours); null when no reply is owed */
+  /** a client message must be answered by this time (4 working hours); null when no clock is running */
   replyByIso: string | null;
+  /** a stored client message waiting for our answer: it needs a reply, with how long it has waited, no clock */
+  asks?: boolean;
   threadId: string;
   /** the message in the thread that this item is about; its keys show beneath it */
   messageId?: string;
@@ -65,10 +67,11 @@ export type InboxItem = {
   unsent?: boolean;
   /** a crew reply (or a fix) has gone out; the item leaves the list once the cursor moves off it */
   answered?: boolean;
-  /** the stored request behind it, sent back with every write (lib/inbox/write.ts); fixtures have none */
+  /** the stored project behind it, sent back with every write (lib/inbox/write.ts); fixtures have none */
   stored?: {
-    requestId: number;
     projectId: string;
+    /** the request that opened it, which can be marked spam; null on a project added by hand */
+    requestId: number | null;
     /** the project's version, for taking it */
     rev: number;
     /** where a reply goes */
@@ -147,7 +150,7 @@ export function groupOf(item: InboxItem): InboxGroupId {
   if (item.unsent) return "reply";
   if (item.ownerId === null) return "unclaimed";
   if (item.kind === "request") return "request";
-  if (item.replyByIso) return "reply";
+  if (item.replyByIso || item.asks) return "reply";
   return "fyi";
 }
 
@@ -226,8 +229,8 @@ export function rowTime(iso: string, nowIso: string): string {
 }
 
 /**
- * The figure on the right of a row. Needs a reply: the time left to answer. Nobody has it and new requests:
- * how long it has waited. For your information: when it happened.
+ * The figure on the right of a row. Needs a reply: the time left to answer, or how long it has waited when no
+ * clock is running. Nobody has it and new requests: how long it has waited. For your information: when it happened.
  */
 export function rowMeta(item: InboxItem, nowIso: string): string {
   if (item.answered) return "Answered";
@@ -235,7 +238,7 @@ export function rowMeta(item: InboxItem, nowIso: string): string {
   const now = Date.parse(nowIso);
   switch (groupOf(item)) {
     case "reply":
-      return duration(Date.parse(item.replyByIso ?? nowIso) - now);
+      return duration(item.replyByIso ? Date.parse(item.replyByIso) - now : now - Date.parse(item.receivedIso));
     case "unclaimed":
     case "request":
       return duration(now - Date.parse(item.receivedIso));

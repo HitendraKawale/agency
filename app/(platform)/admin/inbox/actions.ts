@@ -5,7 +5,7 @@
 import { Effect, Schema } from "effect";
 import { revalidatePath } from "next/cache";
 import { requireCrew } from "@/lib/auth/server";
-import { addNote, replyToRequest, retryReply, setSpam, undoReply } from "@/lib/inbox/write";
+import { addNote, replyToClient, retryReply, setSpam, undoReply } from "@/lib/inbox/write";
 import { hasDatabase, run } from "@/lib/server/runtime";
 import { notSaved, saved, type Saved } from "@/lib/server/saved";
 
@@ -14,13 +14,13 @@ const fresh = <A>(result: A): A => {
   return result;
 };
 
-const Reply = Schema.Struct({ requestId: Schema.Number, body: Schema.String, after: Schema.NullOr(Schema.Number) });
+const Reply = Schema.Struct({ projectId: Schema.String, body: Schema.String, after: Schema.NullOr(Schema.Number) });
 
 export async function replyAction(input: unknown): Promise<Saved<{ messageId: number }>> {
   const by = await requireCrew();
   const decoded = Schema.decodeUnknownExit(Reply)(input);
   if (!hasDatabase() || decoded._tag === "Failure") return notSaved("Didn't send. Try again.");
-  const reply = replyToRequest({ ...decoded.value, by }).pipe(Effect.map(({ messageId }) => ({ messageId })));
+  const reply = replyToClient({ ...decoded.value, by }).pipe(Effect.map(({ messageId }) => ({ messageId })));
   return fresh(await run(saved(reply, { did: "replied", refused: "Didn't send. Try again." })));
 }
 
@@ -41,7 +41,7 @@ export async function retryReplyAction(input: unknown): Promise<Saved> {
   return fresh(await run(saved(retryReply({ ...decoded.value, by }).pipe(Effect.as({})), { refused: "Didn't send. Try again." })));
 }
 
-const Note = Schema.Struct({ requestId: Schema.Number, body: Schema.String });
+const Note = Schema.Struct({ projectId: Schema.String, body: Schema.String });
 
 export async function noteAction(input: unknown): Promise<Saved> {
   const by = await requireCrew();

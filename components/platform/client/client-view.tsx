@@ -1,7 +1,6 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import Link from "next/link";
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { useHotkeys } from "react-hotkeys-hook";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
@@ -9,8 +8,8 @@ import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
 import { ClientViewProp, ContactValue, shareAction, shareLabel } from "@/components/platform/client-share";
 import { ContactForm } from "@/components/platform/contact-form";
 import { pfPortal } from "@/components/platform/fonts";
-import { Icon } from "@/components/platform/icon";
-import { ActivityItem, Avatar, Chip, Kbd, ProjectIcon, PropRow } from "@/components/platform/primitives";
+import { ActivityItem, Avatar, Chip, Kbd, PropRow } from "@/components/platform/primitives";
+import { ClientHead } from "@/components/platform/client/client-head";
 import { EstimateView } from "@/components/platform/client/estimate-view";
 import { MoneyView } from "@/components/platform/client/money-view";
 import { useAgentTurns, WorkView } from "@/components/platform/client/work-view";
@@ -18,7 +17,7 @@ import { ScopeView } from "@/components/platform/scope-view";
 import { LifecycleStep, PhaseRow, UpdateComposer, WaitingCard } from "@/components/platform/project";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { health as healthWords, UpdatePost } from "@/components/platform/thread";
-import { clientTabs, type ClientOverview, type ClientTab, type ProjectUpdate, type WaitingAction, type WaitingItem } from "@/lib/platform/client";
+import type { ClientOverview, ClientTab, ProjectUpdate, WaitingAction, WaitingItem } from "@/lib/platform/client";
 import { acknowledge } from "@/lib/platform/fake-server";
 import type { Command } from "@/lib/platform/commands";
 import { invoiceSlug, invoiceStatus, invoiceTotals, type Issuer } from "@/lib/platform/invoice";
@@ -27,6 +26,7 @@ import { lifecyclePosition, lifecycleSteps } from "@/lib/platform/lifecycle";
 import { toggleFavorite, useFavorites } from "@/lib/platform/favorites";
 import { agoLabel, daysBetween, firstName, formatRupees } from "@/lib/platform/format";
 import { activityKey, stepGlyph, stepLabel, type Crew, type PipelineRow } from "@/lib/platform/pipeline";
+import { gstWord } from "@/lib/platform/tax";
 import { applyToRow, type ProjectChange } from "@/lib/projects/change";
 import { toast } from "@/components/platform/toast";
 
@@ -187,32 +187,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
   return (
     <div className="pf-client">
       <section className="pf-page">
-        <header className="pf-head">
-          <Link href="/admin/pipeline" className="pf-crumb">
-            Pipeline
-          </Link>
-          <span className="pf-crumb-sep">
-            <Icon name="chevron" />
-          </span>
-          <h1 className="pf-client-name">
-            <ProjectIcon src={row.favicon} size="xs" />
-            {row.name}
-          </h1>
-          <nav className="pf-client-tabs" aria-label="Client">
-            {clientTabs.map((t) => (
-              <Link
-                key={t.id}
-                href={t.id === "overview" ? `/admin/clients/${row.id}` : `/admin/clients/${row.id}?tab=${t.id}`}
-                className="vt"
-                data-pf="ViewTab"
-                data-active={t.id === tab ? "true" : "false"}
-                aria-current={t.id === tab ? "page" : undefined}
-              >
-                {t.label}
-              </Link>
-            ))}
-          </nav>
-          <span className="pf-grow" />
+        <ClientHead row={row} tab={tab}>
           <Menu.Root>
             <Menu.Trigger render={<IconButton icon="more" label="More" />} />
             <Menu.Portal>
@@ -244,7 +219,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
           <Button ref={opener} tone="primary" onClick={write} aria-keyshortcuts="U">
             Post update
           </Button>
-        </header>
+        </ClientHead>
 
         {tab === "overview" ? (
           <div className="pf-client-body">
@@ -325,7 +300,7 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
             ) : (
               <>
                 <span className="mono">{formatRupees(row.valuePaise)}</span>
-                <span className="dim">+ GST</span>
+                <span className="dim">{live ? gstWord : "+ GST"}</span>
               </>
             )}
           </PropRow>

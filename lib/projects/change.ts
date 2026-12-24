@@ -4,7 +4,7 @@
 // Share opens the project to its client in /c (and lets their contact address sign in); unshare closes it again.
 import { Schema } from "effect";
 import { firstName } from "@/lib/platform/format";
-import type { PipelineRow, Step } from "@/lib/platform/pipeline";
+import { isOpen, type PipelineRow, type Step } from "@/lib/platform/pipeline";
 
 export const ProjectChange = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("owner"), ownerId: Schema.NullOr(Schema.String) }),
@@ -73,11 +73,11 @@ export function applyToRow(row: PipelineRow, change: ProjectChange, todayIso: st
     case "ball":
       return { ...row, ball: change.ball };
     case "pause":
-      return row.step === "paused" || row.step === "closed" ? row : { ...row, step: "paused" };
+      return isOpen(row.step) ? { ...row, step: "paused", reached: row.step } : row;
     case "close":
-      return { ...row, step: "closed" };
+      return { ...row, step: "closed", reached: isOpen(row.step) ? row.step : row.reached };
     case "reopen":
-      return row.step === "paused" || row.step === "closed" ? { ...row, step: "request" } : row;
+      return isOpen(row.step) ? row : { ...row, step: row.reached ?? "request" };
     case "share":
       return row.sharedIso ? row : { ...row, sharedIso: todayIso };
     case "unshare":

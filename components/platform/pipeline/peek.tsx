@@ -8,6 +8,7 @@ import { ActivityItem, Avatar, Chip, Kbd, PropRow } from "@/components/platform/
 import { MorphGlyph } from "@/components/platform/status-glyph";
 import { agoLabel, daysBetween, formatRupees, shortDate } from "@/lib/platform/format";
 import { activityKey, rowGlyph, stepLabel, type Crew, type PipelineRow } from "@/lib/platform/pipeline";
+import { gstWord } from "@/lib/platform/tax";
 import { stepActions, type ProjectChange } from "@/lib/projects/change";
 
 type Props = {
@@ -105,7 +106,7 @@ export function Peek({ row, me, editable, onEdit, onSetOwner, onEditContact, own
           ) : (
             <>
               <span className="mono">{formatRupees(row.valuePaise)}</span>
-              <span className="dim">+ GST</span>
+              <span className="dim">{editable ? gstWord : "+ GST"}</span>
             </>
           )}
         </PropRow>

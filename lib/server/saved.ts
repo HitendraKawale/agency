@@ -4,10 +4,12 @@ import { Effect } from "effect";
 import type { DbError } from "@/lib/db/db";
 import type { EditRefused, StaleEdit } from "@/lib/projects/edit";
 
-export type Saved<A extends object = object> = ({ ok: true } & A) | { ok: false; message: string };
+/** `stale` marks a write that lost to someone else's, for a page that has to drop its own copy (the proposal's draft). */
+export type Failed = { ok: false; message: string; stale?: true };
+export type Saved<A extends object = object> = ({ ok: true } & A) | Failed;
 
 export const FAILED = "Didn't save. Try again.";
-export const notSaved = (message = FAILED): { ok: false; message: string } => ({ ok: false, message });
+export const notSaved = (message = FAILED): Failed => ({ ok: false, message });
 
 function ago(seconds: number): string {
   if (seconds < 60) return `${seconds} s ago`;
@@ -18,18 +20,21 @@ function ago(seconds: number): string {
 
 /**
  * `write`'s result for the page. `did` is what the other person did when they got there first ("changed this",
- * "replied"); `refused` replaces the plain failure where the page can say more.
+ * "replied"), and `then` what that means for the page; `refused` replaces the plain failure where the page can say more.
  */
 export const saved = <A extends object, E extends DbError | EditRefused | StaleEdit, R>(
   write: Effect.Effect<A, E, R>,
-  { did = "changed this", refused = FAILED }: { did?: string; refused?: string } = {},
+  { did = "changed this", then = "It's up to date now.", refused = FAILED }: { did?: string; then?: string; refused?: string } = {},
 ): Effect.Effect<Saved<A>, never, R> =>
   write.pipe(
     Effect.map((a): Saved<A> => ({ ok: true, ...a })),
     Effect.catch((e: E) => {
       switch (e._tag) {
         case "StaleEdit":
-          return Effect.succeed(notSaved(e.by && e.secondsAgo !== null ? `${e.by} ${did} ${ago(e.secondsAgo)}. It's up to date now.` : `Someone ${did}. It's up to date now.`));
+          return Effect.succeed<Failed>({
+            ...notSaved(e.by && e.secondsAgo !== null ? `${e.by} ${did} ${ago(e.secondsAgo)}. ${then}` : `Someone ${did}. ${then}`),
+            stale: true,
+          });
         case "EditRefused":
           return Effect.logWarning(`edit refused: ${e.reason}`).pipe(Effect.as(notSaved(refused)));
         case "DbError":

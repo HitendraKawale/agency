@@ -1,15 +1,19 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ClientView } from "@/components/platform/client/client-view";
+import { ProposalTab } from "@/components/platform/proposal/proposal-tab";
 import { parseClientTab } from "@/lib/platform/client";
 import { clientFixture } from "@/lib/platform/fixtures/client";
 import { issuer } from "@/lib/platform/fixtures/invoices";
 import { requireCrew } from "@/lib/auth/server";
+import { sections } from "@/lib/proposals/content";
+import { loadProposal } from "@/lib/proposals/load";
 import { pipelineData } from "@/lib/server/pipeline";
+import { run } from "@/lib/server/runtime";
 
 type Props = {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ tab?: string | string[]; today?: string }>;
+  searchParams: Promise<{ tab?: string | string[]; today?: string; section?: string | string[] }>;
 };
 
 async function load(id: string, today: string | undefined) {
@@ -24,20 +28,27 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: (await load(id, undefined))?.row.name ?? "Client" };
 }
 
-// The Client page (A3). The tab lives in the URL (?tab=proposal), so a tab can be linked and reloaded.
+// The Client page (A3). The tab lives in the URL (?tab=proposal), so a tab can be linked and reloaded. On Postgres the
+// Proposal tab is the builder (A5), with its section in the URL too; the fixtures keep the frame's scope and estimate.
 export default async function Client({ params, searchParams }: Props) {
-  const [me, { id }, { tab, today }] = await Promise.all([requireCrew(), params, searchParams]);
+  const [me, { id }, { tab: tabParam, today, section }] = await Promise.all([requireCrew(), params, searchParams]);
   const found = await load(id, typeof today === "string" ? today : undefined);
   if (!found) notFound();
   const { row, data } = found;
+  const tab = parseClientTab(tabParam);
+  const owner = data.crew.find((c) => c.id === row.ownerId);
+  if (data.live && tab === "proposal") {
+    const record = await run(loadProposal(row.id));
+    return <ProposalTab row={row} record={record} owner={owner} todayIso={data.todayIso} section={sections.find((s) => s.id === section)?.id ?? "intro"} />;
+  }
   return (
     <ClientView
       row={row}
       overview={clientFixture(row, data.todayIso)}
-      owner={data.crew.find((c) => c.id === row.ownerId)}
+      owner={owner}
       me={data.crew.find((c) => c.id === me.id)}
       issuer={issuer}
-      tab={parseClientTab(tab)}
+      tab={tab}
       todayIso={data.todayIso}
       live={data.live}
     />

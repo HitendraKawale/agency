@@ -8,6 +8,7 @@ import { authOrigins, makeAuth, whoIs } from "@/lib/auth/auth";
 import { Db } from "@/lib/db/db";
 import { createLocalDatabase, localUrl, startLocal } from "@/lib/db/local";
 import { migrateDatabase } from "@/lib/db/migrate";
+import { loadPortalProject } from "@/lib/db/portal";
 import { activity, audit, client, crew, outbox, project } from "@/lib/db/schema";
 import { loadInbox } from "@/lib/inbox/load";
 import { setSpam } from "@/lib/inbox/write";
@@ -15,9 +16,11 @@ import { Mailer } from "@/lib/jobs/mail";
 import { redrive } from "@/lib/jobs/outbox";
 import { tick } from "@/lib/jobs/tick";
 import { pipelineFixture } from "@/lib/platform/fixtures/pipeline";
-import { istDate } from "@/lib/platform/format";
+import { formatRupees, istDate } from "@/lib/platform/format";
 import { rowMeta } from "@/lib/platform/inbox";
 import { editProject } from "@/lib/projects/edit";
+import { problems, total } from "@/lib/proposals/content";
+import { loadProposal } from "@/lib/proposals/load";
 import { listRequests } from "@/lib/requests/save";
 
 const HELP = `blank <command> [options]
@@ -28,6 +31,9 @@ const HELP = `blank <command> [options]
 
   requests [--json]     the newest 200 requests, newest first
   inbox [--json]        what needs a reply now: who has it, how long it has waited, replies that didn't send
+  proposal <project> [--json]
+                        a project's proposal: the draft and what it still needs, each version sent and
+                        whether its email went, what was said about it, and who signed
   spam <request> on|off --as <crew-id>
                         take a request out of the Inbox, the Pipeline and the digest, or put it back
   outbox [--all] [--json]
@@ -123,7 +129,26 @@ async function main() {
         return print(items, () =>
           items.length === 0
             ? "Nothing to answer."
-            : items.map((i) => `#${i.stored?.requestId}  ${rowMeta(i, data.nowIso).padEnd(8)}  ${owner(i.ownerId).padEnd(9)} ${i.title}: ${i.line}`).join("\n"),
+            : items.map((i) => `${(i.stored?.requestId ? `#${i.stored.requestId}` : "-").padEnd(4)}  ${rowMeta(i, data.nowIso).padEnd(8)}  ${owner(i.ownerId).padEnd(9)} ${i.title}: ${i.line}`).join("\n"),
+        );
+      }
+
+      case "proposal": {
+        if (!sub) fail("which project: blank proposal <project>");
+        const found = await run(loadPortalProject(sub, { kind: "crew" }));
+        const record = found && (await run(loadProposal(sub)));
+        if (!found) fail(`no project ${sub}`);
+        if (!record) return print(null, () => `${sub} has no proposal yet.`);
+        const { draft, versions, signed } = record;
+        const missing = draft ? problems(draft, found.todayIso) : [];
+        return print({ ...record, moment: found.proposal?.moment ?? null, untilIso: found.proposal?.untilIso ?? null, problems: missing, said: found.said }, () =>
+          [
+            `${record.number}  ${found.name}${found.proposal ? `, ${found.proposal.moment}, valid until ${found.proposal.untilIso}` : ""}`,
+            ...versions.map((v) => `v${v.version}  ${when(new Date(v.sentAtIso))}  ${formatRupees(total(v.content))}  by ${v.by.name}, email ${v.email}`),
+            ...(draft ? [`v${(versions.at(-1)?.version ?? 0) + 1}  draft, ${formatRupees(total(draft))}${missing.length ? `. Still to do: ${missing.map((p) => p.text).join("; ")}` : ", ready to send"}`] : []),
+            ...found.said.map((m) => `${m.name}${m.anchor ? ` on ${m.anchor}` : ""}: ${m.body}`),
+            ...(signed ? [`Signed ${signed.dayIso} by ${signed.signerName} for ${signed.company}: v${signed.version}, ${formatRupees(signed.pricePaise)}${signed.plan === "monthly" ? " a month" : ""}`] : []),
+          ].join("\n"),
         );
       }
 
@@ -257,7 +282,7 @@ async function main() {
           }
         });
         return console.log(
-          `Seeded ${fixture.rows.length} projects dated from ${today}. Steps past Request (proposals, active work) show as Request until M2 and M3 store them.`,
+          `Seeded ${fixture.rows.length} projects dated from ${today}. They all start at Request: write a proposal on the Client page to move one along. Work in progress isn't stored yet.`,
         );
       }
 
