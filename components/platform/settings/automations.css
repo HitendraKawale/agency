@@ -1,0 +1,10 @@
+/* Settings, Emails: one switch a row, on the settings pages' own rows (.pf-way in settings.css) */
+.pf-set.pf-set-auto {
+  max-width: 720px;
+}
+.pf-auto .pf-way {
+  padding-right: 20px;
+}
+.pf-auto .pf-auto-by {
+  color: var(--color-ink-2);
+}

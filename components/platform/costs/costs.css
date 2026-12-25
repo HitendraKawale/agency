@@ -1,0 +1,47 @@
+/* Monthly costs on the Client page's Money tab. Rows are set apart by space, never ruled. */
+.pf-cost-list {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pf-cost-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 104px) auto minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-items: center;
+  min-height: 30px;
+  font-size: var(--text-base);
+  line-height: 20px;
+  color: var(--color-ink-3);
+  overflow-wrap: anywhere;
+}
+.pf-cost-list .mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-ink-1);
+}
+.pf-cost-do {
+  display: flex;
+  gap: 2px;
+}
+@media (max-width: 600px) {
+  .pf-cost-list {
+    gap: 14px;
+  }
+  .pf-cost-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .pf-cost-list li > .pf-cost-note {
+    grid-column: 1;
+  }
+  .pf-cost-list li > .pf-cost-note:empty {
+    display: none;
+  }
+  .pf-cost-do {
+    grid-column: 1 / -1;
+    margin-left: -10px;
+  }
+}

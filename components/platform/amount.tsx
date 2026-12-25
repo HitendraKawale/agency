@@ -6,13 +6,15 @@ import { vars } from "@/lib/utils";
 
 const DIGITS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const;
 
+/** A rupee total whose digits roll when it changes. */
+export const Amount = ({ paise }: { paise: number }) => <Roll text={formatRupees(paise)} />;
+
 /**
- * A rupee total whose digits roll when it changes (micro.rollingTotal, 160ms). Each digit is a strip of
+ * A figure whose digits roll when it changes (micro.rollingTotal, 160ms). Each digit is a strip of
  * 0 to 9 that slides to its value, so only a transform moves. The strips stay still until the page has
  * mounted, so a list never animates in. Screen readers get the figure once, as text.
  */
-export function Amount({ paise }: { paise: number }) {
-  const text = formatRupees(paise);
+export function Roll({ text }: { text: string }) {
   const mounted = useHydrated();
 
   return (

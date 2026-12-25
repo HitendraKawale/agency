@@ -42,7 +42,7 @@ export function WaitingCard({
 }
 
 /**
- * One of the nine lifecycle steps: its number, glyph, name, one fact and a date. `crew` is the admin size; the
+ * One of the ten lifecycle steps: its number, glyph, name, one fact and a date. `crew` is the admin size; the
  * client's Project page uses `client`, with the step's client name ("Your account") and the client's `fact`.
  */
 export function LifecycleStep({ entry, number, tone, fact }: { entry: LifecycleEntry; number: number; tone: "crew" | "client"; fact?: string }) {
@@ -101,7 +101,7 @@ export function ChecklistItem({ item, open, onToggle, tone = "crew" }: { item: P
 }
 
 /** A milestone inside a phase. "Yours" marks a date that depends on the client. */
-export function MilestoneRow({ label, dateIso, who }: Omit<Milestone, "dateIso"> & { dateIso: string | null }) {
+export function MilestoneRow({ label, dateIso, who }: Milestone) {
   return (
     <div className="ms" data-pf="MilestoneRow" data-who={who}>
       <span className="msd" />
@@ -132,8 +132,8 @@ export function PhaseRow({ phase, dates }: { phase: Phase; dates?: undefined } |
         <span />
       </div>
       <div className="phm">
-        {phase.milestones.map((m) => (
-          <MilestoneRow key={m.label} {...m} />
+        {phase.milestones.map((m, i) => (
+          <MilestoneRow key={`${i}-${m.label}`} {...m} />
         ))}
       </div>
     </section>
@@ -156,6 +156,9 @@ export function UpdateComposer({
   audience,
   onPost,
   onCancel,
+  pick,
+  extra,
+  blocked = false,
   ref,
 }: {
   state: Health;
@@ -166,10 +169,16 @@ export function UpdateComposer({
   audience: string;
   onPost: () => void;
   onCancel: () => void;
+  /** picks the phase, in place of its name */
+  pick?: ReactNode;
+  /** under the note: the new end date At risk and Late need */
+  extra?: ReactNode;
+  /** something else is still missing */
+  blocked?: boolean;
   ref?: Ref<HTMLTextAreaElement>;
 }) {
   const left = updateLimit - body.length;
-  const empty = body.trim() === "";
+  const empty = body.trim() === "" || blocked;
   return (
     <form
       className="uc"
@@ -210,7 +219,7 @@ export function UpdateComposer({
             </Menu.Positioner>
           </Menu.Portal>
         </Menu.Root>
-        <span className="ucp">{phase}</span>
+        {pick ?? <span className="ucp">{phase}</span>}
       </div>
       <textarea
         ref={ref}
@@ -231,6 +240,7 @@ export function UpdateComposer({
           }
         }}
       />
+      {extra}
       <div className="ucf">
         <span className="ucn" data-near={left <= 40 ? "" : undefined} aria-live="polite">
           {left <= 40 ? `${left} ${left === 1 ? "character" : "characters"} left` : audience}

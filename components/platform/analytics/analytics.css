@@ -1,0 +1,305 @@
+/* Analytics (A15). The graphs are grey and one part of each is in heat; the text stays in the ink tones. */
+.pf-stats {
+  --heat-across: linear-gradient(90deg, var(--color-heat-blue), var(--color-heat-mint) 35%, var(--color-heat-yellow) 65%, var(--color-heat-red));
+  --heat-up: linear-gradient(0deg, var(--color-heat-blue), var(--color-heat-mint) 35%, var(--color-heat-yellow) 65%, var(--color-heat-red));
+  container-type: inline-size;
+}
+.pf-stats h2 {
+  margin-bottom: 14px;
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+.pf-stats .dim {
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+.pf-stats-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 36px 64px;
+  padding: 12px 24px 0;
+}
+.pf-lines + .pf-stats-pair {
+  padding-top: 40px;
+}
+
+.pf-funnel {
+  display: grid;
+  gap: 12px;
+}
+.pf-funnel li {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  height: 20px;
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+/* the bars stop short of the edge by the room their own label takes */
+.pf-funnel .track {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  padding-right: 132px;
+}
+.pf-funnel i {
+  flex: none;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 0 4px 4px 0;
+  background: var(--color-ink-2);
+}
+.pf-funnel i[data-heat] {
+  background: var(--heat-across);
+}
+.pf-funnel .n {
+  flex: none;
+  white-space: nowrap;
+}
+.pf-stats b {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+}
+
+.pf-waits {
+  display: grid;
+  gap: 20px;
+}
+.pf-waits dt {
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.pf-waits dd {
+  margin: 4px 0 0;
+  font-size: var(--text-base);
+  line-height: 1.4;
+  color: var(--color-ink-3);
+}
+.pf-waits b {
+  display: block;
+  font-size: var(--text-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+}
+
+.pf-lines {
+  padding: 40px 12px 0;
+}
+.pf-lines h2 {
+  padding: 0 12px;
+  margin-bottom: 6px;
+}
+.pf-lines table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--text-base);
+}
+.pf-lines :is(th, td) {
+  height: 34px;
+  padding: 0 12px;
+  text-align: right;
+  white-space: nowrap;
+  font-weight: var(--font-weight-normal);
+  font-variant-numeric: tabular-nums;
+}
+.pf-lines thead th {
+  height: 28px;
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.pf-lines tr > :first-child {
+  width: 18%;
+  text-align: left;
+  color: var(--color-ink-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pf-lines tr > :nth-child(2) {
+  width: 10%;
+}
+.pf-lines td span {
+  display: inline-block;
+  min-width: 92px;
+  color: var(--color-ink-3);
+}
+.pf-lines td[data-none] b {
+  color: var(--color-ink-4);
+}
+.pf-lines tr.all > :first-child {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+}
+.pf-lines tr:has(a) {
+  position: relative;
+}
+.pf-lines tr a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.pf-lines tr > :first-child:has(a) {
+  overflow: visible;
+}
+.pf-lines tr[data-chosen] > *,
+.pf-lines tr:has(a):hover > * {
+  background: var(--color-raised);
+}
+.pf-lines tbody tr > :first-child {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+.pf-lines tbody tr > :last-child {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
+.pf-in {
+  display: flex;
+  gap: 2px;
+  touch-action: pan-y;
+}
+.pf-in > div {
+  flex: 1;
+  min-width: 0;
+  max-width: 96px;
+}
+.pf-in .slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 150px;
+  padding-top: 24px;
+}
+.pf-in i {
+  width: min(24px, 70%);
+  flex: none;
+  border-radius: 4px 4px 0 0;
+  background: var(--color-ink-4);
+}
+.pf-in [data-focus] i {
+  background: var(--heat-up);
+}
+.pf-in .v {
+  margin-bottom: 6px;
+  font-size: var(--text-sm);
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+/* twelve months are narrower than an amount, so the ends lean inwards */
+.pf-in:has(> :nth-child(7)) > :first-child .v {
+  align-self: flex-start;
+}
+.pf-in:has(> :nth-child(7)) > :last-child .v {
+  align-self: flex-end;
+}
+.pf-in .m {
+  display: block;
+  margin-top: 8px;
+  text-align: center;
+  font-size: var(--text-xs);
+  color: var(--color-ink-3);
+}
+.pf-in [data-focus] .m {
+  color: var(--color-ink-1);
+}
+
+.pf-owed-sum {
+  margin-bottom: 14px;
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+.pf-owed-sum b {
+  display: block;
+  margin-bottom: 4px;
+  font-size: var(--text-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-display);
+}
+.pf-owed li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 96px;
+  align-items: center;
+  gap: 12px;
+  height: 32px;
+  font-size: var(--text-base);
+}
+.pf-owed a {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-ink-1);
+}
+.pf-owed a:hover {
+  color: var(--color-ink);
+}
+.pf-owed .amt {
+  text-align: right;
+  color: var(--color-ink-1);
+  font-variant-numeric: tabular-nums;
+}
+
+/* narrow: the pairs stack, and each line of a table becomes a name over its five figures */
+@container (max-width: 899px) {
+  .pf-stats-pair {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pf-lines thead {
+    display: none;
+  }
+  .pf-lines tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(86px, 1fr));
+    gap: 6px 8px;
+    padding: 10px 12px;
+  }
+  .pf-lines tr > * {
+    height: auto;
+    padding: 0;
+    text-align: left;
+  }
+  .pf-lines tr > :first-child {
+    grid-column: 1 / -1;
+    width: auto;
+    font-weight: var(--font-weight-medium);
+    color: var(--color-ink);
+  }
+  .pf-lines tr > :nth-child(2) {
+    width: auto;
+  }
+  .pf-lines td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    font-size: var(--text-xs);
+    color: var(--color-ink-3);
+  }
+  .pf-lines td span {
+    display: block;
+    min-width: 0;
+    margin-top: 2px;
+    font-size: var(--text-xs);
+  }
+  .pf-lines tr[data-chosen],
+  .pf-lines tr:has(a):hover {
+    background: var(--color-raised);
+    border-radius: var(--radius-md);
+  }
+}
+@media (max-width: 767px) {
+  .pf-stats-pair {
+    padding-inline: 20px;
+  }
+  .pf-lines {
+    padding-inline: 8px;
+  }
+  .pf-funnel .track {
+    padding-right: 96px;
+  }
+}

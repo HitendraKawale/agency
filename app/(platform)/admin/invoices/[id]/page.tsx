@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { InvoiceView } from "@/components/platform/invoice/invoice-view";
+import { OutsideCosts } from "@/components/platform/referrals/outside-costs";
 import { currentCrew, requirePrices } from "@/lib/auth/server";
 import { may } from "@/lib/crew/access";
 import { activityOf } from "@/lib/invoices/activity";
@@ -9,6 +10,7 @@ import { nameOf } from "@/lib/invoices/record";
 import { initials } from "@/lib/requests/save";
 import { invoiceBooks } from "@/lib/server/invoices";
 import { pinnedDay } from "@/lib/server/pipeline";
+import { invoiceReferral } from "@/lib/server/referrals";
 
 type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ today?: string }> };
 
@@ -26,6 +28,7 @@ export default async function InvoicePage({ params, searchParams }: Props) {
   if (!found) notFound();
   const { invoice: i, books } = found;
   const pinned = pinnedDay(today);
+  const referral = await invoiceReferral(i, books.live);
   return (
     <InvoiceView
       // a different invoice starts with its forms closed
@@ -40,6 +43,7 @@ export default async function InvoicePage({ params, searchParams }: Props) {
       next={books.next}
       todayIso={books.todayIso}
       live={books.live}
+      outside={referral && <OutsideCosts {...referral} />}
       pdfHref={`/admin/invoices/${i.id}/pdf${pinned ? `?today=${pinned}` : ""}`}
     />
   );

@@ -337,3 +337,14 @@
 .pf-set-business {
   max-width: 720px;
 }
+
+/* on the narrowest phones the four tabs need the title's room; it stays for a screen reader */
+@media (max-width: 360px) {
+  .pf-head:has(.pf-viewtabs[aria-label="Settings"]) h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

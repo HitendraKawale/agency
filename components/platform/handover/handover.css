@@ -1,0 +1,200 @@
+/* The handover on the Client page, the files on its Work tab, and the client's side of both (/c/<project>/handover, /files).
+   Rows are set apart by space, never ruled. */
+.pf-ho-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 640px;
+  min-height: 28px;
+}
+.pf-ho-list,
+.pf-ho-group ul {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.pf-ho-list li,
+.pf-ho-group li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-items: center;
+  min-height: 32px;
+  font-size: var(--text-base);
+  line-height: 20px;
+  color: var(--color-ink-3);
+  overflow-wrap: anywhere;
+}
+.pf-ho-list p > span {
+  margin-right: 6px;
+  color: var(--color-ink-1);
+}
+.pf-ho-do {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+/* a ghost button has no box, so its words end where the heading's button does */
+.pf-ho-do > .btn[data-tone="ghost"]:last-child {
+  margin-right: -10px;
+}
+.pf-ho-quote {
+  margin: 18px 0 0 24px;
+  max-width: 480px;
+}
+.pf-ho-quote blockquote {
+  margin: 0 0 10px;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-1);
+  overflow-wrap: anywhere;
+}
+.pf-ho-files {
+  scroll-margin-top: 24px;
+}
+.pf-ho-group {
+  margin-top: 16px;
+}
+.pf-ho-group h4 {
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-ink-3);
+}
+.pf-ho-group ul {
+  margin-top: 2px;
+}
+.pf-ho-group li {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.pf-ho-group li > a {
+  color: var(--color-ink-1);
+  text-decoration: none;
+}
+.pf-ho-group li > a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pf .pf-ho-letter .fdb {
+  height: 208px;
+}
+.pf-ho-phase .sel {
+  max-width: 100%;
+}
+.pf-ho-phase .selv {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .pf-ho-list {
+    gap: 14px;
+  }
+  .pf-ho-list li,
+  .pf-ho-group li {
+    align-items: start;
+  }
+  .pf-ho-list li > .sg {
+    margin-top: 3px;
+  }
+  .pf-ho-list li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .pf-ho-list p > span:first-child {
+    display: block;
+  }
+  .pf-ho-do {
+    justify-content: flex-start;
+    margin-left: -10px;
+  }
+  .pf-ho-list .pf-ho-do {
+    grid-column: 2;
+  }
+  .pf-ho-list .pf-ho-do:empty {
+    display: none;
+  }
+  /* a filled button keeps its edge on the text's line */
+  .pf-ho-do > .btn:not([data-tone="ghost"]):first-child {
+    margin-left: 10px;
+  }
+  .pf-ho-group li {
+    grid-template-columns: minmax(0, 1fr);
+    margin-bottom: 8px;
+  }
+}
+
+/* C12 and C13 */
+.pf-ho-words {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.pf-ho-words p {
+  white-space: pre-line;
+}
+.pf-ho-by {
+  margin-top: 32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--color-ink-1);
+}
+.pf-ho-by .dim {
+  color: var(--color-ink-3);
+}
+.pf-ho-card {
+  margin-top: 14px;
+  padding: 16px;
+  background: var(--color-surface);
+  border-radius: var(--radius-lg);
+}
+.pf-ho-card blockquote {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-1);
+  overflow-wrap: anywhere;
+}
+.pf-ho-card .who {
+  margin-top: 8px;
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.pf-ho-answer {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pf-ho-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pf .pf-ho-fields .pf-fd-area .fdb {
+  height: 132px;
+}
+/* 16px, or a phone zooms in on the field */
+.pf .pf-ho-fields .fdv {
+  font-size: 16px;
+  line-height: 22px;
+}
+.pf-ho-link {
+  margin-top: 14px;
+}
+.pf-ho-link .pf-c-copy {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.pf-ho-link .pf-c-copy dt {
+  display: none;
+}

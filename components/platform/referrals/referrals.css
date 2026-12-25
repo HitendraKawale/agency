@@ -1,0 +1,222 @@
+/* Referrals (A9): the list's three money columns, and the sums in a referrer's peek. */
+.pf-refs {
+  container: refs / inline-size;
+}
+.pf-ref-cols {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 0 20px 6px 24px;
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.pf-ref-cols > span,
+.pf-ref-row .cell {
+  flex: none;
+  width: 92px;
+  text-align: right;
+  white-space: nowrap;
+}
+.pf .pf-ref-row {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  text-decoration: none;
+}
+.pf .pf-ref-row:hover {
+  background: var(--color-raised);
+}
+.pf-ref-row :is(.cell, .when, .who) {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.pf-ref-row .cell {
+  font-family: var(--font-mono);
+  color: var(--color-ink-1);
+}
+.pf-ref-row .cell[data-none],
+.pf-ref-work .mono[data-none] {
+  color: var(--color-ink-4);
+}
+.pf-ref-row :is(.when, .who) {
+  flex: none;
+  color: var(--color-ink-2);
+  white-space: nowrap;
+}
+.pf-ref-row .when {
+  width: 60px;
+  text-align: right;
+  color: var(--color-ink-3);
+}
+/* with the peek open the list gets narrow: what is owed is the figure that stays */
+@container refs (max-width: 619px) {
+  .pf-ref-cols > span:not(:nth-child(2)),
+  .pf-ref-row .cell:not([data-what="owed"]) {
+    display: none;
+  }
+}
+
+/* the peek is longer than a project's, so all of it scrolls and not only the activity */
+.pf-peek-body.pf-ref-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pf-ref-body .pf-peek-activity {
+  flex: none;
+  overflow: visible;
+  padding-bottom: 20px;
+}
+.pf-ref-body .pf-peek-title p {
+  overflow-wrap: anywhere;
+}
+.pf-morph-sheet .pf-ref-body {
+  overflow: visible;
+}
+.pf-ref-body .prv {
+  min-width: 0;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  overflow-wrap: break-word;
+}
+.pf .pf-ref-body .prv .pf-prop-edit {
+  min-width: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.pf-ref-section {
+  padding: 22px 20px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pf-ref-section h3 {
+  margin: 0 0 -2px;
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-ink-3);
+}
+.pf-ref-none {
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+.pf-ref-work {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: var(--text-base);
+  color: var(--color-ink-1);
+}
+.pf-ref-work p {
+  overflow-wrap: anywhere;
+}
+.pf-ref-work .mono {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.pf-ref-work .why {
+  grid-column: 2 / -1;
+  line-height: var(--leading-normal);
+  color: var(--color-ink-3);
+}
+.pf .pf-ref-work .why .pf-prop-edit {
+  color: var(--color-ink-2);
+}
+
+/* an invoice's side column */
+.pf-ref-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pf-side-rows .pf-ref-head .pf-h {
+  margin: 0;
+}
+.pf-ref-head .btn {
+  margin-right: -10px;
+}
+
+.pf-ref-link {
+  color: var(--color-ink-1);
+}
+/* what a form can pick from: it scrolls inside, so the button stays in reach */
+.pf-ref-list {
+  max-height: 252px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pf-ref-list .pf-ref-none {
+  padding: 8px 10px;
+}
+.pf-ref-list label > span:not(.mono) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* a long client or request name is cut inside its field, and a long list of them scrolls */
+.pf-ref-pick {
+  min-width: 0;
+}
+.pf .pf-ref-pick .sel {
+  max-width: 100%;
+}
+.pf .pf-ref-pick .selv {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf .pop-menu {
+  max-height: var(--available-height);
+  overflow-y: auto;
+}
+
+@media (max-width: 767px) {
+  .pf .pf-ref-row .av {
+    display: none;
+  }
+  .pf .pf-ref-row {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    column-gap: 10px;
+    row-gap: 5px;
+    align-content: center;
+    align-items: center;
+    height: 60px;
+    padding: 0 20px;
+  }
+  .pf .pf-ref-row .lrsub {
+    display: block;
+    grid-area: 2 / 2 / auto / -1;
+    font-size: var(--text-sm);
+    line-height: 1.3;
+  }
+  .pf-ref-row .lrsp,
+  .pf-ref-cols {
+    display: none;
+  }
+  .pf-ref-row .lrt {
+    grid-area: 1 / 2;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pf-ref-row .cell {
+    grid-area: 1 / 3;
+    width: auto;
+  }
+  .pf-ref-tagged .who {
+    grid-area: 1 / 3;
+  }
+  .pf .pf-ref-tagged .lrsub {
+    grid-area: 2 / 2;
+  }
+  .pf-ref-row.pf-ref-tagged .when {
+    grid-area: 2 / 3;
+    width: auto;
+    justify-self: end;
+  }
+}

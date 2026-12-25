@@ -5,7 +5,7 @@ import { useMay } from "@/components/platform/access";
 import { LinkTabs } from "@/components/platform/view-tabs";
 import "./settings.css";
 
-export function SettingsHead({ tab, children }: { tab: "you" | "crew" | "business"; children?: ReactNode }) {
+export function SettingsHead({ tab, children }: { tab: "you" | "crew" | "business" | "automations"; children?: ReactNode }) {
   const admin = useMay("people");
   return (
     <header className="pf-head">
@@ -16,7 +16,7 @@ export function SettingsHead({ tab, children }: { tab: "you" | "crew" | "busines
         tabs={[
           { id: "you", label: "You", href: "/admin/settings" },
           { id: "crew", label: "Crew", href: "/admin/settings/crew" },
-          ...(admin ? [{ id: "business" as const, label: "Business", href: "/admin/settings/business" }] : []),
+          ...(admin ? [{ id: "business" as const, label: "Business", href: "/admin/settings/business" }, { id: "automations" as const, label: "Emails", href: "/admin/settings/automations" }] : []),
         ]}
       />
       <span className="pf-grow" />

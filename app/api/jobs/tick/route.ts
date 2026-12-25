@@ -18,5 +18,6 @@ export async function POST(request: Request) {
       Effect.catchTag("DbError", (e) => Effect.logError("tick: database", e.cause).pipe(Effect.as(null))),
     ),
   );
-  return result ? Response.json(result) : new Response("database error", { status: 503 });
+  // 503 as well when the database reads but won't be written to, with the reason in the body
+  return result ? Response.json(result, { status: result.checks ? 503 : 200 }) : new Response("database error", { status: 503 });
 }

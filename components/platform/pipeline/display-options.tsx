@@ -43,6 +43,17 @@ export function DisplayOptions({ display, open, onOpenChange, onChange, onReset,
       <Popover.Portal>
         <Popover.Positioner side="bottom" align="end" sideOffset={8} collisionPadding={8} {...pfPortal}>
           <Popover.Popup className="pf-pop pop pop-display" aria-label="Display options" finalFocus={() => !openedByKey.current}>
+            <MenuRow icon="board" label="Layout">
+              <Choice
+                value={display.layout}
+                label={display.layout === "board" ? "Board" : "List"}
+                options={[
+                  { value: "list", label: "List" },
+                  { value: "board", label: "Board" },
+                ]}
+                onChange={(v) => onChange({ layout: v === "list" ? "list" : "board" })}
+              />
+            </MenuRow>
             <MenuRow icon="list" label="Grouping">
               <Choice
                 value={display.grouping}

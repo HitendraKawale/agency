@@ -4,6 +4,7 @@ import { lumenInvoices } from "./fixtures/invoices";
 import { pipelineFixture } from "./fixtures/pipeline";
 import type { InboxItem } from "./inbox";
 import type { PipelineRow } from "./pipeline";
+import type { Work } from "@/lib/work/plan";
 import { waitingOn } from "./waiting";
 
 const today = "2026-12-02";
@@ -46,6 +47,20 @@ describe("waitingOn", () => {
     assert.deepEqual(sides(row({ step: "accepted", proposal: { label: "TD-01, version 1, accepted 1 Dec" } })), { us: ["First phase"], client: [] });
     const sent = row({ step: "proposal", ball: "client", proposal: { label: "TD-01, version 1", validUntilIso: "2026-12-20" } });
     assert.deepEqual(sides(sent), { us: [], client: ["Neha's answer to the proposal"] });
+  });
+  it("shows both sides once work is on: the phase to finish, what they sent, and what they owe or approve", () => {
+    const phase = { id: "build", name: "Build", lines: [], startIso: "2026-11-01", endIso: "2026-12-10", agreedEndIso: "2026-12-10", state: "now" as const, askedAtIso: null, mailed: null, approved: null };
+    const need = { label: "Photos", note: "", dayIso: null };
+    const work: Work = { title: "Site", startedIso: "2026-11-01", phases: [phase], updates: [], needs: [{ ...need, id: "a", dateIso: "2026-12-05", state: "sent" }, { ...need, id: "b", label: "Logo", dateIso: "2026-12-01", state: "open" }, { ...need, id: "c", label: "SMS ID", dateIso: "2027-02-01", state: "open" }] };
+    const at = (w: Work, r = row({ step: "active" }), i?: InboxItem) => {
+      const { onUs, onClient } = waitingOn(r, i, [], today, true, w);
+      return { us: onUs.map((c) => c.title), client: onClient.map((c) => c.title) };
+    };
+    assert.deepEqual(at(work), { us: ["Photos", "Build"], client: ["Logo"] });
+    const asked = { ...work, phases: [{ ...phase, askedAtIso: "2026-12-01T06:00:00Z" }] };
+    assert.deepEqual(at(asked), { us: ["Photos"], client: ["Neha's approval of Build", "Logo"] });
+    assert.deepEqual(at(work, undefined, item({ kind: "event" })).us, ["Photos", "Build"], "news is not something to answer");
+    assert.deepEqual(at(work, row({ step: "paused" })), { us: [], client: [] });
   });
   it("waits on nobody while a project is paused or closed", () => {
     for (const step of ["paused", "closed"] as const) assert.deepEqual(sides(row({ step })), { us: [], client: [] });

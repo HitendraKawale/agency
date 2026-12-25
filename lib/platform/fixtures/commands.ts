@@ -8,7 +8,7 @@ import { nameOf, type InvoiceRecord } from "@/lib/invoices/record";
 import { stateLabel } from "@/lib/invoices/status";
 import type { StaticCommand } from "@/lib/platform/commands";
 import { formatRupees } from "@/lib/platform/format";
-import { stepLabel, type PipelineData } from "@/lib/platform/pipeline";
+import { stepWord, type PipelineData } from "@/lib/platform/pipeline";
 
 /** The pages that exist first (Inbox, Pipeline), then the rest of the sidebar in its order. */
 const goOrder = ["inbox", "pipeline"];
@@ -31,7 +31,7 @@ export function globalCommands(data: PipelineData, invoices: readonly InvoiceRec
       run: { kind: "go", href: `/admin/${n.slug}` },
     }));
 
-  if (isAdmin(me)) go.push({ id: "go-invite", group: "Go to", label: "Invite someone to the crew", keywords: "add member team user", lead: { kind: "icon", name: "user" }, run: { kind: "go", href: "/admin/settings/crew?invite" } });
+  if (isAdmin(me)) go.push({ id: "go-invite", group: "Go to", label: "Invite someone to the crew", keywords: "add member team user", lead: { kind: "icon", name: "user" }, run: { kind: "go", href: "/admin/settings/crew?invite" } }, { id: "go-automations", group: "Go to", label: "Emails that go by themselves", keywords: "automation reminders chase automatic settings", lead: { kind: "icon", name: "mail" }, run: { kind: "go", href: "/admin/settings/automations" } });
 
   // clients with a proposal out come first: they are waiting on a move; then everyone else, by name
   const waiting = (step: string) => step === "proposal" || step === "revision";
@@ -41,7 +41,7 @@ export function globalCommands(data: PipelineData, invoices: readonly InvoiceRec
       id: `client-${r.id}`,
       group: "Clients",
       label: r.name,
-      sub: stepLabel[r.step],
+      sub: stepWord(r),
       keywords: `${r.contact.name} ${r.description ?? r.summary}`,
       lead: { kind: "favicon", src: r.favicon },
       run: { kind: "go", href: `/admin/clients/${r.id}` },
@@ -66,6 +66,8 @@ export function globalCommands(data: PipelineData, invoices: readonly InvoiceRec
     ? [
         ...(may(me, "projects") ? [{ id: "new-request", group: "Add", label: "New request", keywords: "client lead call referral", lead: { kind: "icon", name: "plus" }, run: { kind: "go", href: "/admin/pipeline?new=1" } } satisfies StaticCommand] : []),
         ...(may(me, "money") ? [{ id: "new-invoice", group: "Add", label: "New invoice", keywords: "bill payment", lead: { kind: "icon", name: "plus" }, run: { kind: "go", href: "/admin/invoices?new=1" } } satisfies StaticCommand] : []),
+        ...(may(me, "clients") ? [{ id: "new-broadcast", group: "Add", label: "New broadcast", keywords: "email newsletter clients referrers", lead: { kind: "icon", name: "plus" }, run: { kind: "go", href: "/admin/broadcasts?new=1" } } satisfies StaticCommand] : []),
+        { id: "new-post", group: "Add", label: "New post", keywords: "social linkedin x instagram", lead: { kind: "icon", name: "plus" }, run: { kind: "go", href: "/admin/social?new=1" } } satisfies StaticCommand,
       ]
     : [];
 

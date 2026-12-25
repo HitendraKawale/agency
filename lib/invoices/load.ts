@@ -1,7 +1,8 @@
 // Invoices out of Postgres, in the shape the pages read (./record.ts). The PDF's bytes are only read by `loadPdf`: every
 // other query leaves the column out, so a list never carries the files.
-import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, max, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, max, notInArray, sql } from "drizzle-orm";
 import { Effect } from "effect";
+import { readAccepted } from "@/lib/changes/load";
 import { Db, type Database } from "@/lib/db/db";
 import { acceptance, billing, business, client, crew, invoice, outbox, payment, project, proposal, proposalVersion, request } from "@/lib/db/schema";
 import { istDate } from "@/lib/platform/format";
@@ -72,6 +73,11 @@ export async function readInvoices(db: Reader, todayIso: string, projectId?: str
   const ours = await readBusiness(db);
   const keys = [...rows.filter((r) => r.i.number).map((r) => invoiceKey(r.i.id)), ...payments.map((x) => receiptKey(x.p.id))];
   const jobs = keys.length ? await db.select({ key: outbox.key, doneAt: outbox.doneAt, deadAt: outbox.deadAt }).from(outbox).where(inArray(outbox.key, keys)) : [];
+  const chased = await db
+    .select({ invoiceId: sql<string>`${outbox.payload}->>'invoiceId'`, onIso: sql<string>`${outbox.payload}->>'onIso'`, doneAt: outbox.doneAt, deadAt: outbox.deadAt })
+    .from(outbox)
+    .where(and(inArray(outbox.kind, ["invoice-due", "invoice-reminder"]), inArray(sql`${outbox.payload}->>'invoiceId'`, rows.map((r) => String(r.i.id)))))
+    .orderBy(asc(outbox.id));
   const emailOf = (key: string): EmailState | null => {
     const job = jobs.find((j) => j.key === key);
     return job ? (job.deadAt ? "failed" : job.doneAt ? "sent" : "sending") : null;
@@ -115,6 +121,7 @@ export async function readInvoices(db: Reader, todayIso: string, projectId?: str
       credits,
       payments: paid.map((p) => ({ id: p.id, receivedPaise: p.receivedPaise, tdsPaise: p.tdsPaise, onIso: p.receivedOn, method: p.method, reference: p.reference, by: person(p.recordedBy), atIso: p.at.toISOString(), receipt: emailOf(receiptKey(p.id)) })),
       email: i.number ? emailOf(invoiceKey(i.id)) : null,
+      reminders: chased.flatMap((c) => (c.invoiceId === String(i.id) ? [{ onIso: c.onIso, email: c.deadAt ? ("failed" as const) : c.doneAt ? ("sent" as const) : ("sending" as const) }] : [])),
     };
   });
 }
@@ -122,7 +129,7 @@ export async function readInvoices(db: Reader, todayIso: string, projectId?: str
 /** The proposal's payments that have an invoice which isn't credited in full; drafts count. */
 export const liveOf = (invoices: readonly InvoiceRecord[]) => invoices.flatMap((i) => (i.kind === "invoice" && i.state !== "credited" && i.paymentId ? [i.paymentId] : []));
 
-/** What a client signed, for working out what can be invoiced; projects without a signature aren't in the map. */
+/** What a client signed and the changes they accepted since, for working out what can be invoiced; projects without a signature aren't in the map. */
 export async function readAgreed(db: Reader, projectId?: string): Promise<Map<string, Agreed & { poNumber: string }>> {
   const rows = await db
     .select({ projectId: acceptance.projectId, plan: acceptance.plan, poNumber: acceptance.poNumber, content: proposalVersion.content, number: proposal.number })
@@ -130,7 +137,8 @@ export async function readAgreed(db: Reader, projectId?: string): Promise<Map<st
     .innerJoin(proposalVersion, eq(proposalVersion.id, acceptance.versionId))
     .innerJoin(proposal, eq(proposal.projectId, acceptance.projectId))
     .where(projectId === undefined ? undefined : eq(acceptance.projectId, projectId));
-  return new Map(rows.map(({ projectId: id, poNumber, ...agreed }) => [id, { ...agreed, poNumber: poNumber ?? "" }]));
+  const changes = await readAccepted(db, projectId);
+  return new Map(rows.map(({ projectId: id, poNumber, ...agreed }) => [id, { ...agreed, poNumber: poNumber ?? "", changes: changes.filter((c) => c.projectId === id) }]));
 }
 
 /** `proposal` is the number of the one they signed, null when they haven't signed any. */

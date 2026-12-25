@@ -5,22 +5,28 @@ import { ButtonLink } from "@/components/platform/button";
 import { PortalAction } from "@/components/platform/portal/actions";
 import { LinkRow, PortalHeader, UpdateCard } from "@/components/platform/portal/parts";
 import { Thread } from "@/components/platform/portal/proposal/moment";
+import { ApprovePhase, NeedSent } from "@/components/platform/portal/work/sheets";
 import { ProjectIcon } from "@/components/platform/primitives";
 import { LifecycleStep, PhaseRow, WaitingCard } from "@/components/platform/project";
 import { StatusGlyph, type GlyphState } from "@/components/platform/status-glyph";
 import type { Viewer } from "@/lib/auth/server";
-import type { PortalProject } from "@/lib/db/portal";
+import { monthlyTotal } from "@/lib/costs/costs";
+import { takesAnswers, type PortalProject } from "@/lib/db/portal";
+import { endMove, isWaiting, moveLine, withChanges } from "@/lib/changes/change";
+import { QuoteCard } from "@/components/platform/portal/handover";
+import { fileCount, withHandover } from "@/lib/handover/handover";
 import { clientLabel, payLine, stateGlyph } from "@/lib/invoices/list";
 import type { InvoiceRecord } from "@/lib/invoices/record";
 import { isUnpaid } from "@/lib/invoices/status";
 import { clientProject } from "@/lib/platform/fixtures/portal";
-import { firstName, formatRupees, shortDate } from "@/lib/platform/format";
+import { firstName, formatRupees, istDate, shortDate } from "@/lib/platform/format";
 import { portalFixtures } from "@/lib/platform/gate";
 import { lifecycleFromStep, lifecyclePosition, lifecycleSteps, type LifecycleEntry } from "@/lib/platform/lifecycle";
 import { rangeLabel, span, total } from "@/lib/proposals/content";
 import { initials } from "@/lib/requests/save";
 import { clientBooks } from "@/lib/server/invoices";
 import { openProject, peekProject } from "@/lib/server/portal";
+import { allApproved, askedPhase, needDue, needsNow, nextPhase, statusLine, timeline, updateAnchor, updateTitle } from "@/lib/work/plan";
 
 type Props = { params: Promise<{ project: string }>; searchParams: Promise<{ today?: string }> };
 
@@ -32,7 +38,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
 
 /**
  * The client's Project page (C2). On Postgres it is the project as far as it is stored: where it stands, the
- * proposal, what they and the crew wrote, and the nine steps; only a project shared with this client opens
+ * proposal, once they have signed the phases with what they owe us and our updates, what they and the crew wrote, and the ten steps; only a project shared with this client opens
  * (lib/db/portal.ts), and the crew sees any project as its client would. On the fixtures (development) it is the
  * whole Doop frame.
  */
@@ -46,9 +52,13 @@ export default async function Project({ params, searchParams }: Props) {
 
 /** Where a stored project stands, in the client's words, with its glyph. */
 function standing(p: PortalProject): { glyph: GlyphState; line: string } {
-  if (p.step === "closed") return { glyph: "closed", line: "Closed" };
-  if (p.step === "paused") return { glyph: "paused", line: "Paused" };
+  const handed = p.handover?.sentIso;
+  if (p.step === "closed") return handed ? { glyph: "done", line: `Done. Handed over on ${shortDate(handed)}.` } : { glyph: "closed", line: "Closed" };
+  if (p.step === "paused") return { glyph: "paused", line: p.quietIso ? `Paused since ${shortDate(p.quietIso)}, until we hear from you.` : "Paused" };
   const who = p.ownerName ? firstName(p.ownerName) : null;
+  if (handed) return { glyph: "done", line: `Handed over on ${shortDate(handed)}.` };
+  const at = p.work && statusLine(p.work);
+  if (p.step === "active" && at) return { glyph: "active", line: at };
   if (p.proposal) {
     const { signed, moment, latest, untilIso } = p.proposal;
     if (signed) return { glyph: "accepted", line: `You accepted the proposal on ${shortDate(signed.dayIso)}.` };
@@ -66,6 +76,9 @@ function standing(p: PortalProject): { glyph: GlyphState; line: string } {
   return p.ball === "client" ? { glyph: "waiting", line: "We're waiting on your reply to our last email." } : { glyph: "request", line: "Your proposal is next. We'll email you when it's ready." };
 }
 
+/** How many updates the page shows; Messages has them all. */
+const UPDATES = 3;
+
 /** The one thing to do about the proposal, when the next move is theirs. */
 const nextMove = { read: "Read the proposal", changed: "See what changed", answered: "Read the answer", ended: "Ask for new dates" } as const;
 
@@ -77,22 +90,67 @@ function LiveProject({ project: p, viewer, invoices }: { project: PortalProject;
   const content = proposal?.latest.content;
   const dates = content && span(content);
   const unpaid = invoices.filter((i) => isUnpaid(i.state));
-  const links = Boolean(proposal && !move) || invoices.length > 0;
+  const { work } = p;
+  const stopped = !takesAnswers(p);
+  // what they can answer: a phase we asked about, and what they owe us now
+  const asked = work && !stopped ? askedPhase(work) : undefined;
+  const needs = work && !stopped ? needsNow(work, p.todayIso) : [];
+  const priced = stopped ? [] : p.changes.filter(isWaiting);
+  // the quote waits for them even once the project is done
+  const quote = p.handover?.quote.state === "asked" ? p.handover.quote : null;
+  const waiting = needs.length + unpaid.length + priced.length + (asked ? 1 : 0) + (move ? 1 : 0) + (quote ? 1 : 0);
+  const started = Boolean(work?.startedIso);
+  const looking = viewer.kind === "crew";
+  const lastSaid = p.said.at(-1);
+  const links = Boolean(proposal && !move) || invoices.length > 0 || p.changes.length > 0 || started || p.costs.lines.length > 0 || p.handover !== null || p.files.length > 0;
   return (
     <main className="pf-c-page">
       <PortalHeader initials={viewer.initials} name={viewer.name} />
       <div className="pf-c-intro">
-        <h1 className="pf-c-title">{p.name}</h1>
+        {/* once it is signed the project has a title of its own, and the client's name goes above it */}
+        {work?.title && work.title !== p.name && <p className="pf-c-client">{p.name}</p>}
+        <h1 className="pf-c-title">{work?.title || p.name}</h1>
         <p className="pf-c-status">
           <StatusGlyph state={status.glyph} />
           {status.line}
         </p>
       </div>
 
-      {(move || unpaid.length > 0) && (
+      {waiting > 0 && (
         <section className="pf-c-section pf-c-first" aria-label="Waiting on you">
-          <h2 className="pf-c-h">Waiting on you</h2>
+          <h2 className="pf-c-h">
+            Waiting on you <span>{waiting}</span>
+          </h2>
           <div className="pf-c-cards">
+            {work && asked && (
+              <WaitingCard
+                tone="client"
+                glyph="waiting"
+                title={`${asked.name} is ready for you to approve`}
+                body={nextPhase(work) ? `Look through it. ${nextPhase(work)?.name} starts once you approve.` : "Look through it. It is the last phase."}
+                action={<ApprovePhase projectId={p.id} phase={asked} next={nextPhase(work)?.name ?? null} crew={p.ownerName && firstName(p.ownerName)} disabled={looking} />}
+              />
+            )}
+            {needs.map((n, i) => (
+              <WaitingCard key={n.id} tone="client" glyph={n.dateIso !== null && n.dateIso < p.todayIso ? "overdue" : "waiting"} title={n.label} body={`${needDue(n, p.todayIso)}.`} action={<NeedSent projectId={p.id} need={n} primary={!asked && i === 0} disabled={looking} />} />
+            ))}
+            {priced.map((c) => {
+              const move = work && endMove(work, c.days);
+              return (
+                <WaitingCard
+                  key={`change-${c.id}`}
+                  tone="client"
+                  glyph="proposal"
+                  title={c.title}
+                  body={`A change we priced at ${formatRupees(c.pricePaise ?? 0)}. ${move ? moveLine(move) : "No dates move."}`}
+                  action={
+                    <ButtonLink size="md" tone={!asked && needs.length === 0 ? "primary" : "quiet"} href={`/c/${p.id}/changes/${c.id}`}>
+                      Review the price
+                    </ButtonLink>
+                  }
+                />
+              );
+            })}
             {unpaid.map((i) => (
               <WaitingCard
                 key={i.id}
@@ -120,18 +178,53 @@ function LiveProject({ project: p, viewer, invoices }: { project: PortalProject;
                 }
               />
             )}
+            {p.handover && quote && <QuoteCard projectId={p.id} rev={p.handover.rev} quote={quote} primary={waiting === 1} disabled={looking} />}
           </div>
         </section>
       )}
+      {work && (
+        <section className={waiting ? "pf-c-section" : "pf-c-section pf-c-first"} aria-label="Timeline">
+          <h2 className="pf-c-h">Timeline</h2>
+          <div className="pf-c-phases">
+            {timeline(work, null).map((phase, i) => (
+              <PhaseRow key={work.phases[i]?.id ?? phase.name} phase={phase} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {work && work.updates.length > 0 && (
+        <section className="pf-c-section" aria-label="Updates">
+          <h2 className="pf-c-h">Updates</h2>
+          <div className="pf-c-updates">
+            {work.updates.slice(0, UPDATES).map((u) => (
+              <div key={u.id}>
+                <UpdateCard initials={u.initials} author={u.author} date={shortDate(u.dayIso)} title={updateTitle(u)} body={u.body} />
+                {!stopped && (
+                  <div className="pf-c-reply">
+                    <ButtonLink href={`/c/${p.id}/messages?about=${encodeURIComponent(updateAnchor(u))}`}>Reply</ButtonLink>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {links && (
         <nav className="pf-c-links" aria-label="More about this project">
+          {p.handover?.sentIso && <LinkRow href={`/c/${p.id}/handover`} icon="check" label="Handover" meta={shortDate(p.handover.sentIso)} />}
+          {p.files.length > 0 && <LinkRow href={`/c/${p.id}/files`} icon="board" label="Files" meta={fileCount(p.files.length)} />}
+          {started && <LinkRow href={`/c/${p.id}/messages`} icon="mail" label="Messages" meta={lastSaid ? `${lastSaid.from === "crew" ? firstName(lastSaid.name) : looking ? firstName(lastSaid.name) : "You"}, ${shortDate(istDate(new Date(lastSaid.atIso)))}` : "Write to us"} />}
           {proposal && !move && <LinkRow href={href} icon="file" label="Proposal" meta={proposal.signed ? `Signed ${shortDate(proposal.signed.dayIso)}` : `Version ${proposal.latest.version}`} />}
+          {p.changes.length > 0 && <LinkRow href={`/c/${p.id}/changes`} icon="decision" label="Changes" meta={priced.length ? `${priced.length} ${priced.length === 1 ? "needs" : "need"} your answer` : `${p.changes.length}`} />}
           {invoices.length > 0 && <LinkRow href={`/c/${p.id}/invoices`} icon="invoice" label="Invoices" meta={unpaid.length ? `${unpaid.length} due` : "All paid"} />}
+          {p.costs.lines.length > 0 && <LinkRow href={`/c/${p.id}/costs`} icon="calendar" label="Monthly costs" meta={`${formatRupees(monthlyTotal(p.costs.lines))} a month${p.costs.launchedIso ? ` from ${shortDate(p.costs.launchedIso)}` : ""}`} />}
         </nav>
       )}
 
       {p.requests.length > 0 && (
-        <section className={proposal || invoices.length ? "pf-c-section" : "pf-c-section pf-c-first"} aria-label="Your request">
+        <section className={proposal || invoices.length || work ? "pf-c-section" : "pf-c-section pf-c-first"} aria-label="Your request">
           <h2 className="pf-c-h">Your request</h2>
           <div className="pf-c-updates">
             {p.requests.map((r) => (
@@ -141,14 +234,15 @@ function LiveProject({ project: p, viewer, invoices }: { project: PortalProject;
         </section>
       )}
 
-      {p.said.length > 0 && (
+      {/* once work is on they have a page of their own */}
+      {!started && p.said.length > 0 && (
         <section className="pf-c-section" aria-label="Messages">
           <h2 className="pf-c-h">Messages</h2>
           <Thread said={p.said} viewer={viewer} nowIso={new Date().toISOString()} />
         </section>
       )}
 
-      <Steps entries={lifecycleFromStep(p, "client")} />
+      <Steps entries={withHandover(withChanges(lifecycleFromStep(p, "client"), p.changes, null), { sentIso: p.handover?.sentIso ?? null, openedIso: null, finished: work !== null && allApproved(work), paused: p.step === "paused" }, null)} />
 
       <p className="pf-c-foot">Reply to any of our emails and it reaches the whole crew.</p>
     </main>

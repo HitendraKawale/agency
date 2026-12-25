@@ -9,6 +9,13 @@ const at = (step: Step, reached?: OpenStep) => lifecycleFromStep({ ...row, step,
 const ticked = (step: Step, reached: OpenStep) => at(step, reached).filter((e) => e.state === "done").length;
 
 describe("lifecycleFromStep", () => {
+  it("has ten steps, and the last is the handover in both voices", () => {
+    for (const tone of ["crew", "client"] as const) {
+      const entries = lifecycleFromStep({ ...row, step: "active" }, tone);
+      assert.equal(entries.length, 10);
+      assert.deepEqual([entries[9]?.id, entries[9]?.state], ["handover", "next"]);
+    }
+  });
   it("puts each Pipeline step on its own lifecycle step, with everything before it done", () => {
     const expected: [OpenStep, number][] = [["request", 1], ["proposal", 2], ["revision", 3], ["accepted", 4], ["active", 6]];
     for (const [step, number] of expected) {

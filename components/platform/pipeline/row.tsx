@@ -5,7 +5,7 @@ import { memo } from "react";
 import { Avatar, Chip, ProjectIcon } from "@/components/platform/primitives";
 import { MorphGlyph } from "@/components/platform/status-glyph";
 import { agoLabel, dueLabel, formatRupees } from "@/lib/platform/format";
-import { rowGlyph, stepLabel, type Crew, type Display, type PipelineRow } from "@/lib/platform/pipeline";
+import { rowGlyph, rowLine, stepWord, type Crew, type Display, type PipelineRow } from "@/lib/platform/pipeline";
 
 type Props = {
   row: PipelineRow;
@@ -48,7 +48,7 @@ export const PipelineListRow = memo(function PipelineListRow({ row, owner, prope
         </span>
       )}
       <span className="lrt">{row.name}</span>
-      <span className="lrsub">{showStep ? `${stepLabel[row.step]} · ${row.summary}` : row.summary}</span>
+      <span className="lrsub">{showStep ? `${stepWord(row)} · ${rowLine(row)}` : rowLine(row)}</span>
       <span className="lrsp" />
       <span className="lrr">
         {sourceChip && <Chip label={row.source.label} value={row.source.referrer} />}

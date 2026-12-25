@@ -1,25 +1,31 @@
 // The Pipeline's rows out of Postgres, in the shape the fixtures had (lib/platform/pipeline.ts), so the
 // list, the peek and the Client page read either. The step is worked out here, never stored: closed if closed,
 // paused if paused, otherwise from the proposal: accepted once signed, sent once a version is out, in revision
-// once the client asks for changes to the version they have, and Request before any of that.
+// once the client asks for changes to the version they have, and Request before any of that. A signed project is Active
+// from the day the crew started the work.
 import { asc, desc, eq, inArray, isNotNull, isNull, max, notInArray, sql } from "drizzle-orm";
 import { Effect } from "effect";
+import { quietFlag } from "@/lib/chase/clock";
+import { readQuiet } from "@/lib/chase/load";
+import { readHandedOver } from "@/lib/handover/load";
 import { istDate, shortDate } from "@/lib/platform/format";
 import type { OpenStep, PipelineData, PipelineRow, Step } from "@/lib/platform/pipeline";
 import { loadFacts, type ProposalFacts } from "@/lib/proposals/load";
+import { readWork } from "@/lib/work/load";
+import { workOnRow } from "@/lib/work/plan";
 import { Db } from "./db";
 import { activity, authSession, authUser, client, crew, project, request } from "./schema";
 
 type ProjectRow = typeof project.$inferSelect;
 
 /** The step a project is on, and the one it has `reached` underneath a pause or a close. */
-export function stepOf(p: Pick<ProjectRow, "closedAt" | "pausedAt">, facts: ProposalFacts | undefined): { step: Step; reached: OpenStep } {
-  const reached = reachedStep(facts);
+export function stepOf(p: Pick<ProjectRow, "closedAt" | "pausedAt" | "startedAt">, facts: ProposalFacts | undefined): { step: Step; reached: OpenStep } {
+  const reached = reachedStep(facts, p.startedAt);
   return { step: p.closedAt ? "closed" : p.pausedAt ? "paused" : reached, reached };
 }
 
-function reachedStep(facts: ProposalFacts | undefined): OpenStep {
-  if (facts?.acceptedAt) return "accepted";
+function reachedStep(facts: ProposalFacts | undefined, startedAt: Date | null): OpenStep {
+  if (facts?.acceptedAt) return startedAt ? "active" : "accepted";
   if (!facts?.sent) return "request";
   return facts.changesAt && facts.changesAt > facts.sent.at ? "revision" : "proposal";
 }
@@ -54,7 +60,8 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         .groupBy(sql`lower(${authUser.email})`),
     ]);
     const ids = projects.map((p) => p.id);
-    const [lines, facts] = await Promise.all([ids.length ? db.select().from(activity).where(inArray(activity.projectId, ids)).orderBy(desc(activity.at)) : [], loadFacts(db, ids, todayIso)]);
+    const [lines, facts, work, waits, handed] = await Promise.all([ids.length ? db.select().from(activity).where(inArray(activity.projectId, ids)).orderBy(desc(activity.at)) : [], loadFacts(db, ids, todayIso), readWork(db, ids), readQuiet(db, todayIso, ids), readHandedOver(db, ids)]);
+    const waitOf = new Map(waits.map(({ projectId, days, held, nudged, next }) => [projectId, { days, held, nudged, next }]));
     const clientById = new Map(clients.map((c) => [c.id, c]));
     const sharedClients = new Set(projects.filter((p) => p.sharedAt).map((p) => p.clientId));
     const signedInAt = new Map(signIns.map((s) => [s.email, s.at]));
@@ -69,6 +76,8 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
       const c = clientById.get(p.clientId);
       const mine = lines.filter((a) => a.projectId === p.id);
       const signedIn = c?.contactEmail ? signedInAt.get(c.contactEmail.trim().toLowerCase()) : undefined;
+      const wait = waitOf.get(p.id);
+      const said = p.pausedAt || p.closedAt ? {} : workOnRow(work.get(p.id), todayIso);
       return {
         id: p.id,
         clientId: p.clientId,
@@ -76,6 +85,13 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         summary: p.summary,
         description: p.description ?? undefined,
         ...stepOf(p, facts.get(p.id)),
+        // a paused or closed project's health is nobody's worry until it is reopened
+        ...said,
+        // what is about to happen by itself comes before an update nobody wrote
+        flag: quietFlag(wait, todayIso) ?? said.flag,
+        wait,
+        held: p.heldAt !== null,
+        handedIso: handed.get(p.id),
         proposal: proposalOf(facts.get(p.id)),
         ball: p.ball,
         source: { label: p.sourceLabel, referrer: p.referrer ?? undefined },

@@ -1,15 +1,18 @@
 // What the crew can do to an Inbox item (a request, or what a client wrote about their proposal), each as one
-// transaction with its activity line and audit row. A reply also moves the project to waiting on the client, gives
+// transaction with its activity line and audit row. A reply also moves the project to waiting on the client (but for one whose work is on), gives
 // it to whoever replied if nobody had it, and adds the outbox job that emails it 10 seconds later
 // (lib/jobs/reply.ts), so Undo can stop it.
 import { and, desc, eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { activity, audit, client, crew, message, note, project, request } from "@/lib/db/schema";
+import { awaitsAnswer } from "@/lib/changes/load";
 import { enqueue, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { firstName } from "@/lib/platform/format";
 import type { Editor } from "@/lib/projects/edit";
 import { takenBack } from "@/lib/projects/take-back";
-import { lockProject, refused, secondsSince, transact, type Outcome } from "@/lib/projects/transact";
+import { lockProject, moveTo, refused, secondsSince, transact, type Outcome } from "@/lib/projects/transact";
+import { readProjectWork } from "@/lib/work/load";
+import { askedPhase } from "@/lib/work/plan";
 import { replyKey } from "./load";
 
 export const MAX_REPLY = 5000;
@@ -45,11 +48,15 @@ export const replyToClient = Effect.fn("replyToClient")(function* (input: { proj
 
     const [m] = await tx.insert(message).values({ projectId: p.id, crewId: by.id, body, at: now }).returning({ id: message.id });
     if (!m) throw new Error("the message insert returned nothing");
-    const before = { ownerId: p.ownerId, ball: p.ball };
-    const state = { ownerId: p.ownerId ?? by.id, ball: "client" as const };
+    const before = { ownerId: p.ownerId, ball: p.ball, waitingSince: p.waitingSince?.toISOString() ?? null };
+    // once work is on, the next move is ours whatever we answered, unless we are waiting for them to approve a phase or to answer a price:
+    // a client who got "Fixed" owes us nothing, and must not run into the pause for quiet projects
+    const work = p.startedAt ? await readProjectWork(tx, p.id) : null;
+    const ball = work && !askedPhase(work) && !(await awaitsAnswer(tx, p.id)) ? ("us" as const) : ("client" as const);
+    const state = { ownerId: p.ownerId ?? by.id, ...moveTo(ball, now) };
     await tx.update(project).set({ ...state, rev: p.rev + 1 }).where(eq(project.id, p.id));
     await tx.insert(activity).values({ projectId: p.id, initials: by.initials, text: `${by.name} replied to ${firstName(r?.name ?? c?.name ?? p.name)}`, at: now });
-    await tx.insert(audit).values({ crewId: by.id, projectId: p.id, action: "reply", before, after: { ...state, messageId: m.id, rev: p.rev + 1 }, at: now });
+    await tx.insert(audit).values({ crewId: by.id, projectId: p.id, action: "reply", before, after: { ...state, waitingSince: state.waitingSince?.toISOString() ?? null, messageId: m.id, rev: p.rev + 1 }, at: now });
     await enqueue(tx, { kind: "reply", key: replyKey(m.id), payload: { messageId: m.id }, runAfter: new Date(now.getTime() + UNDO_MS) });
     return { kind: "done", messageId: m.id };
   });
@@ -70,9 +77,9 @@ export const undoReply = Effect.fn("undoReply")(function* (input: { messageId: n
     if (!(await stopJob(tx, replyKey(m.id)))) return refused(`reply ${messageId} has gone`);
     await tx.delete(message).where(eq(message.id, m.id));
     await tx.delete(activity).where(and(eq(activity.projectId, p.id), eq(activity.at, m.at), eq(activity.initials, by.initials)));
-    const { ownerId, ball } = await takenBack(tx, p, { action: "reply", messageId: m.id }, m.at);
+    const { ownerId, ball, waitingSince } = await takenBack(tx, p, { action: "reply", messageId: m.id }, m.at);
     const restored = { ownerId, ball };
-    await tx.update(project).set({ ...restored, rev: p.rev + 1 }).where(eq(project.id, p.id));
+    await tx.update(project).set({ ...restored, waitingSince, rev: p.rev + 1 }).where(eq(project.id, p.id));
     await tx.insert(audit).values({ crewId: by.id, projectId: p.id, action: "undo reply", before: { ownerId: p.ownerId, ball: p.ball }, after: restored, at: now });
     return { kind: "done", body: m.body };
   });

@@ -79,7 +79,7 @@ export function ChangeAnswer({ newDate, notNow }: { newDate: string; notNow: str
 }
 
 /** One of the details a transfer needs, with a button that copies it. */
-export function CopyRow({ label, value }: { label: string; value: string }) {
+export function CopyRow({ label, value, copy = value }: { label: string; value: string; /** what is copied, when it isn't what is read */ copy?: string }) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
     if (!copied) return;
@@ -90,7 +90,7 @@ export function CopyRow({ label, value }: { label: string; value: string }) {
     <div className="pf-c-copy">
       <dt>{label}</dt>
       <dd>{value}</dd>
-      <Button tone="ghost" aria-label={copied ? `${label} copied` : `Copy ${label}`} onClick={() => void navigator.clipboard.writeText(value).then(() => setCopied(true), () => {})}>
+      <Button tone="ghost" aria-label={copied ? `${label} copied` : `Copy ${label}`} onClick={() => void navigator.clipboard.writeText(copy).then(() => setCopied(true), () => {})}>
         {copied ? "Copied" : "Copy"}
       </Button>
     </div>

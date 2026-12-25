@@ -39,7 +39,9 @@ export class Db extends Context.Service<
       Effect.gen(function* () {
         const pool = yield* Effect.acquireRelease(
           // Fluid Compute keeps an instance between requests; short idle times let it suspend cleanly
-          Effect.sync(() => new Pool({ connectionString: pgUrl(url), max: 5, idleTimeoutMillis: 5_000 })),
+          // and a database that doesn't answer is an error after 10 seconds, not a page that never loads. There is no such limit on
+          // a query: pg would put the connection back in the pool with its transaction still open
+          Effect.sync(() => new Pool({ connectionString: pgUrl(url), max: 5, idleTimeoutMillis: 5_000, connectionTimeoutMillis: 10_000 })),
           (pool) => Effect.promise(() => pool.end()),
         );
         attachDatabasePool(pool);

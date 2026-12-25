@@ -6,6 +6,7 @@ import { Effect, Schema } from "effect";
 import { revalidatePath } from "next/cache";
 import { allowed, allowedToSend } from "@/lib/auth/server";
 import { BillingDetails, Line, Lines, MAX_INVOICE_NOTE, MAX_REASON } from "@/lib/invoices/details";
+import { remindInvoice, undoRemind } from "@/lib/invoices/remind";
 import { paymentMethods } from "@/lib/invoices/status";
 import { createDraft, creditInvoice, deleteDraft, editDraft, issueInvoice, recordPayment, removePayment, resendInvoice, saveBilling } from "@/lib/invoices/write";
 import { cut } from "@/lib/requests/body";
@@ -116,6 +117,18 @@ export async function resendInvoiceAction(input: unknown): Promise<Saved> {
   const decoded = Schema.decodeUnknownExit(Resend)(input);
   if (!hasDatabase() || decoded._tag === "Failure") return notSaved("Didn't send. Try again.");
   return fresh(await run(saved(resendInvoice({ ...decoded.value, by }).pipe(Effect.as({})), { refused: "Didn't send. Try again." })));
+}
+
+const Remind = Schema.Struct({ invoiceId: id, undo: Schema.Boolean });
+
+export async function remindInvoiceAction(input: unknown): Promise<Saved> {
+  const by = await allowedToSend();
+  if (!by) return notSaved(NOT_YOURS);
+  const decoded = Schema.decodeUnknownExit(Remind)(input);
+  if (!hasDatabase() || decoded._tag === "Failure") return notSaved("Didn't send. Try again.");
+  const { invoiceId, undo } = decoded.value;
+  const refused = undo ? "Too late to undo. It has gone." : "Didn't send. It may be paid, or had a reminder today.";
+  return fresh(await run(saved((undo ? undoRemind : remindInvoice)({ invoiceId, by }).pipe(Effect.as({})), { refused })));
 }
 
 const Payer = Schema.Struct({ projectId: Schema.String, rev: id, details: BillingDetails });

@@ -12,15 +12,16 @@ import { moneySummary } from "@/lib/platform/money";
 /**
  * The Money tab (A3): paid of the whole as a gauge beside the figures, the invoices, billing by month, and the
  * maintenance that is billed monthly once the project is live. `actions` is what the crew can do here, New invoice and
- * Who pays, on Postgres.
+ * Who pays, and `costs` the monthly costs, both on Postgres.
  */
-export function MoneyView({ overview, todayIso, actions }: { overview: ClientOverview; todayIso: string; actions?: ReactNode }) {
+export function MoneyView({ overview, todayIso, actions, costs }: { overview: ClientOverview; todayIso: string; actions?: ReactNode; costs?: ReactNode }) {
   const money = overview.money;
   if (!money) {
     return (
       <>
         <p className="pf-none">Nothing invoiced yet.</p>
         {actions && <div className="pf-money-do">{actions}</div>}
+        {costs}
       </>
     );
   }
@@ -132,6 +133,7 @@ export function MoneyView({ overview, todayIso, actions }: { overview: ClientOve
           </div>
         </section>
       )}
+      {costs}
     </>
   );
 }

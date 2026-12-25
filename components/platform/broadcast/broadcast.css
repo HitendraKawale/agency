@@ -1,0 +1,240 @@
+/* Broadcasts (A10): the list's own columns, the editor, the email in its frame and who it goes to. */
+.pf-cast-cols {
+  display: flex;
+  gap: 10px;
+  padding: 0 20px 6px 24px;
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.pf-casts :is(.aud, .num, .when) {
+  flex: none;
+  white-space: nowrap;
+}
+.pf-casts .aud {
+  width: 128px;
+}
+.pf-casts .num {
+  width: 60px;
+  text-align: right;
+}
+.pf-casts .num.wide {
+  width: 84px;
+}
+.pf-casts .when {
+  width: 116px;
+  text-align: right;
+}
+.pf .pf-cast-row {
+  text-decoration: none;
+}
+.pf-cast-row :is(.aud, .num, .when) {
+  font-size: var(--text-sm);
+  color: var(--color-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+.pf-cast-row .num {
+  font-family: var(--font-mono);
+}
+.pf-cast-row .num[data-none] {
+  color: var(--color-ink-4);
+}
+.pf-cast-row .when {
+  color: var(--color-ink-3);
+}
+.pf-cast-row .lrt {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.4;
+}
+.pf-cast-row .lrsub {
+  line-height: 1.4;
+  flex: 1 1 0; /* the subject shrinks only once this has no room left */
+}
+.pf-cast-gone {
+  margin-top: 36px;
+}
+.pf-cast-gone .pf-h {
+  padding: 0 24px 8px;
+}
+@media (max-width: 1099px) {
+  .pf-casts .aud {
+    display: none;
+  }
+}
+/* a phone keeps the subject and the date, and what became of it on the row's page */
+@media (max-width: 767px) {
+  .pf-cast-cols,
+  .pf-casts .num {
+    display: none;
+  }
+  .pf-casts .when {
+    width: auto;
+  }
+  .pf-cast-gone .pf-h {
+    padding: 0 20px 8px;
+  }
+}
+
+/* the editor */
+.pf-cast .pf-head h1 {
+  margin-right: 0;
+}
+.pf .pf-cast .pf-cast-body {
+  display: flex;
+  flex-direction: column;
+  padding-top: 8px;
+}
+@container client-page (min-width: 680px) {
+  .pf .pf-cast .pf-cast-body {
+    padding-right: max(40px, 100% - 700px);
+  }
+}
+.pf-cast-body > .pf-tabs {
+  flex: none;
+  margin: 0 0 20px -10px;
+}
+.pf-write {
+  flex: none;
+  width: 100%;
+  min-height: 300px;
+  margin-top: 24px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-ink-1);
+  font: 400 var(--text-md) / 1.7 var(--font-sans);
+  letter-spacing: inherit;
+  field-sizing: content;
+  resize: none;
+  overflow-wrap: anywhere;
+}
+.pf .pf-write:focus-visible {
+  outline: 0;
+}
+.pf-write::placeholder {
+  color: var(--color-ink-3);
+}
+.pf-cast-tools {
+  display: flex;
+  gap: 4px;
+  margin: 12px 0 0 -10px;
+}
+/* the letter, white as it arrives */
+.pf-letter {
+  flex: 1;
+  min-height: 460px;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--color-sheet);
+}
+.pf-letter p {
+  padding: 16px 24px 4px;
+  color: var(--color-paper-ink);
+  font-size: var(--text-base);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.pf-letter strong {
+  display: block;
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-semibold);
+}
+.pf-letter p span {
+  color: color-mix(in srgb, var(--color-paper-ink) 65%, transparent);
+}
+.pf-letter iframe {
+  flex: 1;
+  width: 100%;
+  min-height: 380px;
+  border: 0;
+  color-scheme: light;
+}
+
+/* who gets it */
+.pf-cast-people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pf-cast-people li {
+  font-size: var(--text-base);
+  line-height: 1.4;
+  color: var(--color-ink-3);
+  overflow-wrap: anywhere;
+}
+.pf-cast-people li > span {
+  display: block;
+}
+.pf-cast-people strong,
+.pf-cast-went strong {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink-1);
+}
+.pf-cast-more {
+  margin-left: -10px;
+}
+.pf-cast-to {
+  max-height: 220px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pf-cast .pf-side-rows .pf-h {
+  margin-bottom: 8px;
+}
+.pf-cast-went {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 7px 0;
+  font-size: var(--text-base);
+  line-height: 1.4;
+}
+.pf-cast-went .sg {
+  margin-top: 2px;
+}
+.pf-cast-went > span:nth-child(2) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pf-cast-went small {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.pf-cast .pf-peek-props .pf-side-text {
+  margin-top: 6px;
+}
+@media (max-width: 767px) {
+  .pf-letter {
+    min-height: 600px;
+  }
+  .pf-cast .bk {
+    display: none;
+  }
+}
+/* 16px or iOS zooms the page when the field takes focus */
+@media (pointer: coarse) {
+  .pf-write {
+    font-size: 16px;
+  }
+}
+.pf .fdv[type="time"] {
+  color-scheme: dark;
+}
+.pf .fdv[type="time"]::-webkit-calendar-picker-indicator {
+  margin: 0;
+  opacity: 0.5;
+}
+@media (min-width: 768px) {
+  .pf-cast-row .lrsp {
+    display: none;
+  }
+}

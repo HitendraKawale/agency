@@ -1,6 +1,8 @@
 // The Pipeline's data model and the pure functions behind its list: filter, order, group, total.
 // The step is computed by the server (DIRECTION.md, A2), so nothing here sets it; a row arrives with one.
 import type { GlyphState } from "@/components/platform/status-glyph";
+import type { Quiet } from "@/lib/chase/clock";
+import { shortDate } from "@/lib/platform/format";
 
 export const steps = ["request", "proposal", "revision", "accepted", "active", "paused", "closed"] as const;
 export type Step = (typeof steps)[number];
@@ -46,14 +48,22 @@ export type PipelineRow = {
   /** the peek's longer line under the name; falls back to the summary */
   description?: string;
   step: Step;
-  /** on a paused or closed project, the step it had reached; what the nine steps tick (lib/platform/lifecycle.ts) */
+  /** on a paused or closed project, the step it had reached; what the ten steps tick (lib/platform/lifecycle.ts) */
   reached?: OpenStep;
   /** "At risk" or "Late" replaces the step glyph on an active project */
   health?: "atrisk" | "late";
+  /** on an active project, "Phase 2 of 3, Build" (lib/work/plan.ts); the list says it in place of the summary */
+  phase?: string;
   /** who has the next move: drives the "Needs us" and "Waiting on client" views */
   ball: "us" | "client";
+  /** the day it was handed over (lib/handover); closing it then makes it Done */
+  handedIso?: string;
   /** a state worth a chip, always shown with its word */
   flag?: { tone: "attention" | "bad"; label: string };
+  /** how long its client has had the next move and what happens if they say nothing (lib/chase); only while they have it */
+  wait?: Quiet;
+  /** someone in the crew stopped that clock */
+  held?: boolean;
   source: { label: string; referrer?: string };
   /** integer paise, excluding GST; null before a proposal exists */
   valuePaise: number | null;
@@ -126,7 +136,11 @@ export const propertyLabel: Record<Property, string> = {
   referrer: "Referrer",
 };
 
+export const layouts = ["list", "board"] as const;
+export type Layout = (typeof layouts)[number];
+
 export type Display = {
+  layout: Layout;
   grouping: Grouping;
   subGrouping: "none" | "client";
   ordering: Ordering;
@@ -136,6 +150,7 @@ export type Display = {
 };
 
 export const defaultDisplay: Display = {
+  layout: "board",
   grouping: "step",
   subGrouping: "none",
   ordering: "deadline",
@@ -152,6 +167,7 @@ export function parseDisplay(raw: unknown): Display {
   const pick = <T extends string>(all: readonly T[], v: unknown, fallback: T): T => (all.includes(v as T) ? (v as T) : fallback);
   const p = typeof r.properties === "object" && r.properties !== null ? (r.properties as Record<string, unknown>) : {};
   return {
+    layout: pick(layouts, r.layout, d.layout),
     grouping: pick(groupings, r.grouping, d.grouping),
     subGrouping: pick(["none", "client"] as const, r.subGrouping, d.subGrouping),
     ordering: pick(orderings, r.ordering, d.ordering),
@@ -194,9 +210,20 @@ export function orderRows(rows: readonly PipelineRow[], ordering: Ordering): Pip
   });
 }
 
+/** Closed after a handover: finished, and not a project that went quiet or fell through. */
+export const isDone = (row: Pick<PipelineRow, "step" | "handedIso">): boolean => row.step === "closed" && row.handedIso !== undefined;
+/** The step's word for one project. */
+export const stepWord = (row: Pick<PipelineRow, "step" | "handedIso">): string => (isDone(row) ? "Done" : stepLabel[row.step]);
+
+/** What a row says under or beside the name: how far the work is, or what it is about. */
+export const rowLine = (row: PipelineRow): string => (isDone(row) && row.handedIso ? `Done, handed over ${shortDate(row.handedIso)}` : (row.phase ?? row.summary));
+
 export function rowGlyph(row: PipelineRow): GlyphState {
-  return row.health ?? stepGlyph[row.step];
+  return row.health ?? (isDone(row) ? "done" : stepGlyph[row.step]);
 }
+
+/** The group of projects without an owner; its key is "". */
+export const nobody = "Nobody has it";
 
 /** Applies the view, the closed toggle, ordering and grouping. Group order follows the step order, the crew order or first appearance. */
 export function buildGroups(data: PipelineData, view: ViewId, display: Display): Group[] {
@@ -213,7 +240,7 @@ export function buildGroups(data: PipelineData, view: ViewId, display: Display):
         return { key: r.step, label: stepLabel[r.step], lead: { kind: "glyph", state: stepGlyph[r.step] } };
       case "owner": {
         const o = ownerOf(r);
-        return { key: r.ownerId ?? "", label: o?.name ?? "Nobody has it", lead: o ? { kind: "avatar", initials: o.initials } : null };
+        return { key: r.ownerId ?? "", label: o?.name ?? nobody, lead: o ? { kind: "avatar", initials: o.initials } : null };
       }
       case "source":
         return { key: r.source.label, label: r.source.label, lead: null };

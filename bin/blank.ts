@@ -218,7 +218,7 @@ async function main() {
       case "tick": {
         const at = option("at");
         const result = await run(tick(at ? new Date(at) : undefined));
-        return print(result, () => `Done ${result.done}, retried ${result.retried}, dead ${result.dead}.`);
+        return print(result, () => `Done ${result.done}, retried ${result.retried}, dead ${result.dead}.${result.checks ? ` Checks not saved: ${result.checks}.` : ""}`);
       }
 
       case "audit": {
@@ -319,6 +319,7 @@ async function main() {
               description: r.description,
               ownerId: r.ownerId,
               ball: r.ball,
+              waitingSince: r.ball === "client" ? new Date() : null,
               sourceLabel: r.source.label,
               referrer: r.source.referrer,
               valuePaise: r.valuePaise,

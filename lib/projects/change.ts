@@ -2,6 +2,7 @@
 // transaction (lib/projects/edit.ts) and the Pipeline's instant update (useOptimistic) apply the same rule.
 // The step stays computed (lib/db/pipeline.ts): pause, close and reopen set the dates it is computed from.
 // Share opens the project to its client in /c (and lets their contact address sign in); unshare closes it again.
+// Hold stops the clock that pauses and closes a quiet project (lib/chase); release lets it go on from where it was.
 import { Schema } from "effect";
 import { firstName } from "@/lib/platform/format";
 import { isOpen, type PipelineRow, type Step } from "@/lib/platform/pipeline";
@@ -14,11 +15,13 @@ export const ProjectChange = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("reopen") }),
   Schema.Struct({ kind: Schema.Literal("share") }),
   Schema.Struct({ kind: Schema.Literal("unshare") }),
+  Schema.Struct({ kind: Schema.Literal("hold") }),
+  Schema.Struct({ kind: Schema.Literal("release") }),
 ]);
 export type ProjectChange = typeof ProjectChange.Type;
 
 /** The fields a change touches, as stored. */
-export type ProjectState = { ownerId: string | null; ball: "us" | "client"; pausedAt: Date | null; closedAt: Date | null; sharedAt: Date | null };
+export type ProjectState = { ownerId: string | null; ball: "us" | "client"; pausedAt: Date | null; closedAt: Date | null; sharedAt: Date | null; heldAt: Date | null };
 
 /** The stored fields after `change`, or null when it changes nothing (already paused, same owner). */
 export function nextState(before: ProjectState, change: ProjectChange, now: Date): ProjectState | null {
@@ -37,6 +40,10 @@ export function nextState(before: ProjectState, change: ProjectChange, now: Date
       return before.sharedAt ? null : { ...before, sharedAt: now };
     case "unshare":
       return before.sharedAt ? { ...before, sharedAt: null } : null;
+    case "hold":
+      return before.heldAt ? null : { ...before, heldAt: now };
+    case "release":
+      return before.heldAt ? { ...before, heldAt: null } : null;
   }
 }
 
@@ -45,7 +52,7 @@ export const stepActions = (step: Step): ("pause" | "close" | "reopen")[] =>
   step === "closed" ? ["reopen"] : step === "paused" ? ["reopen", "close"] : ["pause", "close"];
 
 /** The activity line, in the Pipeline's voice: "Hitendra gave it to Mayank". */
-export function activityText(change: ProjectChange, by: { id: string; name: string }, names: { owner?: string; contact: string }): string {
+export function activityText(change: ProjectChange, by: { id: string; name: string }, names: { owner?: string; contact: string; /** closing it after its handover */ done?: boolean }): string {
   switch (change.kind) {
     case "owner":
       if (change.ownerId === null) return `${by.name} unassigned it`;
@@ -55,15 +62,31 @@ export function activityText(change: ProjectChange, by: { id: string; name: stri
     case "pause":
       return `${by.name} paused it`;
     case "close":
-      return `${by.name} closed it`;
+      return names.done ? `${by.name} closed it, all done` : `${by.name} closed it`;
     case "reopen":
       return `${by.name} reopened it`;
     case "share":
       return `${by.name} shared it with ${firstName(names.contact)}`;
     case "unshare":
       return `${by.name} stopped sharing it with ${firstName(names.contact)}`;
+    case "hold":
+      return `${by.name} stopped its 90-day clock`;
+    case "release":
+      return `${by.name} started its 90-day clock again`;
   }
 }
+
+/** Since when the client has had the next move, after `change`. Held days don't count, so taking it off hold moves the start on by them. */
+export function waitingAfter(p: { ball: "us" | "client"; waitingSince: Date | null; heldAt: Date | null }, after: ProjectState, change: ProjectChange, now: Date): Date | null {
+  if (after.ball === "us") return null;
+  // the clock starts when the move becomes theirs, and again when the project is reopened
+  if (after.ball !== p.ball || change.kind === "reopen" || !p.waitingSince) return now;
+  if (change.kind !== "release" || !p.heldAt) return p.waitingSince;
+  return new Date(now.getTime() - Math.max(0, p.heldAt.getTime() - p.waitingSince.getTime()));
+}
+
+/** Without what the clock was about to do, which this change stops or puts off; the server says what is next. */
+const settled = (row: PipelineRow): PipelineRow => (row.wait ? { ...row, wait: undefined, flag: undefined } : row);
 
 /** The row as it will look once the server has the change: what the Pipeline shows straight away. */
 export function applyToRow(row: PipelineRow, change: ProjectChange, todayIso: string): PipelineRow {
@@ -71,16 +94,20 @@ export function applyToRow(row: PipelineRow, change: ProjectChange, todayIso: st
     case "owner":
       return { ...row, ownerId: change.ownerId };
     case "ball":
-      return { ...row, ball: change.ball };
+      return { ...settled(row), ball: change.ball };
     case "pause":
-      return isOpen(row.step) ? { ...row, step: "paused", reached: row.step } : row;
+      return isOpen(row.step) ? { ...settled(row), step: "paused", reached: row.step } : row;
     case "close":
-      return { ...row, step: "closed", reached: isOpen(row.step) ? row.step : row.reached };
+      return { ...settled(row), step: "closed", reached: isOpen(row.step) ? row.step : row.reached };
     case "reopen":
-      return isOpen(row.step) ? row : { ...row, step: row.reached ?? "request" };
+      return isOpen(row.step) ? row : { ...settled(row), step: row.reached ?? "request" };
     case "share":
       return row.sharedIso ? row : { ...row, sharedIso: todayIso };
     case "unshare":
       return { ...row, sharedIso: null };
+    case "hold":
+      return { ...row, held: true, ...(row.wait && { flag: undefined, wait: { ...row.wait, held: true, next: null } }) };
+    case "release":
+      return { ...row, held: false, ...(row.wait && { wait: { ...row.wait, held: false } }) };
   }
 }

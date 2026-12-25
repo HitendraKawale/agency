@@ -10,7 +10,7 @@ import { loadPipeline } from "@/lib/db/pipeline";
 import { loadPortalProject } from "@/lib/db/portal";
 import { acceptance, activity, audit, client, crew, message, project, proposalVersion } from "@/lib/db/schema";
 import { loadInbox } from "@/lib/inbox/load";
-import { replyToClient } from "@/lib/inbox/write";
+import { replyToClient, undoReply } from "@/lib/inbox/write";
 import type { Mailer } from "@/lib/jobs/mail";
 import { drain } from "@/lib/jobs/outbox";
 import { handlers } from "@/lib/jobs/tick";
@@ -181,7 +181,26 @@ describe("proposals on Postgres", () => {
     await h.run(undoSend({ projectId: p.projectId, version: 1, by: aryan, now: at(14) }));
     const now = await projectOf(p.projectId);
     assert.deepEqual([now.ownerId, now.ball, now.valuePaise, now.dueOn, now.sharedAt], ["mayank", "client", was.valuePaise, was.dueOn, null]);
+    assert.ok(was.waitingSince);
+    assert.equal(now.waitingSince?.getTime(), was.waitingSince.getTime(), "the client has had it since then, not since the version that never went");
     assert.equal(await whoIs(db, p.email), null, "they can't sign in");
+  });
+
+  test("a reply and a version taken back in either order leave the project as it was", async () => {
+    for (const [replyFirst, undoReplyFirst] of [[true, true], [true, false], [false, true], [false, false]] as const) {
+      const p = await drafted();
+      await db.update(project).set({ ownerId: null }).where(eq(project.id, p.projectId));
+      const was = await projectOf(p.projectId);
+      const reply = async (now: Date) => (await h.run(replyToClient({ projectId: p.projectId, body: "Coming", after: null, by: mayank, now }))).messageId;
+      let messageId = 0;
+      if (replyFirst) messageId = await reply(at(10));
+      await sendIt(p.projectId, at(12));
+      if (!replyFirst) messageId = await reply(at(14));
+      const undos = [() => h.run(undoReply({ messageId, by: mayank, now: at(16) })), () => h.run(undoSend({ projectId: p.projectId, version: 1, by: aryan, now: at(16) }))];
+      for (const undo of undoReplyFirst ? undos : undos.reverse()) await undo();
+      const now = await projectOf(p.projectId);
+      assert.deepEqual([now.ownerId, now.ball, now.waitingSince, now.valuePaise, now.dueOn, now.sharedAt], [null, was.ball, was.waitingSince, was.valuePaise, was.dueOn, was.sharedAt], `${replyFirst} ${undoReplyFirst}`);
+    }
   });
 
   test("a version whose email is refused says so in the Inbox, and goes on the next try", async () => {

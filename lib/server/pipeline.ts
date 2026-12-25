@@ -1,7 +1,7 @@
 // Where /admin's Pipeline data comes from: Postgres when DATABASE_URL is set, the fixtures otherwise. A
 // pinned `?today=` (development only) always reads the fixtures, since those are what the Doop frames show.
 import { requireCrew } from "@/lib/auth/server";
-import { may, withoutAmounts } from "@/lib/crew/access";
+import { may, withoutTypedAmounts } from "@/lib/crew/access";
 import { loadPipeline } from "@/lib/db/pipeline";
 import { pipelineFixture } from "@/lib/platform/fixtures/pipeline";
 import { istDate } from "@/lib/platform/format";
@@ -15,7 +15,7 @@ export const pinnedDay = (today: string | undefined) =>
 /** The Pipeline as someone who may not see prices sees it. */
 const unpriced = (data: PipelineData): PipelineData => ({
   ...data,
-  rows: data.rows.map((r) => ({ ...r, valuePaise: null, activity: r.activity.map((a) => ({ ...a, text: withoutAmounts(a.text) })) })),
+  rows: data.rows.map((r) => ({ ...r, valuePaise: null, activity: r.activity.map((a) => ({ ...a, text: withoutTypedAmounts(a.text) })) })),
 });
 
 /** For whoever is signed in: prices are taken out here, so no page can forget to. */

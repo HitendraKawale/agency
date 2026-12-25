@@ -8,12 +8,22 @@
 // nothing here reads.
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
+import type { Change } from "@/lib/changes/change";
+import { isOn } from "@/lib/automations";
+import { isSilent } from "@/lib/chase/wake";
+import type { Costs } from "@/lib/costs/costs";
+import { readCosts } from "@/lib/costs/load";
+import { readProjectChanges } from "@/lib/changes/load";
+import type { FileLink, Handover } from "@/lib/handover/handover";
+import { readFiles, readHandover, readLink, type Link } from "@/lib/handover/load";
 import { UNDO_MS } from "@/lib/jobs/outbox";
 import { istDate } from "@/lib/platform/format";
-import type { OpenStep, Step } from "@/lib/platform/pipeline";
+import { isOpen, type OpenStep, type Step } from "@/lib/platform/pipeline";
 import type { Content } from "@/lib/proposals/content";
 import { loadFacts, readProposal, readSaid, type Said, type SentVersion, type Signed } from "@/lib/proposals/load";
 import { canAccept, momentOf, turnsSince, validUntil, type Moment } from "@/lib/proposals/moment";
+import { readProjectWork } from "@/lib/work/load";
+import type { Work } from "@/lib/work/plan";
 import { Db, type Database } from "./db";
 import { stepOf } from "./pipeline";
 import { client, crew, project, request } from "./schema";
@@ -53,6 +63,16 @@ export type PortalProject = {
   todayIso: string;
   /** null until a version is sent */
   proposal: PortalProposal | null;
+  /** the phases, what they owe us and our updates, once they have signed; nothing we can still take back */
+  work: Work | null;
+  /** the changes we priced, newest first; never a draft */
+  changes: Change[];
+  /** what it costs to run each month, and whether we email that on the 1st */
+  costs: Costs & { emailed: boolean };
+  /** the letter and what goes with it, once it is sent */
+  handover: (Handover & { link: Link | null }) | null;
+  /** what we delivered, in the order it was added */
+  files: FileLink[];
   /** the draft, for the crew's preview only */
   draft: { number: string; version: number; content: Content } | null;
   /** everything they and the crew have written to each other, oldest first */
@@ -64,6 +84,8 @@ export type PortalProject = {
   step: Step;
   /** the step it had got to, when it is paused or closed */
   reached: OpenStep;
+  /** the day we paused it because they went quiet: they can still answer, and that opens it again. Null for any other pause */
+  quietIso: string | null;
   /** who has the next move */
   ball: "us" | "client";
   contactName: string;
@@ -72,6 +94,9 @@ export type PortalProject = {
   /** what they sent from /contact, oldest first */
   requests: { name: string; details: string; atIso: string }[];
 };
+
+/** Whether the client can do anything on it: it is open, or only paused until they answer. */
+export const takesAnswers = (p: Pick<PortalProject, "step" | "quietIso">) => isOpen(p.step) || p.quietIso !== null;
 
 /** Project `id` as `viewer` may see it in /c, or null when it doesn't exist or isn't theirs to see. */
 export const loadPortalProject = Effect.fn("loadPortalProject")(function* (id: string, viewer: PortalViewer, now: Date = new Date()) {
@@ -86,19 +111,29 @@ export const loadPortalProject = Effect.fn("loadPortalProject")(function* (id: s
     if (!row) return null;
     const { p } = row;
     if (viewer.kind === "client" && !(p.sharedAt && row.contactEmail?.trim().toLowerCase() === viewer.email.trim().toLowerCase())) return null;
-    const [sent, facts, record, messages] = await Promise.all([
+    // the crew see what they have just done; the client only once it can't be taken back
+    const settled = new Date(now.getTime() - (viewer.kind === "client" ? UNDO_MS : 0));
+    const [sent, facts, record, messages, work, changes, costs, emailed, handover, files, link] = await Promise.all([
       db.select().from(request).where(eq(request.projectId, id)).orderBy(asc(request.at)),
       loadFacts(db, [id], istDate(now)),
       readProposal(db, id),
       readSaid(db, id),
+      readProjectWork(db, id, viewer.kind === "client" ? settled : undefined),
+      readProjectChanges(db, id, settled),
+      readCosts(db, id, settled),
+      isOn(db, "costs"),
+      // a draft isn't on this page, not even for the crew
+      readHandover(db, id, istDate(now), settled),
+      readFiles(db, id, settled),
+      readLink(db, id),
     ]);
-    // the crew see what they have just sent; the client once it can't be taken back
-    const settledIso = new Date(now.getTime() - (viewer.kind === "client" ? UNDO_MS : 0)).toISOString();
+    const settledIso = settled.toISOString();
     const said = messages.filter((m) => m.from === "client" || m.atIso <= settledIso);
     const versions = record?.versions.filter((v) => v.sentAtIso <= settledIso) ?? [];
     const latest = versions.at(-1);
     const todayIso = istDate(now);
-    const stopped = Boolean(p.closedAt ?? p.pausedAt);
+    const quietIso = p.pausedAt && (await isSilent(db, p)) ? istDate(p.pausedAt) : null;
+    const stopped = Boolean(p.closedAt ?? p.pausedAt) && quietIso === null;
 
     const proposal = (): PortalProposal | null => {
       if (!record || !latest) return null;
@@ -113,11 +148,17 @@ export const loadPortalProject = Effect.fn("loadPortalProject")(function* (id: s
       clientName: row.clientName,
       todayIso,
       proposal: proposal(),
+      work,
+      changes,
+      costs: { ...costs, emailed },
+      handover: handover && { ...handover, link },
+      files,
       draft: viewer.kind === "crew" && record?.draft ? { number: record.number, version: (record.versions.at(-1)?.version ?? 0) + 1, content: record.draft } : null,
       said,
       ownerName: row.ownerName,
       summary: p.summary,
-      ...stepOf(p, facts.get(id)),
+      ...stepOf({ ...p, startedAt: work?.startedIso ? p.startedAt : null }, facts.get(id)),
+      quietIso,
       ball: p.ball,
       contactName: row.contactName,
       sharedIso: p.sharedAt ? istDate(p.sharedAt) : null,

@@ -6,15 +6,18 @@
 // leaves it for the next tick. A failure is tried again after 1, 2, 4, 8 minutes (each give or take 20%);
 // the 5th failure, or one that can't get better (a rejected address, a bad key), marks the job dead.
 // Dead jobs stay in the table until `blank redrive <id>` sends them back.
-import { and, asc, eq, isNotNull, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 import { Db, type Database } from "@/lib/db/db";
 import { outbox } from "@/lib/db/schema";
+import { heldUntil } from "./hours";
 
 export const MAX_ATTEMPTS = 5;
 /** How long an email to a client waits before it can go, so whoever sent it can undo it. */
 export const UNDO_MS = 10_000;
 const CLAIM_MS = 5 * 60_000;
+/** The one kind that waits for everything else to go, and then goes a few at a time (lib/broadcasts/lane.ts). */
+export const LAST = "broadcast";
 
 export type Job = typeof outbox.$inferSelect;
 
@@ -39,50 +42,59 @@ type Writer = Pick<Database, "insert">;
 export const enqueue = (db: Writer, job: { kind: string; key: string; payload?: Record<string, unknown>; runAfter?: Date }) =>
   db.insert(outbox).values(job).onConflictDoNothing({ target: outbox.key });
 
-/** Claim the oldest due job, or null when none is due. */
+/** Claim the oldest due job among `which`, or null when none is due. */
+export async function claimDue(db: Pick<Database, "select" | "update">, now: Date, which: SQL): Promise<Job | null> {
+  const due = db
+    .select({ id: outbox.id })
+    .from(outbox)
+    .where(
+      and(
+        which,
+        isNull(outbox.doneAt),
+        isNull(outbox.deadAt),
+        lte(outbox.runAfter, now),
+        or(isNull(outbox.lockedUntil), lte(outbox.lockedUntil, now)),
+      ),
+    )
+    .orderBy(asc(outbox.runAfter), asc(outbox.id))
+    .limit(1)
+    .for("update", { skipLocked: true });
+  const [job] = await db
+    .update(outbox)
+    .set({ lockedUntil: new Date(now.getTime() + CLAIM_MS) })
+    .where(sql`${outbox.id} = (${due})`)
+    .returning();
+  return job ?? null;
+}
+
 const claim = Effect.fnUntraced(function* (now: Date) {
   const { use } = yield* Db;
-  return yield* use(async (db) => {
-    const due = db
-      .select({ id: outbox.id })
-      .from(outbox)
-      .where(
-        and(
-          isNull(outbox.doneAt),
-          isNull(outbox.deadAt),
-          lte(outbox.runAfter, now),
-          or(isNull(outbox.lockedUntil), lte(outbox.lockedUntil, now)),
-        ),
-      )
-      .orderBy(asc(outbox.runAfter), asc(outbox.id))
-      .limit(1)
-      .for("update", { skipLocked: true });
-    const [job] = await db
-      .update(outbox)
-      .set({ lockedUntil: new Date(now.getTime() + CLAIM_MS) })
-      .where(sql`${outbox.id} = (${due})`)
-      .returning();
-    return job ?? null;
-  });
+  return yield* use((db) => claimDue(db, now, ne(outbox.kind, LAST)));
 });
 
 export type DrainResult = { done: number; retried: number; dead: number };
 
 /**
  * Run due jobs one at a time until none is due, `limit` have run, or `budgetMs` has passed. `now` is the
- * clock (the tests pass their own).
+ * clock (the tests pass their own). `next` picks the job; without it, anything but a broadcast.
  */
 export const drain = Effect.fn("outbox.drain")(function* <R>(
   handlers: Handlers<R>,
-  { limit = 20, budgetMs = 20_000, now = () => new Date() }: { limit?: number; budgetMs?: number | undefined; now?: (() => Date) | undefined } = {},
+  { limit = 20, budgetMs = 20_000, now = () => new Date(), next = claim }: { limit?: number; budgetMs?: number | undefined; now?: (() => Date) | undefined; next?: typeof claim } = {},
 ) {
   const { use } = yield* Db;
   const result: DrainResult = { done: 0, retried: 0, dead: 0 };
   const started = now().getTime();
 
   for (let i = 0; i < limit && now().getTime() - started < budgetMs; i++) {
-    const job = yield* claim(now());
+    const job = yield* next(now());
     if (!job) break;
+    // nothing automatic goes at night, and waiting for the morning isn't a try
+    const morning = heldUntil(job.kind, now());
+    if (morning) {
+      yield* use((db) => db.update(outbox).set({ runAfter: morning, lockedUntil: null }).where(eq(outbox.id, job.id)));
+      continue;
+    }
     const handler = handlers[job.kind];
     const outcome = handler
       ? yield* handler(job, now()).pipe(

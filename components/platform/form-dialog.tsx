@@ -10,7 +10,7 @@ import type { Saved } from "@/lib/server/saved";
  * A short form over the page, drawn as the Doop frame "A8 Record payment": a title, a two-column grid of
  * fields, Cancel and one primary button. Cmd or Ctrl Enter submits from any field; Escape closes. `onSubmit`
  * saves and answers with a result: the form closes when it is ok, and stays with the reason when it isn't.
- * `foot` is what the form comes to, at the bottom left, until there is an error to say there.
+ * `also` is a second way to save the same fields, beside the primary button. `foot` is what the form comes to, at the bottom left, until there is an error to say there.
  */
 export function FormDialog<A extends object>({
   title,
@@ -19,6 +19,7 @@ export function FormDialog<A extends object>({
   onOpenChange,
   submit,
   onSubmit,
+  also,
   onSaved,
   error,
   onError,
@@ -33,6 +34,7 @@ export function FormDialog<A extends object>({
   /** the primary button's label */
   submit: string;
   onSubmit: () => Promise<Saved<A>>;
+  also?: { label: string; onSubmit: () => Promise<Saved<A>> };
   onSaved?: (result: { ok: true } & A) => void;
   error: string | null;
   onError: (message: string | null) => void;
@@ -41,11 +43,11 @@ export function FormDialog<A extends object>({
 }) {
   const form = useRef<HTMLFormElement>(null);
   const [saving, startSaving] = useTransition();
-  const save = () => {
+  const save = (write = onSubmit) => {
     if (saving) return;
     onError(null);
     startSaving(async () => {
-      const result = await onSubmit().catch(() => ({ ok: false as const, message: "Didn't save. Try again." }));
+      const result = await write().catch(() => ({ ok: false as const, message: "Didn't save. Try again." }));
       if (!result.ok) return onError(result.message);
       onOpenChange(false);
       onSaved?.(result);
@@ -82,6 +84,11 @@ export function FormDialog<A extends object>({
                 <Button tone="ghost" onClick={() => onOpenChange(false)}>
                   Cancel
                 </Button>
+                {also && (
+                  <Button disabled={saving} onClick={() => save(also.onSubmit)}>
+                    {also.label}
+                  </Button>
+                )}
                 <Button type="submit" tone="primary" hint="⌘↵" disabled={saving}>
                   {submit}
                 </Button>

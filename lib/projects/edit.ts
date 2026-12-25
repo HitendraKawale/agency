@@ -5,10 +5,11 @@
 import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 import { Db } from "@/lib/db/db";
-import { acceptance, activity, audit, client, crew, message, project } from "@/lib/db/schema";
+import { acceptance, activity, audit, change as changes, client, crew, handover, message, needReceived, phaseProgress, project } from "@/lib/db/schema";
+import { wasHandedOver } from "@/lib/handover/load";
 import { firstName } from "@/lib/platform/format";
 import type { Tx } from "@/lib/requests/save";
-import { activityText, nextState, type ProjectChange, type ProjectState } from "./change";
+import { activityText, nextState, waitingAfter, type ProjectChange, type ProjectState } from "./change";
 
 export class StaleEdit extends Schema.TaggedError<StaleEdit>()("StaleEdit", {
   /** who made the change this edit missed, when the audit says */
@@ -33,16 +34,23 @@ const stored = (s: ProjectState) => ({
   pausedAt: s.pausedAt?.toISOString() ?? null,
   closedAt: s.closedAt?.toISOString() ?? null,
   sharedAt: s.sharedAt?.toISOString() ?? null,
+  heldAt: s.heldAt?.toISOString() ?? null,
 });
 
-/** Whoever changed a project last, for an edit that missed it: the crew by their audit row, or the client by writing or signing. */
+/** Whoever changed a project last, for an edit that missed it: the crew by their audit row, or the client by writing, signing, approving a phase, sending something, or answering a change or about a quote. */
 export async function lastChange(tx: Tx, projectId: string, now: Date): Promise<{ by: string | null; secondsAgo: number | null }> {
-  const [byCrew, wrote, signed] = await Promise.all([
+  const [byCrew, wrote, signed, approved, gave, answered, quoted] = await Promise.all([
     tx.select({ name: crew.name, at: audit.at }).from(audit).innerJoin(crew, eq(crew.id, audit.crewId)).where(eq(audit.projectId, projectId)).orderBy(desc(audit.id)).limit(1),
     tx.select({ name: message.clientName, at: message.at }).from(message).where(and(eq(message.projectId, projectId), isNotNull(message.clientName))).orderBy(desc(message.id)).limit(1),
     tx.select({ name: acceptance.signerName, at: acceptance.at }).from(acceptance).where(eq(acceptance.projectId, projectId)),
+    tx.select({ name: phaseProgress.approvedBy, at: phaseProgress.approvedAt }).from(phaseProgress).where(and(eq(phaseProgress.projectId, projectId), isNotNull(phaseProgress.approvedAt), isNull(phaseProgress.approvedCrew))),
+    tx.select({ name: client.contactName, at: needReceived.at }).from(needReceived).innerJoin(project, eq(project.id, needReceived.projectId)).innerJoin(client, eq(client.id, project.clientId)).where(and(eq(needReceived.projectId, projectId), isNull(needReceived.crewId))),
+    tx.select({ name: changes.answeredBy, at: changes.answeredAt }).from(changes).where(and(eq(changes.projectId, projectId), isNotNull(changes.answeredAt))),
+    // a no is an empty quote, with when they said it
+    tx.select({ name: client.contactName, at: sql<Date | null>`coalesce(${handover.quoteApprovedAt}, case when ${handover.quote} = '' then ${handover.quoteAskedAt} end)`.mapWith(handover.quoteApprovedAt) }).from(handover).innerJoin(project, eq(project.id, handover.projectId)).innerJoin(client, eq(client.id, project.clientId)).where(eq(handover.projectId, projectId)),
   ]);
-  const last = [...byCrew, ...wrote, ...signed].sort((a, b) => b.at.getTime() - a.at.getTime())[0];
+  const approvals = [...approved, ...answered, ...quoted].flatMap(({ name, at }) => (at ? [{ name, at }] : []));
+  const last = [...byCrew, ...wrote, ...signed, ...approvals, ...gave].sort((a, b) => b.at.getTime() - a.at.getTime())[0];
   return last ? { by: last.name && firstName(last.name), secondsAgo: Math.max(0, Math.round((now.getTime() - last.at.getTime()) / 1000)) } : { by: null, secondsAgo: null };
 }
 
@@ -68,15 +76,16 @@ export const editProject = Effect.fn("editProject")(function* (input: { projectI
       // a shared project lets its client's contact sign in, so there has to be an address to sign in with
       if (change.kind === "share" && !c?.email) return { kind: "refused", reason: `${p.clientId} has no contact email to share with` };
 
-      const before: ProjectState = { ownerId: p.ownerId, ball: p.ball, pausedAt: p.pausedAt, closedAt: p.closedAt, sharedAt: p.sharedAt };
+      const before: ProjectState = { ownerId: p.ownerId, ball: p.ball, pausedAt: p.pausedAt, closedAt: p.closedAt, sharedAt: p.sharedAt, heldAt: p.heldAt };
       const after = nextState(before, change, now);
       if (!after) return { kind: "done", rev: p.rev }; // already so: nothing to write
 
       await tx
         .update(project)
-        .set({ ...after, rev: sql`${project.rev} + 1` })
+        .set({ ...after, waitingSince: waitingAfter(p, after, change, now), rev: sql`${project.rev} + 1` })
         .where(eq(project.id, projectId));
-      await tx.insert(activity).values({ projectId, initials: by.initials, text: activityText(change, by, { owner: ownerName, contact: c?.contact ?? p.name }), at: now });
+      const done = change.kind === "close" && (await wasHandedOver(tx, projectId));
+      await tx.insert(activity).values({ projectId, initials: by.initials, text: activityText(change, by, { owner: ownerName, contact: c?.contact ?? p.name, done }), at: now });
       await tx.insert(audit).values({ crewId: by.id, projectId, action: change.kind, before: stored(before), after: stored(after), at: now });
       return { kind: "done", rev: p.rev + 1 };
     }),

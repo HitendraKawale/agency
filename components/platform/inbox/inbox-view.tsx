@@ -4,7 +4,10 @@ import { Menu } from "@base-ui/react/menu";
 import { startTransition, useEffect, useMemo, useOptimistic, useReducer, useRef, useState, useTransition, type ReactNode } from "react";
 import { noteAction, replyAction, retryReplyAction, spamAction, undoReplyAction } from "@/app/(platform)/admin/inbox/actions";
 import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
+import { fixAction } from "@/app/(platform)/admin/clients/[id]/changes";
 import { useMay } from "@/components/platform/access";
+import { ChangeForm } from "@/components/platform/changes/change-form";
+import { useChanges } from "@/components/platform/changes/use-changes";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
 import { pfPortal } from "@/components/platform/fonts";
 import { Avatar, Kbd, StateNotice } from "@/components/platform/primitives";
@@ -17,6 +20,7 @@ import { LinkTabs, SwitchTabs } from "@/components/platform/view-tabs";
 import { Composer, EventLine, Message, UpdatePost } from "@/components/platform/thread";
 import { Icon } from "@/components/platform/icon";
 import { toast } from "@/components/platform/toast";
+import { fixReply } from "@/lib/changes/change";
 import type { Command, CommandLead } from "@/lib/platform/commands";
 import { onInteractive } from "@/lib/platform/keys";
 import { table } from "@/lib/platform/motion";
@@ -47,8 +51,8 @@ type Basis = "price" | "fix";
  * A1 Inbox. One list for every channel, grouped by what each item needs. Opening an item (click, Space or Enter)
  * brings its thread in beside the list, and it follows the cursor until Escape closes it. J and K move; R replies
  * and N writes a crew note; I takes an item nobody has; spam is in the thread's More menu and Cmd K. P prices a
- * message and F marks it a fix at no charge, each against a line of the accepted proposal, so they show only on
- * threads that have one (the fixtures; change requests aren't stored yet).
+ * message as a change (lib/changes) and F answers that it is a fix at no charge, each against a line of the accepted
+ * proposal, so they show only on threads that have one.
  *
  * Writes show at once. On Postgres (`data.live`) they are saved, and one the server refuses rolls back with a
  * toast; a reply can be undone until its email goes. The fixtures keep theirs on this page only, and a pretend
@@ -57,6 +61,7 @@ type Basis = "price" | "fix";
 export function InboxView({ data: served, view, me, initialItem }: { data: InboxData; view: View; me: string; /** from ?item=, the item whose thread is open on arrival */ initialItem?: string }) {
   const mayReply = useMay("clients");
   const mayTake = useMay("projects");
+  const mayPrice = useMay("money");
   const [local, commitLocal] = useReducer(applyToInbox, served);
   const [data, applyNow] = useOptimistic(served.live ? served : local, applyToInbox);
   const { items, crew } = data;
@@ -86,7 +91,10 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   const focused = order.find((i) => i.id === focusId) ?? order.find((i) => i.id === firstVisible);
   const thread = focused ? data.threads.find((t) => t.id === focused.threadId) : undefined;
   const focusedEntry = thread?.entries.find((e) => e.id === focused?.messageId);
-  const canBasis = !!thread && thread.basis.length > 0 && focusedEntry?.kind === "message" && !focusedEntry.crew && focusedEntry.state === "sent";
+  const signed = thread?.signed;
+  const canBasis = !!thread && (thread.basis.length > 0 || Boolean(signed?.lines.length && focused?.messageId?.startsWith("message-"))) && focusedEntry?.kind === "message" && !focusedEntry.crew && focusedEntry.state === "sent" && !focused?.answered;
+  const canPrice = canBasis && mayPrice;
+  const canFix = canBasis && mayReply;
   const draftKey = `${mode}:${thread?.id ?? ""}`;
   const canWrite = !!focused && focused.kind !== "event" && !focused.spam;
 
@@ -177,17 +185,43 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
     );
   };
 
+  // P on a stored message: the form with its price, about the message that was under the cursor when it opened
+  const [pricing, setPricing] = useState<{ open: boolean; key: number; about: { projectId: string; name: string; title: string; messageId: number; body: string; signed: NonNullable<typeof signed> } } | null>(null);
+  const priceIt = () => {
+    const messageId = Number(focusedEntry?.id.replace(/^message-/, ""));
+    if (!focused?.stored || !signed || focusedEntry?.kind !== "message" || !Number.isInteger(messageId)) return;
+    const about = { projectId: focused.stored.projectId, name: firstName(focusedEntry.author.name), title: focused.title, messageId, body: focusedEntry.body, signed };
+    setFocusId(focused.id);
+    // closed by accident, it still has what was typed for the same message
+    setPricing((p) => ({ open: true, key: p?.about.messageId === messageId ? p.key : (p?.key ?? 0) + 1, about }));
+  };
+  const { saved: changeSaved } = useChanges(pricing?.about.title ?? "", pricing?.about.name ?? "");
+
+  /** F on a stored message: a reply that says which line it is in, with the reply's own Undo. */
+  const fixIt = (label: string) => {
+    const line = signed?.lines.find((l) => l.label === label);
+    if (!focused?.stored || !thread || !line) return;
+    const { projectId, lastMessageId } = focused.stored;
+    commit({ kind: "reply", itemId: focused.id, entryId: `local-${++localSeq.current}`, body: fixReply(line), author, atIso: new Date().toISOString(), state: "sending" }, async () => {
+      const result = await fixAction({ projectId, lineId: line.id, after: lastMessageId });
+      if (result.ok) toast(`Sending your reply to ${to}`, { undo: () => undo(result.messageId, thread.id), ms: 10_000 });
+      return result;
+    });
+  };
+
   const applyBasis = (kind: Basis, line: string) => {
     if (!focused || !focusedEntry) return;
     setBasisMenu(null);
     setFocusId(focused.id);
+    if (focused.stored) return fixIt(line);
     const verdict = kind === "fix" ? `Fix, no charge · covered by ${line}` : `Change CH-${++changeSeq.current} · to price, not in ${line}`;
     commit({ kind: "verdict", itemId: focused.id, state: kind === "fix" ? "fix" : "priced", verdict }, async () => ({ ok: true }));
   };
 
   const openBasis = (kind: Basis) => {
-    if (!canBasis) return;
+    if (kind === "price" ? !canPrice : !canFix) return;
     bump(kind === "price" ? "P" : "F");
+    if (kind === "price" && focused?.stored) return priceIt();
     // its menu opens beside the message, so the thread has to have arrived
     setThreadOpen(true);
     setTimeout(() => setBasisMenu(kind), threadOpen ? 0 : table.peek);
@@ -232,8 +266,8 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   useInboxKey("k, up", () => move(-1), [order, focused], on);
   useInboxKey("r", () => write("reply"), [focused, canWrite], on && mayReply);
   useInboxKey("n", () => write("note"), [focused, canWrite], on);
-  useInboxKey("p", () => openBasis("price"), [canBasis], on);
-  useInboxKey("f", () => openBasis("fix"), [canBasis], on);
+  useInboxKey("p", () => openBasis("price"), [canPrice], on);
+  useInboxKey("f", () => openBasis("fix"), [canFix], on);
   useInboxKey("i", take, [focused], on);
   useKey(
     "space, enter",
@@ -255,9 +289,10 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   const isSpam = focused?.spam ?? false;
   const unclaimed = mayTake && focused?.ownerId === null;
   const spammable = mayReply && focused ? canSpam(focused) : false;
-  const pageCommands = useMemo(() => (title === null ? null : itemCommands(title, senderName, isSpam, unclaimed, spammable, mayReply)), [title, senderName, isSpam, unclaimed, spammable, mayReply]);
+  const pageCommands = useMemo(() => (title === null ? null : itemCommands(title, senderName, isSpam, unclaimed, spammable, mayReply, canPrice, canFix)), [title, senderName, isSpam, unclaimed, spammable, mayReply, canPrice, canFix]);
   useRegisterPageCommands(pageCommands, (id) => {
     if (id === "reply" || id === "note") write(id);
+    else if (id === "price" || id === "fix") openBasis(id);
     else if (id === "take") take();
     else if (id === "spam" && focused) setSpam(focused, !focused.spam);
   });
@@ -374,7 +409,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
                   nowIso={data.nowIso}
                   verdict={messageId !== undefined && focused.stored ? `Not sent to ${focused.stored.email}` : undefined}
                   action={
-                    messageId !== undefined && mayReply && (
+                    e.kind === "message" && e.state === "priced" && focused.stored ? changeLink(focused.stored.projectId) : messageId !== undefined && mayReply && (
                       <Button onClick={() => resend(messageId)} disabled={saving}>
                         Try again
                       </Button>
@@ -385,14 +420,18 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
               if (e.id !== focused.messageId || e.kind !== "message" || e.crew || focused.answered || focused.spam) return entry;
               return (
                 <div key={e.id} className="pf-focus-msg">
-                  <Entry entry={e} nowIso={data.nowIso} />
+                  <Entry entry={e} nowIso={data.nowIso} action={e.state === "priced" && focused.stored && changeLink(focused.stored.projectId)} />
                   <div className="pf-keys">
-                    {canBasis && (
-                      <>
+                    {canPrice &&
+                      (focused.stored ? (
+                        <button type="button" className="k" onClick={() => openBasis("price")}>
+                          <Kbd k="P" flash={flash.P} />
+                          Price this
+                        </button>
+                      ) : (
                         <BasisMenu kind="price" lines={thread.basis} open={basisMenu === "price"} onOpenChange={(o) => setBasisMenu(o ? "price" : null)} onPick={(l) => applyBasis("price", l)} flash={flash.P} />
-                        <BasisMenu kind="fix" lines={thread.basis} open={basisMenu === "fix"} onOpenChange={(o) => setBasisMenu(o ? "fix" : null)} onPick={(l) => applyBasis("fix", l)} flash={flash.F} />
-                      </>
-                    )}
+                      ))}
+                    {canFix && <BasisMenu kind="fix" lines={signed ? [...new Set(signed.lines.map((l) => l.label))] : thread.basis} open={basisMenu === "fix"} onOpenChange={(o) => setBasisMenu(o ? "fix" : null)} onPick={(l) => applyBasis("fix", l)} flash={flash.F} />}
                     {mayReply && (
                       <button type="button" className="k" onClick={() => write("reply")}>
                         <Kbd k="R" flash={flash.R} />
@@ -441,18 +480,44 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
         </section>
         )}
       </SidePanel>
+      {pricing && (
+        <ChangeForm
+          key={pricing.key}
+          projectId={pricing.about.projectId}
+          them={pricing.about.name}
+          lines={pricing.about.signed.lines}
+          ends={pricing.about.signed.ends}
+          message={{ id: pricing.about.messageId, body: pricing.about.body }}
+          open={pricing.open}
+          onOpenChange={(open) => setPricing((p) => p && { ...p, open })}
+          onSaved={(done) => {
+            // the next one starts empty, even about the same message
+            setPricing((p) => p && { ...p, open: false, key: p.key + 1 });
+            changeSaved(done);
+          }}
+        />
+      )}
     </div>
   );
 }
 
+/** A priced message's change is on its client's page: a draft to go on with, or what became of it. */
+const changeLink = (projectId: string) => (
+  <ButtonLink tone="ghost" href={`/admin/clients/${projectId}`}>
+    Open client
+  </ButtonLink>
+);
+
 /** Only a request can be spam: not a project we added by hand, nor a client writing from /c. */
 const canSpam = (item: InboxItem) => item.spam || !item.stored || (item.stored.requestId !== null && item.kind === "request");
 
-function itemCommands(group: string, sender: string, spam: boolean, unclaimed: boolean, spammable: boolean, mayReply: boolean): PageCommands {
+function itemCommands(group: string, sender: string, spam: boolean, unclaimed: boolean, spammable: boolean, mayReply: boolean, canPrice: boolean, canFix: boolean): PageCommands {
   const command = (id: string, label: string, lead: CommandLead, keys?: string[]): Command => ({ id: `page-${id}`, group, label, lead, keys, run: { kind: "page", id } });
   if (spam && !mayReply) return { group, hides: [], commands: [] };
   if (spam) return { group, hides: [], commands: [command("spam", "Not spam", { kind: "icon", name: "inbox" })] };
   const commands = [...(mayReply ? [command("reply", `Reply to ${firstName(sender)}`, { kind: "icon", name: "mail" }, ["R"])] : []), command("note", "Crew note", { kind: "icon", name: "file" }, ["N"])];
+  if (canPrice) commands.push(command("price", "Price this", { kind: "icon", name: "decision" }, ["P"]));
+  if (canFix) commands.push(command("fix", "Fix, no charge", { kind: "icon", name: "check" }, ["F"]));
   if (unclaimed) commands.push(command("take", "Take it", { kind: "icon", name: "user" }, ["I"]));
   if (spammable) commands.push(command("spam", "Mark as spam", { kind: "icon", name: "close" }));
   return { group, hides: [], commands };

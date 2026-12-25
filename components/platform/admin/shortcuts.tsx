@@ -37,6 +37,7 @@ const columns: { title: string; keys: [string, ...string[]][] }[][] = [
         ["Set owner", "A"],
         ["Switch whose move it is", "B"],
         ["Favorite", "F"],
+        ["List or board", "V"],
         ["Display options", "⇧", "V"],
       ],
     },
@@ -62,9 +63,68 @@ const columns: { title: string; keys: [string, ...string[]][] }[][] = [
       ],
     },
     {
+      title: "On referrals",
+      keys: [
+        ["Add referrer", "C"],
+        ["Record a payout", "P"],
+        ["Tag a request", "T"],
+        ["Edit referrer", "E"],
+      ],
+    },
+    {
+      title: "On jobs",
+      keys: [
+        ["Peek", "Space"],
+        ["Pick several", "X"],
+        ["Send again", "R"],
+        ["Dismiss", "D"],
+      ],
+    },
+    {
+      title: "In Applications",
+      keys: [
+        ["Open, close an application", "Space"],
+        ["Write to them", "R"],
+        ["Note for the crew", "N"],
+        ["Set step", "S"],
+        ["Take the application", "I"],
+        ["Give the application to", "A"],
+      ],
+    },
+    {
+      title: "In Decisions",
+      keys: [
+        ["New decision", "C"],
+        ["Edit an open one", "E"],
+        ["Decide", "D"],
+        ["Comment", "M"],
+      ],
+    },
+    {
+      title: "In Broadcasts",
+      keys: [
+        ["New broadcast", "C"],
+        ["Preview, back to writing", "P"],
+        ["Send yourself a test", "T"],
+      ],
+    },
+    {
+      title: "In Social",
+      keys: [
+        ["New post", "C"],
+        ["Another column", "←", "→"],
+        ["Approve a post", "A"],
+        ["Copy the words", "W"],
+        ["Copy the link", "L"],
+        ["Open the channel", "O"],
+        ["Mark as posted", "P"],
+      ],
+    },
+    {
       title: "On a client",
       keys: [
         ["Post update", "U"],
+        ["Write the handover", "H"],
         ["Details", "]"],
         ["Approve the agent's turn", "A"],
         ["Favorite", "F"],
@@ -74,12 +134,12 @@ const columns: { title: string; keys: [string, ...string[]][] }[][] = [
 ];
 
 /** Keys that do nothing for someone who may not do what they do. */
-const takes: Partial<Record<string, Ability>> = { "New request": "projects", "Take it": "projects", "Set owner": "projects", "Switch whose move it is": "projects", Reply: "clients", Send: "clients", Invoices: "money", "New invoice": "money", "Record a payment": "money", "Edit a draft": "money" };
+const takes: Partial<Record<string, Ability | "people">> = { Broadcasts: "clients", "New broadcast": "clients", "Preview, back to writing": "clients", "Send yourself a test": "clients", "Approve a post": "people", Analytics: "money", "Pick several": "people", "Send again": "people", Dismiss: "people", "Price this": "money", "Fix, no charge": "clients", "New request": "projects", "Take it": "projects", "Set owner": "projects", "Switch whose move it is": "projects", Reply: "clients", Send: "clients", Invoices: "money", "New invoice": "money", "Record a payment": "money", "Edit a draft": "money", "Post update": "clients", "Write the handover": "clients", Referrals: "money", "Add referrer": "money", "Record a payout": "money", "Tag a request": "money", "Edit referrer": "money", "Write to them": "clients", "Set step": "clients", "Take the application": "clients", "Give the application to": "clients" };
 
 /** Every key, by where it works (?). Mounted once, in the /admin layout. */
 export function Shortcuts() {
   const [open, setOpen] = useState(false);
-  const mine: Record<Ability, boolean> = { projects: useMay("projects"), clients: useMay("clients"), money: useMay("money") };
+  const mine: Record<Ability | "people", boolean> = { people: useMay("people"), projects: useMay("projects"), clients: useMay("clients"), money: useMay("money") };
   const popup = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

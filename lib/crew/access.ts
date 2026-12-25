@@ -37,9 +37,26 @@ export function accessLine(a: Access): string {
   return `Can ${line}`;
 }
 
-/** An amount our own sentences carry: ", ₹5,80,000 a month", " at ₹90,000". */
+/** An amount our own sentences carry: ", ₹5,80,000 a month", " at ₹90,000". Typed words need `withoutTypedAmounts`. */
 const AMOUNT = /,?(?: (?:at|for|of))? ?₹[\d,]+(?:\.\d+)?(?: a month)?/g;
 export const withoutAmounts = (text: string) => text.replace(AMOUNT, "");
+
+// An amount as a person types one: "Rs. 4,50,000", "INR 4.5 lakh", "₹450k", "4-5 lakh", "4,50,000/-". Without a currency,
+// only lakh, crore and cr make a number money: "450k visits" and "a 10 L tank" are not.
+const GAP = String.raw`[ \t\u00a0\u202f]*`;
+const CURRENCY = String.raw`(?:₹|(?<![a-z])(?:rupees?|rs\.?|inr))(?:${GAP}:)?${GAP}`;
+const NUMBER = String.raw`\d+(?:,\d+)*(?:\.\d+)?`;
+const BIG = String.raw`${GAP}(?:lakhs?|lacs?|crores?|cr)(?![a-z0-9])`;
+const UNIT = String.raw`(?:${BIG}|${GAP}[kl](?![a-z0-9]))`;
+// the second half of a range, where it can only be money too: "-5,000", " to ₹5,000", " to 5 lakh", " to 600", but not " to 5 people"
+const PLAIN = String.raw`(?:\d{3,}(?:\.\d+)?|\d+(?!${GAP}[a-z])|\d+(?= (?:a|per) month))(?![-/.,]?\d)`;
+const UP_TO = String.raw`(?:[-–](?:${CURRENCY})?${NUMBER}${UNIT}?|${GAP}(?:[-–]|to)${GAP}(?:${CURRENCY}${NUMBER}${UNIT}?|${NUMBER}${UNIT}|\d+(?:,\d+)+|${PLAIN}))`;
+const TYPED = new RegExp(
+  String.raw`,?(?: (?:at|for|of))? ?(?:${CURRENCY}${NUMBER}${UNIT}?${UP_TO}?(?:${GAP}/-)?|(?<![\d.,\-/a-z])${NUMBER}(?:(?:[-–]| to )${NUMBER})?(?:${BIG}|${GAP}/-|${GAP}(?:rupees?|inr)(?![a-z0-9])(?!${GAP}(?:\d{3}|\d+,\d))))(?: a month| per month|/month)?`,
+  "gi",
+);
+/** For words someone in the crew typed, on their own or inside one of our sentences. A pattern can't catch every way to write a price. */
+export const withoutTypedAmounts = (text: string) => text.replace(TYPED, "");
 
 /** `value` with every amount gone: text loses them, and a number kept under a name ending in Paise becomes 0. For the drawn fixtures. */
 export function withoutMoney<T>(value: T): T {

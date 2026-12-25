@@ -1,0 +1,93 @@
+/* Changes: the form's line picker, the Client page's list, and the client's side of one (/c/<project>/changes) */
+.pf-ch-basis .sel {
+  max-width: 100%;
+}
+.pf-ch-basis .selv {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-ch-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 640px;
+}
+.pf-ch-list {
+  max-width: 640px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.pf-ch-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px 10px;
+  align-items: start;
+  font-size: var(--text-base);
+  line-height: 20px;
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.pf-ch-list li > .sg {
+  margin-top: 3px;
+}
+.pf-ch-title,
+.pf-ch-list .mono {
+  color: var(--color-ink-1);
+}
+.pf-ch-list .dim {
+  color: var(--color-ink-3);
+}
+.pf-ch-do {
+  grid-column: 2 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+/* a ghost button has no box, so its words line up with the text above */
+.pf-ch-do > .btn[data-tone="ghost"]:first-child {
+  margin-left: -10px;
+}
+/* C7 for a stored change */
+.pf-ch-page .mb {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.pf-ch-standing {
+  margin-top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-md);
+  color: var(--color-ink-2);
+}
+.pf-ch-answer {
+  margin-top: 28px;
+}
+.pf-ch-answer .pf-c-text {
+  margin-top: 12px;
+}
+/* with three buttons the form's error takes a line of its own above them */
+.pf-form-foot:has(> .btn:nth-child(4)) {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.pf-form-foot:has(> .btn:nth-child(4)) p {
+  flex-basis: 100%;
+}
+.pf-form-foot:has(> .btn:nth-child(4)) p:has(> .dim:empty) {
+  display: none;
+}
+/* what became of a priced message, with the way to it beside the words */
+.pf .msg[data-pf="Message"][data-state="priced"] .mv {
+  flex-wrap: wrap;
+}
+/* a long title in the client's list takes two lines */
+.pf-ch-page .lk .lkl {
+  line-height: 20px;
+}

@@ -134,6 +134,42 @@ describe("the Inbox on Postgres", () => {
     assert.deepEqual([now?.ownerId, now?.ball], ["aryan", "client"]);
   });
 
+  test("replies taken back in any order leave the project as it was before the first of them", async () => {
+    const hitendra: Editor = { id: "hitendra", name: "Hitendra", initials: "HK" };
+    await db.update(crew).set({ email: "hitendra@blank.test" }).where(eq(crew.id, "hitendra"));
+    const people = [aryan, mayank, hitendra];
+    for (const order of [[0, 1], [1, 0], [0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]) {
+      const n = order.join("");
+      const r = await ask("Dev Rao", `dev${n}@north.in`, `North ${n}`, "A site");
+      const sent: { messageId: number; by: Editor }[] = [];
+      for (const by of people.slice(0, order.length)) {
+        const { messageId } = await h.run(replyToClient({ projectId: r.projectId, body: "Hello", after: sent.at(-1)?.messageId ?? null, by, now: at(10 + sent.length) }));
+        sent.push({ messageId, by });
+      }
+      for (const [i, which] of order.entries()) {
+        const reply = sent[which];
+        assert.ok(reply);
+        assert.equal((await projectOf(r.projectId))?.ball, "client", `${n}, one still stands`);
+        await h.run(undoReply({ ...reply, now: at(14 + i) }));
+      }
+      const p = await projectOf(r.projectId);
+      assert.deepEqual([p?.ownerId, p?.ball, p?.waitingSince, (await item(r.id))?.answered], [null, "us", null, false], n);
+    }
+  });
+
+  test("what someone set between two replies isn't undone with the first", async () => {
+    const r = await ask("Uma Das", "uma@reed.in", "Reed", "A site");
+    const edit = async (change: { kind: "ball"; ball: "us" } | { kind: "owner"; ownerId: string }, s: number) =>
+      h.run(editProject({ projectId: r.projectId, rev: (await projectOf(r.projectId))?.rev ?? -1, change, by: mayank, now: at(s) }));
+    const first = await h.run(replyToClient({ projectId: r.projectId, body: "Hello", after: null, by: aryan, now: at(10) }));
+    await edit({ kind: "owner", ownerId: "mayank" }, 11);
+    const second = await h.run(replyToClient({ projectId: r.projectId, body: "And", after: first.messageId, by: mayank, now: at(12) }));
+    await h.run(undoReply({ messageId: first.messageId, by: aryan, now: at(13) }));
+    await h.run(undoReply({ messageId: second.messageId, by: mayank, now: at(14) }));
+    const p = await projectOf(r.projectId);
+    assert.deepEqual([p?.ownerId, p?.ball], ["mayank", "us"]);
+  });
+
   test("a reply whose email is refused comes back as not sent, and goes to the corrected address on the next try", async () => {
     const r = await ask("Asha Pillai", "asha@typo", "Pillai Homes", "A site");
     const { messageId } = await h.run(replyToClient({ projectId: r.projectId, body: "Hello Asha", after: null, by: aryan, now: at(10) }));

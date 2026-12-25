@@ -10,6 +10,8 @@ export type ReplyProps = {
   wrote: { details: string; at: Date } | null;
   /** their proposal in /c, when that is what they asked about */
   proposalUrl: string | null;
+  /** their messages in /c, when it is about the work instead */
+  messagesUrl?: string;
 };
 
 const font = '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif';
@@ -29,7 +31,8 @@ const Lines = ({ children }: { children: string }) =>
 
 export const SUBJECT = "Your project request";
 
-export default function Reply({ body, from, wrote, proposalUrl }: ReplyProps) {
+export default function Reply({ body, from, wrote, proposalUrl, messagesUrl }: ReplyProps) {
+  const open = messagesUrl ? { label: "Open your messages", url: messagesUrl } : proposalUrl ? { label: "Open your proposal", url: proposalUrl } : null;
   return (
     <Html lang="en">
       <Head />
@@ -42,10 +45,10 @@ export default function Reply({ body, from, wrote, proposalUrl }: ReplyProps) {
           <Text style={{ ...text, marginTop: 24 }}>
             <Lines>{`${from}\nBlank Interfaces`}</Lines>
           </Text>
-          {proposalUrl && (
+          {open && (
             <Text style={{ ...text, marginTop: 24 }}>
-              <Link href={proposalUrl} style={{ color: "#000000", textDecoration: "underline" }}>
-                Open your proposal
+              <Link href={open.url} style={{ color: "#000000", textDecoration: "underline" }}>
+                {open.label}
               </Link>
             </Text>
           )}

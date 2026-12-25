@@ -10,13 +10,17 @@ const glide = { duration: table.travel, easing: spring.surface };
 /**
  * What happens to the list when its data changes. A row whose step or order changed travels to its new place and
  * the rows it passes make room; a row someone else changed pulses once (table.liveUpdate). Changing the view or
- * the Display options (`shape`) redraws the list without either: that is a different list, not news.
+ * the Display options (`shape`) redraws the list without either: that is a different list, not news. Off (`on`) while
+ * the board shows, which has its own (use-board-motion.ts).
  */
-export function useRowMotion(list: RefObject<HTMLElement | null>, rows: readonly PipelineRow[], shape: string, isMine: (row: PipelineRow) => boolean) {
+export function useRowMotion(list: RefObject<HTMLElement | null>, rows: readonly PipelineRow[], shape: string, isMine: (row: PipelineRow) => boolean, on = true) {
   const last = useRef<{ shape: string; tops: Map<string, number>; revs: Map<string, number | undefined> } | null>(null);
   useLayoutEffect(() => {
-    const el = list.current;
-    if (!el) return;
+    const el = on ? list.current : null;
+    if (!el) {
+      last.current = null;
+      return;
+    }
     const tops = new Map<string, number>();
     const parts = [...el.querySelectorAll<HTMLElement>("[data-row-id], [data-group-key]")];
     // offsetTop leaves out any transform, so a row caught mid-travel is measured where it is going
@@ -54,5 +58,5 @@ export function useRowMotion(list: RefObject<HTMLElement | null>, rows: readonly
         pseudoElement: "::after",
       });
     }
-  }, [list, rows, shape, isMine]);
+  }, [list, rows, shape, isMine, on]);
 }

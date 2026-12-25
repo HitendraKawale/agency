@@ -85,6 +85,43 @@ export const sheet = {
   radius: 20,
 } as const;
 
+/**
+ * A card dragged on the Pipeline's board (pipeline/use-card-drag.ts). The numbers are Bakai Tolondu uulu's, read from
+ * bakai.me/lab/pipeline's code on 25 Dec 2026. Times in ms, distances in px.
+ */
+export const board = {
+  /** px a mouse moves before a press lifts the card; a finger holds still for `hold` instead */
+  slop: 4,
+  touchSlop: 8,
+  hold: 220,
+  /** its shadow arrives as it leaves the board */
+  lift: 160,
+  /** it leans up to `lean` degrees, reached at `leanAt` px a second */
+  lean: 7,
+  leanAt: 1400,
+  leanSpring: { stiffness: 300, damping: 30, mass: 0.6 },
+  /** the other cards make room */
+  gap: 240,
+  /** let go: longer the further it has to go, never past `landMax` */
+  landMin: 180,
+  landMax: 320,
+  landSpeed: 2.4,
+  land: [0.25, 0.7, 0.2, 1],
+  settle: [0.19, 1, 0.22, 1],
+  /** this near an edge the board scrolls, at most `edgeSpeed` px a frame */
+  edge: 90,
+  edgeSpeed: 22,
+  /** how far outside a column still counts as over it */
+  reach: 60,
+  /** switching to the board: each column rises this long after the one before */
+  arrive: 340,
+  stagger: 40,
+  /** the tick when work starts draws, and stays this long */
+  tick: 500,
+  tickEase: [0.77, 0, 0.175, 1],
+  tickStays: 1600,
+} as const;
+
 /** The fill behind the chosen tab, sliding to the next. */
 export const tabSlide = { type: "spring", visualDuration: 0.22, bounce: 0 } as const;
 
@@ -173,6 +210,9 @@ export const motionVars = {
   "--m-copy": ms(micro.copy),
   "--m-send": ms(micro.optimisticSend),
   "--m-disclose": ms(micro.disclose),
+  "--m-board-gap": ms(board.gap),
+  "--m-board-ease": "cubic-bezier(0.23, 1, 0.32, 1)",
+  "--m-board-arrive": ms(board.arrive),
   "--m-rise": px(distance.overlayRise),
   "--m-press-scale": String(scale.press),
   "--m-pop-scale": String(scale.menuPop),

@@ -1,0 +1,186 @@
+/* Social (A11): three columns of cards, and one post's words beside where they go. */
+.pf-board {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: 12px;
+  padding: 4px 16px 48px;
+}
+.pf-board > section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pf-board h2 {
+  position: sticky;
+  top: -4px;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 8px;
+  background: var(--color-surface);
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+}
+.pf-board h2 > span:last-child {
+  font-weight: var(--font-weight-normal);
+  color: var(--color-ink-3);
+}
+.pf-post {
+  position: relative;
+  border-radius: var(--radius-md);
+  background: var(--color-raised);
+  scroll-margin: 44px 0 16px;
+}
+.pf-post[data-focused="true"] {
+  background: var(--color-raised-hover);
+}
+@media (hover: hover) {
+  .pf-post:hover {
+    background: var(--color-raised-hover);
+  }
+}
+.pf-post > a {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: inherit;
+  color: var(--color-ink-1);
+  text-decoration: none;
+  font-size: var(--text-base);
+  line-height: 1.45;
+}
+.pf .pf-post > a:focus-visible {
+  border-radius: var(--radius-md);
+}
+.pf-post > .ib {
+  position: absolute;
+  right: 8px;
+  bottom: 9px;
+}
+.pf-post-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pf-post-top strong {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+}
+.pf-post-top > span {
+  color: var(--color-ink-3);
+}
+.pf-post-top > span[data-late] {
+  color: var(--color-state-attention);
+}
+.pf-post-words {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  color: var(--color-ink-2);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.pf-post-words[data-none] {
+  color: var(--color-ink-3);
+}
+.pf-post-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 20px;
+  padding-right: 32px;
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+/* no room for three across: one under the other, in the order a post moves through them */
+@media (max-width: 899px) {
+  .pf-board {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+
+.pf-social .pf-head h1 {
+  margin-right: 0;
+}
+.pf .pf-social .pf-social-body {
+  padding-top: 12px;
+}
+@container client-page (min-width: 680px) {
+  .pf .pf-social .pf-social-body {
+    padding-right: max(40px, 100% - 720px);
+  }
+}
+.pf-social-count {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  min-height: 28px;
+}
+.pf-social-count [data-over] {
+  color: var(--color-state-attention);
+}
+.pf-social-words {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ink-1);
+  font: 400 var(--text-md) / 1.65 var(--font-sans);
+  letter-spacing: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+textarea.pf-social-words {
+  min-height: 280px;
+  field-sizing: content;
+  resize: none;
+}
+.pf textarea.pf-social-words:focus-visible {
+  outline: 0;
+}
+.pf-social-link {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-tint);
+  font: 400 var(--text-sm) / 1.7 var(--font-mono);
+  letter-spacing: 0;
+  color: var(--color-ink-1);
+  overflow-wrap: anywhere;
+}
+.pf-social-link span {
+  display: block;
+  color: var(--color-ink-3);
+}
+@media (max-width: 1199px) {
+  textarea.pf-social-words {
+    min-height: 180px;
+  }
+}
+/* a phone keeps the one next step up here; the menu has the rest, and there are no keys */
+@media (max-width: 767px) {
+  .pf-social .pf-head a.btn,
+  .pf-social .bk {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  textarea.pf-social-words {
+    font-size: 16px;
+  }
+}

@@ -14,16 +14,16 @@ export const isGroup = (i: NavItem): i is NavGroup => "items" in i;
  * Referrals, Outreach (Broadcasts, Social), Site (Content, Applications), Decisions, Analytics, System (Jobs,
  * Checks), and Settings at the bottom.
  */
-export const adminNav: NavItem[] = [
+const plan: NavItem[] = [
   { slug: "inbox", label: "Inbox", icon: "inbox", key: "i" },
   { slug: "pipeline", label: "Pipeline", icon: "pipeline", key: "p" },
   { slug: "invoices", label: "Invoices", icon: "invoice", key: "v", takes: "money" },
-  { slug: "referrals", label: "Referrals", icon: "referral", key: "r" },
+  { slug: "referrals", label: "Referrals", icon: "referral", key: "r", takes: "money" },
   {
     id: "outreach",
     label: "Outreach",
     items: [
-      { slug: "broadcasts", label: "Broadcasts", icon: "broadcast", key: "b" },
+      { slug: "broadcasts", label: "Broadcasts", icon: "broadcast", key: "b", takes: "clients" },
       { slug: "social", label: "Social", icon: "social", key: "s" },
     ],
   },
@@ -36,7 +36,7 @@ export const adminNav: NavItem[] = [
     ],
   },
   { slug: "decisions", label: "Decisions", icon: "decision", key: "d" },
-  { slug: "analytics", label: "Analytics", icon: "analytics", key: "n" },
+  { slug: "analytics", label: "Analytics", icon: "analytics", key: "n", takes: "money" },
   {
     id: "system",
     label: "System",
@@ -46,6 +46,15 @@ export const adminNav: NavItem[] = [
     ],
   },
 ];
+
+/** Pages that aren't built yet: they are in the plan above, and nowhere on the screen. Take one out when it works. */
+const unbuilt = new Set(["content"]);
+
+export const adminNav: NavItem[] = plan.flatMap((i): NavItem[] => {
+  if (!isGroup(i)) return unbuilt.has(i.slug) ? [] : [i];
+  const items = i.items.filter((e) => !unbuilt.has(e.slug));
+  return items.length ? [{ ...i, items }] : [];
+});
 
 export const settingsNav: NavEntry = { slug: "settings", label: "Settings", icon: "settings", key: "e" };
 

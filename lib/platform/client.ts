@@ -2,12 +2,15 @@
 // it is. Overview answers three things in order: what is waiting and on whom, where the phases stand, and
 // what was said last. Proposal, Work and Money are the other tabs.
 import type { GlyphState } from "@/components/platform/status-glyph";
+import type { ChangePress } from "@/lib/changes/change";
+import type { HandoverPress } from "@/lib/handover/handover";
 import type { LifecycleEntry, LifecycleStepId } from "@/lib/platform/lifecycle";
 import type { ActivityEntry } from "@/lib/platform/pipeline";
 import type { EstimateInputs } from "@/lib/platform/estimate";
 import type { ClientMoney } from "@/lib/platform/money";
 import type { ProjectScope } from "@/lib/platform/scope";
 import type { Issue } from "@/lib/platform/work";
+import type { Work } from "@/lib/work/plan";
 
 export const clientTabs = [
   { id: "overview", label: "Overview" },
@@ -25,7 +28,18 @@ export function parseClientTab(v: string | string[] | undefined): ClientTab {
  * A card's one action: a link somewhere, or something the crew sends (a nudge, a resent price) that shows
  * `sent` once the server has it.
  */
-export type WaitingAction = { label: string; href: string } | { label: string; sent: string };
+export type WaitingAction = { label: string; href: string } | { label: string; sent: string } | { label: string; act: WorkAct } | { label: string; change: ChangePress } | { label: string; quiet: QuietPress } | { label: string; handover: HandoverPress };
+
+/** On a card about a quiet client (lib/chase): write to them now, send a failed warning again, or stop the clock. */
+export type QuietPress = "nudge" | "resend" | "hold";
+
+/** What a card about the work does when it is pressed (lib/work/write.ts); the Client page runs it. */
+export type WorkAct =
+  | { kind: "start" }
+  | { kind: "ask"; phaseId: string }
+  | { kind: "approved"; phaseId: string }
+  | { kind: "received" | "missing"; needId: string }
+  | { kind: "resend"; what: { updateId: number } | { phaseId: string } };
 
 export type WaitingItem = {
   id: string;
@@ -36,10 +50,12 @@ export type WaitingItem = {
   body: string;
   /** none for someone who may not go where it leads */
   action?: WaitingAction;
+  /** the other answer, where there are two */
+  other?: WaitingAction;
 };
 
 /** `who` marks a milestone that depends on the client ("yours"), or one that is done. */
-export type Milestone = { label: string; dateIso: string; who: "ours" | "yours" | "done" };
+export type Milestone = { label: string; dateIso: string | null; who: "ours" | "yours" | "done" };
 
 export type Phase = {
   name: string;
@@ -100,7 +116,7 @@ export type ClientOverview = {
   statusLine?: string;
   onClient: WaitingItem[];
   onUs: WaitingItem[];
-  /** the nine steps, in order */
+  /** the ten steps, in order */
   lifecycle: LifecycleEntry[];
   /** the services and non-negotiables this project gets, point by point (Proposal tab) */
   scope: ProjectScope;
@@ -114,6 +130,8 @@ export type ClientOverview = {
   /** the proposal line in the properties column, when the Overview knows more than the Pipeline row */
   proposal?: string;
   update?: ProjectUpdate;
+  /** a stored project's phases, needs and updates, once its proposal is signed (lib/work); the fixtures' are drawn above */
+  work?: Work;
   /** money in paise, GST included, once something has been invoiced */
   paid?: { paidPaise: number; totalPaise: number };
   /** invoices, what is still to invoice and maintenance (Money tab) */

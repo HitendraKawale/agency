@@ -61,6 +61,21 @@ describe("what can be invoiced", () => {
   });
 });
 
+describe("a change they accepted", () => {
+  const changes = [{ id: 7, title: "Hindi on the booking flow", basis: "Version 3, Booking flow: English only", pricePaise: 42_000_00, answeredBy: "Dr. Priya Shetty", answeredIso: "2026-12-03" }];
+  const monthly = { ...agreed, plan: "monthly" as const, changes, content: { ...content, monthly: { pricePaise: 1_60_000_00, days: 12, months: 4 } } };
+  it("is billed once on either plan, after what the proposal says, and moves none of it", () => {
+    assert.deepEqual(billables({ ...agreed, changes }, []).map((b) => [b.paymentId, b.amountPaise]), [["start", 40_000_40], ["design", 30_000_30], ["golive", 30_000_30], ["change:7", 42_000_00]]);
+    assert.deepEqual(billables({ ...agreed, changes }, ["start", "design", "golive", "change:7"]), []);
+    assert.deepEqual(billables(monthly, ["month:1"]).map((b) => [b.paymentId, b.monthly]), [["month:2", true], ["change:7", false]]);
+    assert.deepEqual(billables(monthly, ["change:7"]).map((b) => b.paymentId), ["month:1"]);
+  });
+  it("says on the invoice who accepted it, when, and which line it isn't in", () => {
+    const [bill] = billables({ ...agreed, changes }, ["start", "design", "golive"]);
+    assert.equal(bill?.note, "A change to proposal LC-02, accepted by Dr. Priya Shetty on 3 Dec 2026.\nNot covered by version 3, Booking flow: English only.");
+  });
+});
+
 describe("the sheet", () => {
   const business = { ...noBusiness, legalName: "Name Surname", address: "12 Example Road,\nPune 411000", accountName: "NAME SURNAME", bank: "Example Bank", account: "000000000000", ifsc: "EXMP0000000" };
   const billing = { ...noBilling, name: "Lumen Clinics Pvt. Ltd.", address: "14 Example Road, Bengaluru" };

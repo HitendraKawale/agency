@@ -14,6 +14,14 @@ import { inboxData } from "@/lib/server/inbox";
 import { projectBooks } from "@/lib/server/invoices";
 import { pipelineData } from "@/lib/server/pipeline";
 import { run } from "@/lib/server/runtime";
+import { projectWork } from "@/lib/server/work";
+import { withChanges } from "@/lib/changes/change";
+import { firstName } from "@/lib/platform/format";
+import { projectChanges } from "@/lib/server/changes";
+import { projectCosts } from "@/lib/server/costs";
+import { projectHandover } from "@/lib/server/handover";
+import { withHandover } from "@/lib/handover/handover";
+import { allApproved, asUpdate, statusLine, timeline } from "@/lib/work/plan";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -51,15 +59,27 @@ export default async function Client({ params, searchParams }: Props) {
   }
   const whole = clientFixture(row, data.todayIso);
   const drawn = priced ? whole : { ...withoutMoney(whole), money: undefined, estimate: undefined, paid: undefined };
-  // the fixtures' cards and money are drawn; a stored project's come from its Inbox item, whose move it is and its invoices
-  const [inbox, stored] = data.live ? await Promise.all([inboxData(), projectBooks(row.id)]) : [null, null];
+  // the fixtures' cards, phases and money are drawn; a stored project's come from its Inbox item, whose move it is, its work and its invoices
+  const [inbox, stored, work, changes, costs, handover] = data.live ? await Promise.all([inboxData(), projectBooks(row.id), projectWork(row.id), projectChanges(row.id), projectCosts(row.id), projectHandover(row.id)]) : [null, null, null, null, null, null];
   const books = priced ? stored : null;
   const money = books && storedMoney(books.invoices, books.toBill.billables);
   const totals = money?.invoices.length ? moneySummary(money, data.todayIso) : null;
   const overview = data.live
     ? {
         ...drawn,
-        ...waitingOn(row, inbox?.items.find((i) => i.id === row.id), books?.invoices ?? [], data.todayIso, priced),
+        ...waitingOn(row, inbox?.items.find((i) => i.id === row.id), books?.invoices ?? [], data.todayIso, priced, work, changes?.changes, handover),
+        lifecycle: withHandover(
+          withChanges(drawn.lifecycle, changes?.changes ?? [], firstName(row.contact.name)),
+          { sentIso: handover?.handover?.sentIso ?? null, openedIso: handover?.handover?.openedIso ?? null, finished: work !== null && allApproved(work), paused: row.step === "paused" },
+          firstName(row.contact.name),
+        ),
+        ...(work && {
+          work,
+          headline: work.title || drawn.headline,
+          statusLine: row.step === "active" ? (statusLine(work) ?? undefined) : undefined,
+          phases: timeline(work, firstName(row.contact.name)),
+          update: work.updates[0] && asUpdate(work.updates[0]),
+        }),
         money: money ?? undefined,
         paid: totals ? { paidPaise: totals.paidPaise, totalPaise: totals.totalPaise } : undefined,
       }
@@ -70,9 +90,12 @@ export default async function Client({ params, searchParams }: Props) {
       overview={overview}
       owner={owner}
       me={data.crew.find((c) => c.id === me.id)}
+      changes={changes}
+      costs={costs}
+      handover={handover}
       bill={books && { toBill: books.toBill, billing: books.billing }}
       // their page is built around the proposal and the invoices, so without prices there is none to show (lib/server/portal.ts)
-      theirPage={priced || (!row.proposal && !stored?.invoices.length)}
+      theirPage={priced || (!row.proposal && !stored?.invoices.length && !costs?.any)}
       tab={tab}
       todayIso={data.todayIso}
       live={data.live}

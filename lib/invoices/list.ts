@@ -86,14 +86,20 @@ export function clientLabel(i: InvoiceRecord): string {
   return `${i.number}, ${what}`;
 }
 
+/** What they'd pay with their TDS taken off, when we know they hold it. */
+export function tdsLine(i: InvoiceRecord): string | null {
+  const tds = tdsLeft(i);
+  return tds ? `If you deduct ${i.tdsPct}% TDS, pay ${formatRupees(owed(i) - tds)} and send us the certificate.` : null;
+}
+
 /** What is due on it and when, to the client: "₹1,00,000 left of ₹2,32,000, due 31 Dec." With their TDS taken off when we know they hold it. */
 export function payLine(i: InvoiceRecord): string {
   const left = owed(i);
-  const tds = tdsLeft(i);
+  const tds = tdsLine(i);
   const due = i.dueIso ? shortDate(i.dueIso) : "";
   return [
     `${formatRupees(left)}${i.state === "part" || i.receivedPaise + i.tdsPaise > 0 ? ` left of ${formatRupees(i.totalPaise - i.creditedPaise)}` : ""}, ${i.state === "overdue" ? `was due ${due}` : `due ${due}`}.`,
-    ...(tds ? [`If you deduct ${i.tdsPct}% TDS, pay ${formatRupees(left - tds)} and send us the certificate.`] : []),
+    ...(tds ? [tds] : []),
   ].join(" ");
 }
 

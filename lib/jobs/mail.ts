@@ -13,7 +13,7 @@ export class MailFailed extends Schema.TaggedError<MailFailed>()("MailFailed", {
 }) {}
 
 /** Resend's own field names. `reply_to` is where an answer goes when it isn't `from`; an attachment's content is base64. */
-export type Email = { from: string; to: string[]; cc?: string[]; reply_to?: string; subject: string; html: string; text: string; attachments?: { filename: string; content: string }[] };
+export type Email = { from: string; to: string[]; cc?: string[]; reply_to?: string; subject: string; html: string; text: string; attachments?: { filename: string; content: string }[]; headers?: Record<string, string> };
 
 export class Mailer extends Context.Service<
   Mailer,

@@ -9,6 +9,9 @@ import type { InvoiceState, PaymentMethod, TdsRate } from "./status";
 /** Whether an email went: `failed` has been given up on until someone presses Try again. */
 export type EmailState = "sending" | "sent" | "failed";
 
+/** An email that said it is unpaid, and the day it was for. */
+export type Reminder = { onIso: string; email: EmailState };
+
 /** Who did something: a crew member. */
 export type Person = { name: string; initials: string };
 
@@ -58,6 +61,8 @@ export type InvoiceRecord = {
   credits: CreditRecord[];
   payments: PaymentRecord[];
   email: EmailState | null;
+  /** the emails since that said it is unpaid, oldest first (./remind.ts); the fixtures have none */
+  reminders?: Reminder[];
 };
 
 /** The facts of a document that isn't issued yet, from the details as they are now. */

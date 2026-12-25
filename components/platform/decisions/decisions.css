@@ -1,0 +1,297 @@
+/* Decisions: the list (decisions-view.tsx) and one on its white page (decision-view.tsx). The page is the invoice sheet's
+   look (.pf-sheet in shell.css) at a size for reading: an invoice is a picture of its PDF, and this has none. */
+.pf-dec-cols,
+.pf .pf-dec-row {
+  --dec-state: 84px;
+  --dec-said: 104px;
+  --dec-crew: 72px;
+}
+.pf-dec-cols {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 28px;
+  padding: 0 20px 0 24px;
+  background: var(--color-surface);
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.pf-decisions .gh {
+  top: 28px;
+}
+.pf .pf-dec-row {
+  color: inherit;
+  text-decoration: none;
+  scroll-margin-top: 64px;
+}
+.pf-decisions :is(.state, .said, .crew) {
+  flex: none;
+}
+.pf-decisions .state {
+  width: var(--dec-state);
+}
+.pf-decisions .said {
+  width: var(--dec-said);
+}
+.pf-decisions .crew {
+  display: flex;
+  gap: 4px;
+  width: var(--dec-crew);
+}
+.pf-dec-cols .when {
+  width: 60px;
+  text-align: right;
+}
+.pf-dec-row :is(.state, .said) {
+  color: var(--color-ink-2);
+}
+.pf-dec-row [data-none] {
+  color: var(--color-ink-3);
+}
+@media (max-width: 1099px) {
+  .pf-decisions :is(.said, .crew) {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .pf-dec-cols,
+  .pf-decisions .state {
+    display: none;
+  }
+  .pf-decisions .gh {
+    top: 0;
+  }
+  .pf .pf-dec-row .lrt {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+
+/* one decision */
+.pf-dec {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.pf-dec .pf-head h1 {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-dec .pf-head .btn {
+  flex: none;
+}
+.pf-dec-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: 8px;
+  font-size: var(--text-base);
+  color: var(--color-ink-2);
+}
+.pf-dec-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 24px 48px;
+}
+.pf-dec-sheet {
+  display: flex;
+  flex-direction: column;
+  width: min(680px, 100%);
+  min-height: min(880px, calc(100dvh - 120px));
+  margin: 0 auto;
+  padding: 28px 32px 32px;
+  border-radius: var(--radius-sm);
+  background: var(--color-sheet);
+  color: var(--color-paper-ink);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+  font: 400 13px / 1.7 var(--font-mono);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.pf-dec-sheet > svg {
+  width: 104px;
+  height: 24px;
+  fill: currentColor;
+}
+.pf-dec-sheet a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.pf-dec-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 24px;
+  margin-top: 48px;
+}
+.pf-dec-sheet h2 {
+  margin-top: 24px;
+  font: inherit;
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.pf-dec-sheet section {
+  margin-top: 28px;
+}
+.pf-dec-sheet :is(h3, label) {
+  display: block;
+  margin-bottom: 4px;
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+}
+.pf-dec-sheet section p {
+  white-space: pre-wrap;
+}
+.pf-dec-sheet .none {
+  color: color-mix(in srgb, currentColor 62%, transparent);
+}
+/* writing: the same page with fields where the words are, and an input's edge so they can be found */
+.pf-dec-sheet :is(textarea, .sel) {
+  border: 1px solid color-mix(in srgb, var(--color-paper-ink) 45%, transparent);
+  border-radius: var(--radius-sm);
+}
+.pf-dec-sheet textarea {
+  display: block;
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding: 8px 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  resize: none;
+  field-sizing: content;
+  min-height: 92px;
+}
+.pf-dec-sheet textarea:focus-visible {
+  outline: 2px solid var(--color-paper-ink);
+  outline-offset: 0;
+}
+.pf-dec-sheet textarea[data-title] {
+  min-height: 0;
+  margin-top: 22px;
+  font-size: 24px;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+}
+.pf-dec-about {
+  margin-top: 40px;
+}
+.pf-dec-error {
+  padding: 0 24px 8px;
+  font-size: var(--text-base);
+  color: var(--color-ink-1);
+}
+
+/* the crew's comments, beside it */
+.pf-dec-talk {
+  flex: none;
+  width: 380px;
+  margin: 8px;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-lg);
+  background: var(--color-overlay);
+  overflow: hidden;
+}
+.pf-dec-talk > h2 {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 20px;
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+.pf-dec-talk > h2 span {
+  font-weight: var(--font-weight-normal);
+  color: var(--color-ink-3);
+}
+.pf-dec-said {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.pf-dec-said > .dim {
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+.pf-dec-write {
+  flex: none;
+  padding: 12px 16px 16px;
+}
+/* with no room for both, they go under it and the two scroll as one */
+@media (max-width: 1199px) {
+  .pf-dec {
+    display: block;
+    overflow-y: auto;
+  }
+  .pf-dec .pf-page {
+    display: block;
+  }
+  .pf-dec .pf-head {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    background: var(--color-surface);
+    overflow: visible;
+  }
+  .pf-dec-scroll {
+    overflow: visible;
+    padding-bottom: 16px;
+  }
+  .pf-dec-sheet {
+    min-height: 0;
+  }
+  .pf-dec-talk {
+    width: auto;
+    max-width: 680px;
+    margin: 0 auto 24px;
+  }
+  .pf-dec-said {
+    overflow: visible;
+  }
+}
+@media (max-width: 767px) {
+  .pf-dec .pf-head :is(.pf-crumb, .pf-crumb-sep, .bk) {
+    display: none;
+  }
+  .pf-dec-scroll {
+    padding: 4px 8px 12px;
+  }
+  .pf-dec-sheet {
+    padding: 20px 20px 28px;
+  }
+  .pf-dec-meta {
+    flex-direction: column;
+    margin-top: 32px;
+  }
+  .pf-dec-sheet :is(h2, textarea[data-title]) {
+    font-size: 20px;
+  }
+  .pf-dec-talk {
+    margin: 0 8px 16px;
+  }
+  /* 16px, or a phone zooms in on the field */
+  .pf-dec-sheet textarea:not([data-title]) {
+    font-size: 16px;
+  }
+}

@@ -1,6 +1,7 @@
-// The nine steps every project moves through, in order (Notion, "Blank Agency Customer dashboard"). The client
+// The ten steps every project moves through, in order (Notion, "Blank Agency Customer dashboard"). The client
 // sees the same steps from their side. Steps 6, 7 and 9 run alongside the rest once they start: updates keep
-// going out, the inactivity clock keeps running, and invoices follow the phases.
+// going out, the inactivity clock keeps running, and invoices follow the phases. The last is ours to take once the work is
+// done (lib/handover).
 import type { GlyphState } from "@/components/platform/status-glyph";
 import { isOpen, type OpenStep, type PipelineRow } from "@/lib/platform/pipeline";
 
@@ -10,10 +11,11 @@ export const lifecycleSteps = [
   { id: "revisions", name: "Revisions", about: "Each round is a new version, and earlier versions stay readable", clientAbout: "Ask for changes. Each round is a new version, and earlier ones stay readable" },
   { id: "accepted", name: "Accepted", about: "One version is accepted, which locks scope, price and timeline", clientAbout: "You accept one version, which fixes scope, price and dates" },
   { id: "account", name: "Client account", clientName: "Your account", about: "Their login: scope, phases, delivery dates and what waits on them", clientAbout: "This page, with everything waiting on you" },
-  { id: "updates", name: "Live updates", about: "Every phase change shows here and in their view, and emails them", clientAbout: "Every phase change shows here and comes by email" },
+  { id: "updates", name: "Live updates", about: "Every phase change shows here and in their view. At risk and late are emailed at once", clientAbout: "Every phase change shows here. If a date is at risk we email you at once" },
   { id: "changes", name: "Changes and inactivity", clientName: "Changes", about: "Changes are priced before work starts. 30 silent days pause it, 90 close it", clientAbout: "A change is priced before work starts. After 30 days without a reply work pauses, after 90 it closes" },
   { id: "maintenance", name: "Maintenance", about: "Hosting, database, email and domains, line by line, emailed monthly", clientAbout: "Hosting, database, email and domains, line by line, emailed monthly" },
   { id: "invoices", name: "Invoices", about: "Per approved phase, or once at the end, as agreed at sign-off", clientAbout: "Per approved phase, or once at the end, as agreed when you accept" },
+  { id: "handover", name: "Handover", about: "The letter, the handover doc, files, their referral link and a quote they approve", clientAbout: "A letter from us, your files and your referral link, once the work is done" },
 ] as const;
 export type LifecycleStepId = (typeof lifecycleSteps)[number]["id"];
 
@@ -29,7 +31,7 @@ export type LifecycleEntry = {
   dateIso?: string;
 };
 
-/** The 30/90-day rule: no reply for 30 days pauses a project, 90 days closes it and deletes its data. */
+/** The 30/90-day rule: no reply for 30 days pauses a project, 90 days closes it (lib/chase). Nothing is deleted. */
 export const inactivity = { pauseDays: 30, closeDays: 90 } as const;
 
 /** Where each Pipeline step sits in the lifecycle: the index of the step it is on. */
@@ -54,7 +56,7 @@ export function lifecycleFromStep(row: Pick<PipelineRow, "step" | "reached">, to
   });
 }
 
-/** "Step 6 of 9": the step the project is on, counting from 1. */
+/** "Step 6 of 10": the step the project is on, counting from 1. */
 export function lifecyclePosition(entries: readonly LifecycleEntry[]): number | null {
   const i = entries.findIndex((e) => e.state === "now");
   return i === -1 ? null : i + 1;

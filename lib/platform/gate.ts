@@ -1,6 +1,6 @@
 // /c shows the fixtures (Priya at Lumen, drawn to match the Doop frames) only in development: on a pinned
 // ?today=, or when there is no database. Everywhere else /c reads Postgres behind client sign-in
-// (lib/server/portal.ts), and the sub-pages that only fixtures fill yet (costs, changes) are not found. `clientProject`
+// (lib/server/portal.ts), and the sub-pages that only fixtures fill yet are not found. `clientProject`
 // (lib/platform/fixtures/portal.ts) checks this, so every /c page and route does.
 import { hasDatabase } from "@/lib/server/runtime";
 

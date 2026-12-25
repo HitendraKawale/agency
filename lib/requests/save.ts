@@ -11,6 +11,7 @@ import { Effect } from "effect";
 import { Db } from "@/lib/db/db";
 import { activity, client, project, request } from "@/lib/db/schema";
 import { addDays, istDate } from "@/lib/platform/format";
+import { broughtBy } from "@/lib/referrals/link";
 import { VISIT, type ContactBody } from "./body";
 
 type Answers = Pick<ContactBody, "name" | "email" | "company" | "details">;
@@ -25,6 +26,8 @@ export type SaveOptions = {
   idem?: string | null;
   /** already included in a digest (imports) */
   mailedAt?: Date | null;
+  /** the id a referrer's link left in the visitor's browser (lib/referrals/link.ts) */
+  referrerId?: string | null;
 };
 
 export const idemKey = (visit: string, a: Answers): string | null =>
@@ -81,7 +84,7 @@ const freeId = async (tx: Tx, table: typeof client | typeof project, base: strin
  */
 export async function fileProject(
   tx: Tx,
-  work: { name: string; company: string; email: string | null; details: string; source: { label: string; referrer?: string }; ownerId: string | null; at: Date },
+  work: { name: string; company: string; email: string | null; details: string; source: { label: string; referrer?: string; /** the referrer they came through (lib/referrals) */ referrerId?: string }; ownerId: string | null; at: Date },
 ) {
   const [known] = work.email
     ? await tx
@@ -106,6 +109,7 @@ export async function fileProject(
     ball: "us",
     sourceLabel: work.source.label,
     referrer: work.source.referrer,
+    referrerId: work.source.referrerId,
     dueOn: addDays(istDate(work.at), 1),
     createdAt: work.at,
   });
@@ -135,17 +139,18 @@ export const saveRequest = Effect.fn("saveRequest")(function* (
         if (first) return { ...first, saved: false };
       }
 
+      const by = await broughtBy(tx, options.referrerId, answers.email);
       const { projectId } = await fileProject(tx, {
         name: answers.name,
         company: answers.company,
         email: answers.email,
         details: answers.details,
-        source: { label: "Contact form" },
+        source: by ? { label: "Referral", referrer: by.name, referrerId: by.id } : { label: "Contact form" },
         ownerId: null,
         at,
       });
       const first = answers.name.split(/\s+/)[0] ?? answers.name;
-      await tx.insert(activity).values({ projectId, initials: initials(answers.name), text: `${first} sent a request from the contact form`, at });
+      await tx.insert(activity).values({ projectId, initials: initials(answers.name), text: by ? `${first} sent a request through ${by.name}'s link` : `${first} sent a request from the contact form`, at });
 
       const [saved] = await tx
         .insert(request)

@@ -4,7 +4,7 @@ import { activityText, applyToRow, nextState, stepActions, type ProjectState } f
 import { pipelineFixture } from "../platform/fixtures/pipeline";
 
 const now = new Date("2026-12-06T10:00:00Z");
-const open: ProjectState = { ownerId: null, ball: "us", pausedAt: null, closedAt: null, sharedAt: null };
+const open: ProjectState = { ownerId: null, ball: "us", pausedAt: null, closedAt: null, sharedAt: null, heldAt: null };
 const hitendra = { id: "hitendra", name: "Hitendra" };
 
 describe("project changes", () => {

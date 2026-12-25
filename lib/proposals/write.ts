@@ -6,13 +6,14 @@
 // project's contact, signed in with that address, and only while the project is shared and open.
 import { and, desc, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
+import { isSilent, wake } from "@/lib/chase/wake";
 import { acceptance, activity, audit, billing, client, crew, message, project, proposal, proposalVersion } from "@/lib/db/schema";
 import { firstDraft } from "@/lib/invoices/draft";
 import { enqueue, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { addDays, firstName, formatRupees, istDate } from "@/lib/platform/format";
 import type { Editor } from "@/lib/projects/edit";
 import { projectState, takenBack } from "@/lib/projects/take-back";
-import { lockProject, refused, secondsSince, transact, type Outcome } from "@/lib/projects/transact";
+import { lockProject, moveTo, refused, secondsSince, transact, type Outcome } from "@/lib/projects/transact";
 import { initials, type Tx } from "@/lib/requests/save";
 import { nextNumber, planTotal, problems, span, starter, total, usualValidity, type Content, type Plan } from "./content";
 import { readSaid, versionKey } from "./load";
@@ -115,7 +116,7 @@ export const sendProposal = Effect.fn("sendProposal")(function* (input: { projec
     const [v] = await tx.insert(proposalVersion).values({ projectId, version, content, totalPaise: total(content), validUntil: content.validUntilIso, note, sentBy: by.id, sentAt: now }).returning({ id: proposalVersion.id });
     if (!v) throw new Error("the version insert returned nothing");
     await tx.update(proposal).set({ draft: null, draftAt: null, draftRev: draftRev + 1 }).where(eq(proposal.projectId, projectId));
-    const state = { ownerId: p.ownerId ?? by.id, ball: "client" as const, valuePaise: total(content), dueOn: content.validUntilIso, sharedAt: p.sharedAt ?? now };
+    const state = { ownerId: p.ownerId ?? by.id, ...moveTo("client", now), valuePaise: total(content), dueOn: content.validUntilIso, sharedAt: p.sharedAt ?? now };
     await tx.update(project).set({ ...state, rev: p.rev + 1 }).where(eq(project.id, projectId));
     await tx.insert(activity).values({ projectId, initials: by.initials, text: `${by.name} sent version ${version} of the proposal to ${firstName(c.name)}`, at: now });
     await tx.insert(audit).values({ crewId: by.id, projectId, action: "send proposal", before: projectState(p), after: { ...projectState(state), versionId: v.id, rev: p.rev + 1 }, at: now });
@@ -173,7 +174,8 @@ async function theirs(tx: Tx, projectId: string, email: string) {
   if (!p?.sharedAt) return refused(`${projectId} isn't shared`);
   const [c] = await tx.select({ name: client.contactName, email: client.contactEmail }).from(client).where(eq(client.id, p.clientId));
   if (!c?.email || c.email.trim().toLowerCase() !== email.trim().toLowerCase()) return refused(`${projectId} isn't this client's`);
-  const done = await settled(tx, p);
+  // one we paused because they went quiet takes their answer, and starts again with it (`wake`)
+  const done = await settled(tx, (await isSilent(tx, p)) ? { ...p, pausedAt: null } : p);
   if (done) return refused(done);
   const v = await newest(tx, projectId);
   if (!v) return refused(`${projectId} has no proposal to answer`);
@@ -192,8 +194,9 @@ export const askAbout = Effect.fn("askAbout")(function* (input: { projectId: str
     const { p, contact } = found;
     const [m] = await tx.insert(message).values({ projectId, clientName: contact, kind, anchor, body, at: now }).returning({ id: message.id });
     if (!m) throw new Error("the message insert returned nothing");
-    await tx.update(project).set({ ball: "us", rev: p.rev + 1 }).where(eq(project.id, projectId));
+    await tx.update(project).set({ ...moveTo("us", now), rev: p.rev + 1 }).where(eq(project.id, projectId));
     await tx.insert(activity).values({ projectId, initials: initials(contact), text: `${firstName(contact)} ${kind === "changes" ? "asked for changes to the proposal" : "asked about the proposal"}`, quote: body.length > 280 ? `${body.slice(0, 279)}…` : body, at: now });
+    await wake(tx, p, contact, now);
     return { kind: "done", messageId: m.id };
   });
 });
@@ -241,7 +244,7 @@ export const acceptProposal = Effect.fn("acceptProposal")(function* (input: {
     const { startIso } = span(v.content);
     await tx
       .update(project)
-      .set({ ball: "us", valuePaise: planTotal(v.content, plan), dueOn: startIso && startIso > todayIso ? startIso : addDays(todayIso, 1), rev: p.rev + 1 })
+      .set({ ...moveTo("us", now), valuePaise: planTotal(v.content, plan), dueOn: startIso && startIso > todayIso ? startIso : addDays(todayIso, 1), rev: p.rev + 1 })
       .where(eq(project.id, projectId));
     await tx.insert(activity).values({
       projectId,
@@ -251,6 +254,7 @@ export const acceptProposal = Effect.fn("acceptProposal")(function* (input: {
     });
     await tx.insert(billing).values({ clientId: p.clientId, name: company, updatedAt: now }).onConflictDoNothing();
     await firstDraft(tx, projectId, now);
+    await wake(tx, p, signerName, now);
     return { kind: "done" };
   });
 });

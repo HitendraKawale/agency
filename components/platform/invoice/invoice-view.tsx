@@ -5,7 +5,7 @@ import { Popover } from "@base-ui/react/popover";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition, type ReactNode } from "react";
-import { deleteInvoiceAction, issueInvoiceAction, removePaymentAction, resendInvoiceAction } from "@/app/(platform)/admin/invoices/actions";
+import { deleteInvoiceAction, issueInvoiceAction, remindInvoiceAction, removePaymentAction, resendInvoiceAction } from "@/app/(platform)/admin/invoices/actions";
 import { useMay } from "@/components/platform/access";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
 import { pfPortal } from "@/components/platform/fonts";
@@ -23,7 +23,7 @@ import { nameOf, type EmailState, type InvoiceRecord, type PaymentRecord } from 
 import { missingFrom, type Missing } from "@/lib/invoices/sheet";
 import { isUnpaid, owed, stateLabel, tdsLabel, tdsLeft } from "@/lib/invoices/status";
 import type { Command } from "@/lib/platform/commands";
-import { agoLabel, formatRupees, shortDate } from "@/lib/platform/format";
+import { agoLabel, firstName, formatRupees, shortDate } from "@/lib/platform/format";
 import { useRegisterPageCommands } from "@/lib/platform/page-commands";
 import { activityKey, type ActivityEntry } from "@/lib/platform/pipeline";
 import { notSaved } from "@/lib/server/saved";
@@ -48,6 +48,8 @@ type Props = {
   /** false on the fixtures, which can only be read; `pdfHref` keeps their pinned day */
   live: boolean;
   pdfHref: string;
+  /** what it cost us outside and who earns on it, once it is issued */
+  outside?: ReactNode;
 };
 
 type Form = "edit" | "payer" | "payment" | "credit" | "delete";
@@ -56,7 +58,7 @@ type Form = "edit" | "payer" | "payment" | "credit" | "delete";
  * One invoice (A8): the sheet as the client gets it, and beside it who it is for, what it comes to and what has happened.
  * A draft is edited (E) and issued from here; an issued one takes payments (P) and credit notes.
  */
-export function InvoiceView({ invoice: i, others, billables, bills, activity, billing, businessRev, next, todayIso, live, pdfHref }: Props) {
+export function InvoiceView({ invoice: i, others, billables, bills, activity, billing, businessRev, next, todayIso, live, pdfHref, outside }: Props) {
   const draft = i.number === null;
   const credit = i.kind === "credit";
   const unpaid = isUnpaid(i.state);
@@ -82,6 +84,9 @@ export function InvoiceView({ invoice: i, others, billables, bills, activity, bi
   // issuing, a credit note and sending again all email the client
   const maySend = useMay("clients");
   const admin = useMay("people");
+  const last = i.reminders?.findLast((r) => r.email !== "failed");
+  const canRemind = live && maySend && i.state === "overdue" && last?.onIso !== todayIso;
+  const { remind, reminding } = useRemind(i);
   const press = (which: Form) => (e: KeyboardEvent) => {
     // the key that opens the form must not land in it
     e.preventDefault();
@@ -95,6 +100,7 @@ export function InvoiceView({ invoice: i, others, billables, bills, activity, bi
     const page = (id: string, label: string, name: "invoice" | "file" | "user" | "check" | "close", keys?: string[]): Command => ({ id: `page-${id}`, group, label, lead: { kind: "icon", name }, keys, run: { kind: "page", id } });
     const list: Command[] = [];
     if (canPay) list.push(page("payment", "Record payment", "check", ["P"]));
+    if (canRemind) list.push(page("remind", "Send reminder", "invoice"));
     if (canEdit && maySend) list.push(page("issue", "Issue invoice", "check"));
     if (canEdit) list.push(page("edit", "Edit draft", "file", ["E"]));
     list.push({ id: "page-pdf", group, label: draft ? "Preview PDF" : "Download PDF", lead: { kind: "icon", name: "file" }, run: { kind: "open", href: pdfHref } });
@@ -102,9 +108,10 @@ export function InvoiceView({ invoice: i, others, billables, bills, activity, bi
     if (canPay && maySend) list.push(page("credit", "Credit note", "invoice"));
     if (canEdit) list.push(page("delete", "Delete draft", "close"));
     return { group, commands: list, hides: [`invoice-${i.id}`] };
-  }, [i.id, i.number, project.clientName, canPay, canEdit, maySend, draft, credit, live, pdfHref]);
+  }, [i.id, i.number, project.clientName, canPay, canEdit, canRemind, maySend, draft, credit, live, pdfHref]);
   useRegisterPageCommands(commands, (id) => {
     if (id === "issue") setIssuing(true);
+    else if (id === "remind") remind();
     else if (id === "edit" || id === "payer" || id === "payment" || id === "credit" || id === "delete") openForm(id);
   });
 
@@ -159,6 +166,7 @@ export function InvoiceView({ invoice: i, others, billables, bills, activity, bi
                   <Menu.Popup className="pf-pop pop pop-menu">
                     {canEdit && <Item onClick={() => openForm("edit")}>Edit draft</Item>}
                     {!credit && <Item onClick={() => openForm("payer")}>Who pays</Item>}
+                    {canRemind && <Item onClick={remind}>Send reminder</Item>}
                     {canPay && maySend && <Item onClick={() => openForm("credit")}>Credit note</Item>}
                     <Menu.LinkItem className="menu-item" href={`/admin/clients/${project.id}?tab=money`}>
                       <span className="grow">Open client</span>
@@ -242,6 +250,16 @@ export function InvoiceView({ invoice: i, others, billables, bills, activity, bi
               <span className="dim">{i.state === "overdue" ? daysLate(i, todayIso) : i.dueDays === 0 ? "the day it is issued" : `${i.dueDays} ${i.dueDays === 1 ? "day" : "days"} after issue`}</span>
             </PropRow>
           )}
+          {unpaid && (last || canRemind) && (
+            <PropRow label="Reminded">
+              {last ? agoLabel(last.onIso, todayIso) : <span className="dim">Not yet</span>}
+              {canRemind && (
+                <button type="button" className="pf-prop-edit" onClick={remind} disabled={reminding}>
+                  Send reminder
+                </button>
+              )}
+            </PropRow>
+          )}
           {(draft || unpaid) && (
             <PropRow label="TDS expected">
               {expected === null ? (
@@ -283,6 +301,8 @@ export function InvoiceView({ invoice: i, others, billables, bills, activity, bi
             ))}
           </section>
         )}
+
+        {outside}
 
         {(others.length > 0 || billables.length > 0) && (
           <section className="pf-side-section pf-side-rows">
@@ -397,6 +417,23 @@ const useResend = (ask: { invoiceId: number; paymentId?: number }) => {
     });
   return { resend, resending };
 };
+
+/** Less than the server's 10 seconds, so a press on Undo still gets there in time. */
+const UNDO_FOR_MS = 8000;
+
+/** Tell the client an overdue invoice is unpaid, with Undo until the email goes. */
+function useRemind(i: InvoiceRecord) {
+  const [reminding, start] = useTransition();
+  const about = i.number ?? undefined;
+  const send = (undo: boolean) => () =>
+    start(async () => {
+      const result = await remindInvoiceAction({ invoiceId: i.id, undo }).catch(() => notSaved("Didn't send. Try again."));
+      if (!result.ok) return toast(result.message, { about });
+      if (undo) return toast("Taken back", { about });
+      toast(`Reminding ${firstName(i.project.contactName)}`, { about, undo: send(true), ms: UNDO_FOR_MS });
+    });
+  return { remind: send(false), reminding };
+}
 
 const emailWord: Record<EmailState, string> = { sending: "Sending", sent: "Sent", failed: "Not sent" };
 

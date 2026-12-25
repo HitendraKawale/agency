@@ -2,6 +2,7 @@
 // "Incoming traffic"). This file is the model and the pure functions behind the list: which view an item is
 // in, which group, and the clock labels. The groups are computed, never set by hand.
 import type { GlyphState } from "@/components/platform/status-glyph";
+import type { SignedLine } from "@/lib/changes/change";
 import { daysBetween, istDate } from "./format";
 import type { Crew } from "./pipeline";
 
@@ -40,6 +41,8 @@ export type Thread = {
   entries: ThreadEntry[];
   /** the accepted proposal's lines, which a fix or a price must point at (debate result, change requests) */
   basis: string[];
+  /** a stored project's, once it is signed: the lines, and the phase whose end a change moves */
+  signed?: { lines: SignedLine[]; ends: { phase: string; endIso: string } | null };
   /** a request links to its row in the Pipeline */
   pipelineId?: string;
 };

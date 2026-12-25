@@ -3220,3 +3220,67 @@ a.pf-invoice-row:hover {
   justify-self: start;
   margin-left: -10px;
 }
+
+/* ---- The Pipeline's board (pipeline/board.tsx) and its list, both in trays a step darker than the page ---- */
+.pf-board {
+  padding-bottom: 12px;
+  scrollbar-width: none;
+}
+.pf-board::-webkit-scrollbar {
+  display: none;
+}
+/* the list: each group is a tray, its rows one lighter panel in it */
+.pf-list {
+  padding: 0 12px 72px;
+}
+.pf-list > [data-group-key] {
+  margin-bottom: 10px;
+  padding: 0 6px 6px;
+  border-radius: 14px;
+  background: var(--color-ground);
+}
+.pf .pf-list .gh {
+  height: 40px;
+  margin: 0 -6px;
+  padding: 0 24px 0 22px;
+  border-radius: 14px 14px 0 0;
+  background: var(--color-ground);
+  /* the page's colour in the corners, so rows don't show past them */
+  box-shadow: 0 -14px 0 14px var(--color-surface);
+  clip-path: inset(0);
+}
+.pf-list-rows {
+  border-radius: 10px;
+  background: var(--color-raised);
+}
+.pf .pf-list .lr {
+  height: 40px;
+  padding: 0 18px 0 16px;
+  border-radius: 10px;
+  scroll-margin-top: 44px;
+}
+.pf .pf-list .lr:hover {
+  background: var(--color-raised-hover);
+}
+.pf .pf-list .lr[data-state="selected"] {
+  background: var(--color-raised-hover);
+}
+.pf-list > .pf-cursor {
+  left: 18px;
+  right: 18px;
+  z-index: 0;
+  border-radius: 10px;
+  background: #252525;
+}
+.pf .pf-list > .pf-cursor::before {
+  left: 0;
+}
+@media (min-width: 900px) {
+  /* the names make one column and what each project is about makes the next */
+  .pf .pf-list .lrt {
+    flex: none;
+    width: 184px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

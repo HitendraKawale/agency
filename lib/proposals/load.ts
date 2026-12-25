@@ -79,7 +79,7 @@ export type Signed = {
 };
 
 /** One message between the client and the crew. */
-export type Said = { id: number; from: "client" | "crew"; name: string; initials: string; kind: "question" | "changes" | null; anchor: string | null; body: string; atIso: string };
+export type Said = { id: number; from: "client" | "crew"; name: string; initials: string; kind: "question" | "changes" | "message" | null; anchor: string | null; body: string; atIso: string };
 
 export type ProposalRecord = {
   number: string;

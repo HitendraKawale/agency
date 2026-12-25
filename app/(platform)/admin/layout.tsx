@@ -12,10 +12,13 @@ import { Sidebar } from "@/components/platform/admin/sidebar";
 import { TooltipGroup } from "@/components/platform/tooltip";
 import { buildInbox } from "@/lib/platform/inbox";
 import { requireCrew } from "@/lib/auth/server";
+import { newApplications } from "@/lib/server/applications";
+import { openDecisions } from "@/lib/server/decisions";
 import { may } from "@/lib/crew/access";
 import { inboxData } from "@/lib/server/inbox";
 import { invoicesData } from "@/lib/server/invoices";
 import { pipelineData } from "@/lib/server/pipeline";
+import { owedReferrers } from "@/lib/server/referrals";
 
 export default async function AdminLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   // the pages check too: a layout doesn't run again when you move between pages
@@ -23,10 +26,16 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
   const user = { name: me.name, initials: me.initials };
   // someone who may not see prices is sent none of the invoices
   const [inbox, pipeline, { invoices }] = await Promise.all([inboxData(), pipelineData(), may(me, "money") ? invoicesData() : { invoices: [] }]);
+  const [applications, decisions] = await Promise.all([newApplications(), openDecisions()]);
   const counts = {
+    // nobody has answered them yet, and nobody has settled them yet
+    applications,
+    decisions,
     // what is in my Inbox: mine plus what nobody has, spam left out
     inbox: buildInbox(inbox.items, "mine", me.id).reduce((n, g) => n + g.items.length, 0),
     invoices: invoices.filter((i) => i.state === "overdue").length,
+    // someone is owed their share
+    referrals: may(me, "money") ? await owedReferrers() : 0,
   };
   // folded or not is each person's choice, kept in a cookie so a folded sidebar is folded from the first paint
   const rail = (await cookies()).get(RAIL_COOKIE)?.value === "rail";

@@ -11,9 +11,9 @@ import { hasDatabase, run } from "./runtime";
 /** Project `id` as `viewer` may see it, or null. */
 const stored = cache(async (id: string, viewer: Viewer): Promise<PortalProject | null> => {
   const project = await run(loadPortalProject(id, viewer.kind === "crew" ? { kind: "crew" } : { kind: "client", email: viewer.email }));
-  // the client's page is built around their proposal and invoices: without them, it would tell the crew something false, so it isn't shown
+  // the client's page is built around their proposal, invoices and monthly costs: without them, it would tell the crew something false, so it isn't shown
   if (!project || viewer.kind === "client" || may(viewer, "money")) return project;
-  return project.proposal || project.draft || (await projectBooks(id))?.invoices.length ? null : project;
+  return project.proposal || project.draft || project.costs.lines.length || (await projectBooks(id))?.invoices.length ? null : project;
 });
 
 /** The project and who is looking; signed out goes to /sign-in and comes back to `path`, and one that isn't theirs is not found. */

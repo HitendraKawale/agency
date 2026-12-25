@@ -7,6 +7,8 @@
 // 429 too many from this IP, 503 the database isn't set up or didn't save it.
 import { checkBotId } from "botid/server";
 import { Effect, Option, Schema } from "effect";
+import { cookies } from "next/headers";
+import { REFERRER_COOKIE } from "@/lib/referrals/link";
 import { admit } from "@/lib/requests/admit";
 import { Complete, decodeBody } from "@/lib/requests/body";
 import { saveRequest } from "@/lib/requests/save";
@@ -27,6 +29,7 @@ export async function POST(request: Request) {
   // Vercel sets both; the first x-forwarded-for entry is the visitor
   const ip = h.get("x-real-ip") ?? h.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
   const raw = (await request.text()).slice(0, MAX_BODY);
+  const referrerId = (await cookies()).get(REFERRER_COOKIE)?.value;
 
   const program = Effect.gen(function* () {
     const decoded = yield* decodeBody(raw);
@@ -38,7 +41,7 @@ export async function POST(request: Request) {
     const admission = yield* admit(body.visit, ip);
     if (admission.kind === "limited") return text("too many requests", 429);
 
-    yield* saveRequest(body.visit, body, { origin: h.get("origin") ?? "", country: h.get("x-vercel-ip-country") ?? "", lines: admission.lines });
+    yield* saveRequest(body.visit, body, { origin: h.get("origin") ?? "", country: h.get("x-vercel-ip-country") ?? "", lines: admission.lines }, { referrerId });
     return text("ok", 200);
   }).pipe(Effect.catchTag("DbError", (e) => Effect.logError("contact: not saved", e.cause).pipe(Effect.as(text("not saved", 503)))));
 

@@ -6,7 +6,7 @@
 // proposal's versions, the client's messages and the acceptance, or that it was paused or closed. Work (M3)
 // adds the step after Accepted.
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, customType, date, index, integer, jsonb, pgTable, text, timestamp, unique, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { abilities, roles } from "@/lib/crew/access";
 import type { InvoiceLine, SheetFacts } from "@/lib/invoices/sheet";
 import type { PaymentMethod } from "@/lib/invoices/status";
@@ -113,8 +113,21 @@ export const project = pgTable(
      * file a /contact request under a client's address (lib/auth/auth.ts, lib/db/portal.ts).
      */
     sharedAt: at("shared_at"),
+    /** when work began: a signed project is Accepted until then, and Active after */
+    startedAt: at("started_at"),
+    /** the day it went live, `YYYY-MM-DD` in India; monthly costs run from it */
+    launchedOn: date({ mode: "string" }),
+    /**
+     * Since when the next move has been the client's; null while it is ours. The 30 and 90 day clock counts from here
+     * (lib/chase), so everything that sets `ball` sets this too.
+     */
+    waitingSince: at("waiting_since"),
+    /** no automatic pause or close while this is set */
+    heldAt: at("held_at"),
+    /** whose link or word brought it; `referrer` keeps the name as it was given */
+    referrerId: text().references((): AnyPgColumn => referrer.id),
   },
-  (t) => [index("project_client").on(t.clientId)],
+  (t) => [index("project_client").on(t.clientId), index("project_referrer").on(t.referrerId)],
 );
 
 /** What happened on a project, newest shown first: the peek's and the Client page's activity. */
@@ -179,9 +192,9 @@ export const message = pgTable(
     crewId: text().references(() => crew.id),
     /** the client's contact as they were called when they wrote it; null on the crew's */
     clientName: text(),
-    /** what the client is after; null on the crew's */
-    kind: text({ enum: ["question", "changes"] }),
-    /** the part of the proposal the client's message is about, "Dates" */
+    /** what the client is after: about the proposal a question or changes, once work has started a message; null on the crew's */
+    kind: text({ enum: ["question", "changes", "message"] }),
+    /** what the client's message is about: a part of the proposal ("Dates"), a phase, an update */
     anchor: text(),
     body: text().notNull(),
     at: at("at").notNull().defaultNow(),
@@ -565,4 +578,359 @@ export const authRateLimit = pgTable("auth_rate_limit", {
   count: integer().notNull(),
   /** milliseconds since the epoch */
   lastRequest: bigint({ mode: "number" }).notNull(),
+});
+
+/* ---- The work, once it is signed (lib/work) ---- */
+
+/**
+ * How far a phase of the signed proposal has got. The phase itself (its name, lines and agreed dates) stays in the
+ * signed version's `content`; no row means it hasn't started.
+ */
+export const phaseProgress = pgTable(
+  "phase_progress",
+  {
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    /** the phase's id in the signed `content` */
+    phaseId: text().notNull(),
+    startedAt: at("started_at"),
+    /** the end as it stands now, when it has moved from the agreed one */
+    movedTo: date({ mode: "string" }),
+    /** when the crew asked the client to approve it; null again if they say something isn't right */
+    askedAt: at("asked_at"),
+    askedBy: text().references(() => crew.id),
+    approvedAt: at("approved_at"),
+    /** the client's contact as they were called then, or the crew member who took their word for it (`approved_crew`) */
+    approvedBy: text(),
+    approvedCrew: text().references(() => crew.id),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.phaseId] }), check("phase_approval_whole", sql`(${t.approvedAt} is null) = (${t.approvedBy} is null)`)],
+);
+
+/** Something the client owes us (a `needs` line of the signed proposal) that has arrived. No row means it hasn't. */
+export const needReceived = pgTable(
+  "need_received",
+  {
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    needId: text().notNull(),
+    /** null when the client said so themselves */
+    crewId: text().references(() => crew.id),
+    /** where it is, or a word about it, from the client */
+    note: text().notNull().default(""),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.needId] })],
+);
+
+/**
+ * What the crew tells a client about the work, 280 characters at most. At risk and Late are emailed at once (`update:<id>`),
+ * the rest in the Tuesday and Friday digest. Undo deletes it before that.
+ */
+export const workUpdate = pgTable(
+  "work_update",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    phaseId: text(),
+    health: text({ enum: ["ontrack", "atrisk", "late"] }).notNull(),
+    body: text().notNull(),
+    /** the phase's new end, which At risk and Late have to give */
+    movedTo: date({ mode: "string" }),
+    crewId: text()
+      .notNull()
+      .references(() => crew.id),
+    at: at("at").notNull().defaultNow(),
+    /** when an email with it went out */
+    mailedAt: at("mailed_at"),
+  },
+  (t) => [index("work_update_project_at").on(t.projectId, t.at)],
+);
+
+/* ---- Changes to what was signed (lib/changes) ---- */
+
+/**
+ * Something outside the signed proposal, which only the crew can open. It is priced against the line that doesn't cover it
+ * (`basis`), and work on it can't start before the client accepts. An accepted one is billed as `change:<id>`.
+ */
+export const change = pgTable(
+  "change",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    /** the client's message it came from */
+    messageId: bigint({ mode: "number" }).references(() => message.id),
+    title: text().notNull(),
+    /** what they get, and what we'll do meanwhile */
+    body: text().notNull(),
+    /** "Version 3, Booking flow: has English only" */
+    basis: text().notNull(),
+    pricePaise: bigint({ mode: "number" }).notNull(),
+    /** how many days it moves the end of the work by */
+    days: integer().notNull().default(0),
+    rev: integer().notNull().default(0),
+    createdBy: text()
+      .notNull()
+      .references(() => crew.id),
+    createdAt: at("created_at").notNull().defaultNow(),
+    /** when the price went to the client; a draft before that */
+    pricedAt: at("priced_at"),
+    pricedBy: text().references(() => crew.id),
+    answer: text({ enum: ["accepted", "declined"] }),
+    answeredAt: at("answered_at"),
+    answeredBy: text(),
+    doneAt: at("done_at"),
+    withdrawnAt: at("withdrawn_at"),
+  },
+  (t) => [index("change_project").on(t.projectId), check("change_answer_whole", sql`num_nonnulls(${t.answer}, ${t.answeredAt}, ${t.answeredBy}) in (0, 3)`), check("change_price", sql`${t.pricePaise} >= 0`)],
+);
+
+/* ---- After launch (lib/handover, lib/costs) ---- */
+
+/** A line of what a client pays each month once they are live: hosting, a database, domains. */
+export const costLine = pgTable(
+  "cost_line",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    label: text().notNull(),
+    note: text().notNull().default(""),
+    monthlyPaise: bigint({ mode: "number" }).notNull(),
+    createdBy: text().references(() => crew.id),
+    createdAt: at("created_at").notNull().defaultNow(),
+    endedAt: at("ended_at"),
+  },
+  (t) => [index("cost_line_project").on(t.projectId), check("cost_line_some", sql`${t.monthlyPaise} >= 0`)],
+);
+
+/** Something we delivered, by its link: we keep no files ourselves yet. One that is changed or taken off ends (`ended_at`), as a cost line does. */
+export const deliverable = pgTable(
+  "deliverable",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    phaseId: text(),
+    label: text().notNull(),
+    url: text().notNull(),
+    createdBy: text()
+      .notNull()
+      .references(() => crew.id),
+    at: at("at").notNull().defaultNow(),
+    endedAt: at("ended_at"),
+  },
+  (t) => [index("deliverable_project").on(t.projectId)],
+);
+
+/** The end of a project: the letter and what goes with it, and the words the client lets us quote. */
+export const handover = pgTable("handover", {
+  projectId: text()
+    .primaryKey()
+    .references(() => project.id),
+  letter: text().notNull().default(""),
+  docUrl: text(),
+  sentAt: at("sent_at"),
+  sentBy: text().references(() => crew.id),
+  openedAt: at("opened_at"),
+  /** the quote as it would be printed; approved by the client, or it is never used */
+  quote: text().notNull().default(""),
+  quoteName: text().notNull().default(""),
+  quoteRole: text().notNull().default(""),
+  quoteAskedAt: at("quote_asked_at"),
+  quoteApprovedAt: at("quote_approved_at"),
+  rev: integer().notNull().default(0),
+});
+
+/* ---- Referrals (lib/referrals) ---- */
+
+/** Someone who brings us work. `id` is the slug of their link, /r/<id>. They earn 20% of the profit on each paid invoice. */
+export const referrer = pgTable("referrer", {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  email: text(),
+  /** when they are a client too, whose invoices a credit goes on */
+  clientId: text().references(() => client.id),
+  takes: text({ enum: ["credit", "upi"] }).notNull(),
+  note: text().notNull().default(""),
+  createdBy: text().references(() => crew.id),
+  createdAt: at("created_at").notNull().defaultNow(),
+  endedAt: at("ended_at"),
+});
+
+/** What an invoice cost us outside (hosting, licences, contractors), taken off before a referrer's share. */
+export const outsideCost = pgTable(
+  "outside_cost",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    invoiceId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => invoice.id),
+    label: text().notNull(),
+    paise: bigint({ mode: "number" }).notNull(),
+    createdBy: text()
+      .notNull()
+      .references(() => crew.id),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("outside_cost_invoice").on(t.invoiceId), check("outside_cost_some", sql`${t.paise} > 0`)],
+);
+
+/** Money a referrer has had from us. What they are owed is worked out: earned less these. */
+export const payout = pgTable(
+  "payout",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    referrerId: text()
+      .notNull()
+      .references(() => referrer.id),
+    paise: bigint({ mode: "number" }).notNull(),
+    method: text({ enum: ["credit", "upi", "bank"] }).notNull(),
+    /** the UTR, or the credit note's number */
+    reference: text().notNull(),
+    paidOn: date({ mode: "string" }).notNull(),
+    recordedBy: text()
+      .notNull()
+      .references(() => crew.id),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("payout_referrer").on(t.referrerId), check("payout_some", sql`${t.paise} > 0`)],
+);
+
+/* ---- Running the agency ---- */
+
+/** Someone who applied to work here (lib/applications). */
+export const application = pgTable(
+  "application",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    /** the visit and a hash of the answers, so a double tap saves one */
+    idem: text().unique(),
+    role: text().notNull(),
+    name: text().notNull(),
+    email: text().notNull(),
+    links: text().notNull().default(""),
+    body: text().notNull(),
+    step: text({ enum: ["new", "talking", "offer", "closed"] }).notNull().default("new"),
+    ownerId: text().references(() => crew.id),
+    rev: integer().notNull().default(0),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("application_step").on(t.step)],
+);
+/** What the crew say about an application among themselves. */
+export const applicationNote = pgTable(
+  "application_note",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    applicationId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => application.id),
+    crewId: text()
+      .notNull()
+      .references(() => crew.id),
+    body: text().notNull(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("application_note_of").on(t.applicationId)],
+);
+
+/** A decision the crew wrote down, and why (lib/decisions). */
+export const decision = pgTable("decision", {
+  id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  title: text().notNull(),
+  /** null when it is about the agency */
+  projectId: text().references(() => project.id),
+  context: text().notNull().default(""),
+  decided: text().notNull().default(""),
+  consequences: text().notNull().default(""),
+  state: text({ enum: ["open", "decided", "replaced"] }).notNull().default("open"),
+  replacedBy: bigint({ mode: "number" }).references((): AnyPgColumn => decision.id),
+  rev: integer().notNull().default(0),
+  crewId: text()
+    .notNull()
+    .references(() => crew.id),
+  at: at("at").notNull().defaultNow(),
+  decidedAt: at("decided_at"),
+});
+export const decisionComment = pgTable(
+  "decision_comment",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    decisionId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => decision.id),
+    crewId: text()
+      .notNull()
+      .references(() => crew.id),
+    body: text().notNull(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("decision_comment_of").on(t.decisionId)],
+);
+
+/** An email to many (lib/broadcasts). One job for each person, `broadcast:<id>:<email hash>`, so none gets it twice. */
+export const broadcast = pgTable("broadcast", {
+  id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  subject: text().notNull().default(""),
+  body: text().notNull().default(""),
+  audience: text({ enum: ["clients", "referrers", "everyone"] }).notNull().default("clients"),
+  rev: integer().notNull().default(0),
+  createdBy: text()
+    .notNull()
+    .references(() => crew.id),
+  createdAt: at("created_at").notNull().defaultNow(),
+  sendAt: at("send_at"),
+  sentAt: at("sent_at"),
+  sentBy: text().references(() => crew.id),
+});
+/** Addresses that asked for no more broadcasts. Emails about their own project still go. Lowercase. */
+export const unsubscribe = pgTable("unsubscribe", { email: text().primaryKey(), broadcastId: bigint({ mode: "number" }).references(() => broadcast.id), at: at("at").notNull().defaultNow() });
+
+/** A post we mean to put up ourselves (lib/social): nothing posts for us. */
+export const socialPost = pgTable("social_post", {
+  id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  channel: text({ enum: ["linkedin", "x", "instagram"] }).notNull(),
+  body: text().notNull().default(""),
+  /** what it links to, before the UTM tags */
+  link: text().notNull().default(""),
+  state: text({ enum: ["drafted", "approved", "posted"] }).notNull().default("drafted"),
+  goesOn: date({ mode: "string" }),
+  postedUrl: text(),
+  rev: integer().notNull().default(0),
+  createdBy: text()
+    .notNull()
+    .references(() => crew.id),
+  approvedBy: text().references(() => crew.id),
+  createdAt: at("created_at").notNull().defaultNow(),
+});
+
+/** What the minute tick found when it looked at a part of the system (lib/checks). Kept 90 days. */
+export const checkRun = pgTable(
+  "check_run",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    name: text().notNull(),
+    ok: boolean().notNull(),
+    ms: integer().notNull(),
+    detail: text(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("check_run_name_at").on(t.name, t.at)],
+);
+
+/** What runs by itself and writes to clients. No row, or `on` false, and it doesn't: an admin turns each on in Settings (lib/automations). */
+export const automation = pgTable("automation", {
+  id: text({ enum: ["updates", "chase", "invoices", "costs"] }).primaryKey(),
+  on: boolean().notNull().default(false),
+  by: text().references(() => crew.id),
+  at: at("at").notNull().defaultNow(),
 });

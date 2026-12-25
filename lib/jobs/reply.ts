@@ -1,7 +1,7 @@
 // A crew reply as an email, 10 seconds or more after it was written (lib/inbox/write.ts enqueues it, and Undo
 // deletes the message and this job before then). It comes from "<name> at Blank"; an answer goes to the crew
 // member's own address, because the Inbox can't receive email yet. It quotes what it answers: the client's last
-// message from /c, or their request. The address is read when it is sent, so a contact corrected after a failure is
+// message from /c, or their request. What they wrote about says where the link goes: the proposal, or their messages. The address is read when it is sent, so a contact corrected after a failure is
 // the one the next try uses.
 import { and, desc, eq, isNotNull, lt } from "drizzle-orm";
 import { Effect } from "effect";
@@ -31,7 +31,7 @@ export const runReply = Effect.fn("reply")(function* (job: Job) {
       .limit(1);
     if (!row) return null;
     const [asked] = await db
-      .select({ body: message.body, at: message.at, kind: message.kind })
+      .select({ body: message.body, at: message.at, kind: message.kind, anchor: message.anchor })
       .from(message)
       .where(and(eq(message.projectId, row.projectId), isNotNull(message.clientName), lt(message.id, id)))
       .orderBy(desc(message.id))
@@ -45,7 +45,9 @@ export const runReply = Effect.fn("reply")(function* (job: Job) {
 
   const { asked, r, number } = row;
   const wrote = asked ? { details: asked.body, at: asked.at } : r && { details: r.details, at: r.at };
-  const url = asked ? `${authOrigins().baseURL}/c/${row.projectId}/proposal` : null;
-  const subject = asked && number ? `Your ${asked.kind === "changes" ? "changes to" : "question about"} proposal ${number}` : SUBJECT;
-  yield* sendLetter({ from: row.name, replyTo: row.replyTo, to, subject, body: Reply({ body: row.body, from: row.name, wrote, proposalUrl: url }), key: job.key });
+  const home = `${authOrigins().baseURL}/c/${row.projectId}`;
+  const aboutWork = asked?.kind === "message";
+  const links = aboutWork ? { proposalUrl: null, messagesUrl: `${home}/messages` } : { proposalUrl: asked ? `${home}/proposal` : null };
+  const subject = aboutWork ? `Your message about ${asked.anchor ?? "the project"}` : asked && number ? `Your ${asked.kind === "changes" ? "changes to" : "question about"} proposal ${number}` : SUBJECT;
+  yield* sendLetter({ from: row.name, replyTo: row.replyTo, to, subject, body: Reply({ body: row.body, from: row.name, wrote, ...links }), key: job.key });
 });

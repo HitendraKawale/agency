@@ -1,0 +1,133 @@
+/* The Work tab of a stored project (live-work.tsx), the composer's date, and the client's side of the work
+   (components/platform/portal/work). Rows are set apart by space, never ruled. */
+.pf-lw {
+  max-width: 640px;
+}
+.pf-lw-phases {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.pf-lw-by {
+  margin: 6px 0 0 24px;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-3);
+}
+.pf-lw-do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.pf-lw-phases .pf-lw-do {
+  margin: 12px 0 0 24px;
+}
+.pf-lw-needs {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pf-lw-needs li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 10px;
+  align-items: start;
+  font-size: var(--text-base);
+  line-height: 20px;
+  color: var(--color-ink-1);
+}
+.pf-lw-needs .dim {
+  color: var(--color-ink-3);
+}
+.pf-lw-note {
+  overflow-wrap: anywhere;
+}
+.pf-lw-needs li > :first-child {
+  margin-top: 3px;
+}
+.pf-lw-updates {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pf-lw-updates .up,
+.pf-c-feed .up {
+  overflow-wrap: anywhere;
+}
+/* on the page's own tone a card needs the raised one */
+.pf-lw-updates .up[data-pf="UpdatePost"] {
+  background: var(--color-raised);
+}
+@media (max-width: 480px) {
+  .pf-lw-needs li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .pf-lw-needs .pf-lw-do {
+    grid-column: 2;
+  }
+}
+
+/* Post update: which phase it is about, and its new end */
+.pf-uc-phase .sel {
+  max-width: 100%;
+}
+.pf-uc-date {
+  margin-top: 10px;
+}
+
+/* C15 Messages: one feed by day, and the box to write in under it */
+.pf-c-feed section {
+  margin-top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+.pf-c-feed h2 {
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-ink-3);
+}
+.pf-c-feed .mb,
+.pf-c-feed .upb {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.pf-c-write {
+  margin-top: 32px;
+}
+.pf-c-write .sel {
+  max-width: 100%;
+}
+.pf-c-write .selv {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* the answers to what waits on them (sheets.tsx), in the proposal's ask sheet */
+.pf-answer-list {
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-1);
+}
+.pf-answer-go {
+  margin-top: 16px;
+}
+.pf .cmpp.pf-ta.pf-answer-ta {
+  padding-right: 14px;
+}
+.pf-c-cards .wca {
+  flex-wrap: wrap;
+}
+.pf-c-reply {
+  margin-top: 8px;
+}

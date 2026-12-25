@@ -84,6 +84,7 @@ function lumen(todayIso: string): ClientOverview {
       },
       { id: "maintenance", state: "next", glyph: "draft", fact: `${formatRupees(620_000)} a month from go-live, emailed on the 1st`, dateIso: on(14) },
       { id: "invoices", state: "ongoing", glyph: "overdue", fact: `1 of 3 paid. INV-25-26/014 is ${overdue} ${overdue === 1 ? "day" : "days"} overdue`, dateIso: invoiceDue },
+      { id: "handover", state: "next", glyph: "draft", fact: "The letter, the handover doc, files and a quote, after launch" },
     ],
     scope: {
       services: [
@@ -222,6 +223,7 @@ function lumen(todayIso: string): ClientOverview {
         changes: `Hindi is priced and waits for your answer. With no reply by ${day(-1 + inactivity.pauseDays)}, work pauses`,
         maintenance: `${formatRupees(620_000)} a month from launch, emailed on the 1st`,
         invoices: `1 of 3 paid. Phase 2's invoice was due on ${day(-2)}`,
+        handover: "A letter from us, your files and your referral link, after launch",
       },
       changes: [
         {

@@ -29,3 +29,9 @@ export async function lockProject(tx: Tx, id: string) {
   const [p] = await tx.select().from(project).where(eq(project.id, id)).for("update");
   return p ?? null;
 }
+
+/**
+ * Whose move it is now, with the clock that counts how long a client has had it (`waiting_since`, lib/chase). Everything
+ * that sets `ball` writes these two together. Handing it to them again starts the clock again.
+ */
+export const moveTo = (ball: "us" | "client", now: Date) => ({ ball, waitingSince: ball === "client" ? now : null });

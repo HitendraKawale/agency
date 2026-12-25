@@ -25,15 +25,15 @@ export function useEdits(served: readonly PipelineRow[]) {
   const mine = useRef(new Set<string>());
   const waiting = useRef(new Map<string, number>());
 
-  const send = useCallback(
-    async ({ row, change }: Edit): Promise<Saved<{ rev: number }>> => {
+  /** Anything written to one project, in its turn: `act` gets the rev to send, and answers with the one after it. */
+  const inTurn = useCallback(
+    async <R extends { rev?: number | null }>(row: PipelineRow, act: (rev: number) => Promise<Saved<R>>): Promise<Saved<R>> => {
       waiting.current.set(row.id, (waiting.current.get(row.id) ?? 0) + 1);
       const before = queue.current.get(row.id);
       const sent = (async () => {
         await before;
-        const rev = known.current.get(row.id) ?? row.rev ?? 0;
-        const result = await editProjectAction({ projectId: row.id, rev, change });
-        if (result.ok) {
+        const result = await act(known.current.get(row.id) ?? row.rev ?? 0);
+        if (result.ok && typeof result.rev === "number") {
           known.current.set(row.id, result.rev);
           mine.current.add(`${row.id}:${result.rev}`);
         }
@@ -55,7 +55,8 @@ export function useEdits(served: readonly PipelineRow[]) {
     },
     [],
   );
+  const send = useCallback(({ row, change }: Edit) => inTurn(row, (rev) => editProjectAction({ projectId: row.id, rev, change })), [inTurn]);
 
   const isMine = useCallback((row: PipelineRow) => (waiting.current.get(row.id) ?? 0) > 0 || mine.current.has(`${row.id}:${row.rev}`), []);
-  return { send, isMine };
+  return { send, inTurn, isMine };
 }

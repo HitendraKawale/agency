@@ -1,0 +1,345 @@
+/* Jobs (A16) and Checks (A17), under System in the sidebar. */
+
+/* ---- Jobs: the pipeline's rows with two columns of their own ---- */
+.pf-job-row :is(.tries, .when) {
+  flex: none;
+  text-align: right;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-ink-3);
+}
+.pf-job-row .tries {
+  width: 52px;
+}
+.pf-job-row .when {
+  width: 72px;
+  color: var(--color-ink-2);
+}
+.pf-jobs-more {
+  padding: 10px 24px 14px 48px;
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.pf-job-peek {
+  overflow-y: auto;
+}
+.pf-job-peek .prv {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pf-job-peek [data-pf="PropRow"] {
+  height: auto;
+  min-height: 30px;
+}
+.pf-job-note {
+  padding: 18px 20px 0;
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+.pf-job-raw {
+  padding: 22px 20px 0;
+}
+.pf-job-raw:last-child {
+  padding-bottom: 20px;
+}
+.pf-job-raw h3 {
+  margin-bottom: 8px;
+  font-size: var(--text-sm);
+  font-weight: var(--font-weight-normal);
+  color: var(--color-ink-3);
+}
+.pf-job-raw > p,
+.pf-job-raw dl {
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.pf-job-raw dl > div {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 8px;
+}
+.pf-job-raw dt {
+  color: var(--color-ink-3);
+}
+@media (max-width: 767px) {
+  .pf .pf-job-row {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    column-gap: 10px;
+    row-gap: 5px;
+    align-content: center;
+    align-items: center;
+    height: 60px;
+    padding: 0 20px;
+  }
+  .pf .pf-job-row .lrsub {
+    display: block;
+    grid-area: 2 / 2;
+    font-size: var(--text-sm);
+    line-height: 1.3;
+  }
+  .pf-job-row .lrsp {
+    display: none;
+  }
+  .pf-job-row .lrt {
+    grid-area: 1 / 2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pf-job-row .when {
+    grid-area: 1 / 3;
+    width: auto;
+  }
+  .pf-job-row .tries {
+    grid-area: 2 / 3;
+    width: auto;
+  }
+  .pf-jobs-more {
+    padding-left: 44px;
+  }
+}
+
+/* ---- Checks ---- */
+.pf-checks .dim {
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+.pf-check-stale {
+  display: flex;
+  gap: 10px;
+  padding: 0 24px 24px;
+  font-size: var(--text-base);
+  line-height: 1.45;
+  color: var(--color-ink-1);
+}
+.pf-check-stale .sg {
+  margin-top: 2px;
+}
+.pf-check-cols,
+.pf-check-row {
+  display: grid;
+  grid-template-columns: 14px minmax(180px, 260px) minmax(0, 1fr) 72px 72px;
+  align-items: center;
+  gap: 0 12px;
+  padding: 0 24px;
+}
+.pf-check-cols {
+  padding-bottom: 8px;
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.pf-check-cols > :first-child {
+  grid-column: 1 / 3;
+}
+.pf-check-cols > :nth-child(n + 3) {
+  text-align: right;
+}
+.pf-check-row {
+  min-height: 52px;
+}
+.pf-check-row .who {
+  min-width: 0;
+}
+.pf-check-row strong {
+  display: block;
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+}
+.pf-check-row .who span {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  color: var(--color-ink-3);
+}
+.pf-check-row :is(.up, .ms) {
+  text-align: right;
+  font-size: var(--text-base);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--color-ink-1);
+}
+.pf-check-row .ms {
+  color: var(--color-ink-3);
+}
+.pf-days {
+  position: relative;
+  display: flex;
+  height: 40px;
+  padding: 8px 0;
+  touch-action: pan-y;
+}
+/* the bar is 60% of its day, so the gaps stay even at any width */
+.pf-days i {
+  flex: 1;
+  min-width: 0;
+  background: linear-gradient(var(--day), var(--day)) left / 60% 100% no-repeat;
+  --day: var(--color-ink-4);
+}
+.pf-days i[data-tone="none"] {
+  --day: var(--color-raised);
+}
+.pf-days i[data-tone="some"] {
+  --day: var(--color-state-attention);
+}
+.pf-days i[data-tone="bad"] {
+  --day: var(--color-state-bad);
+}
+.pf-days i[data-at]:is([data-tone="ok"], [data-tone="none"]) {
+  --day: var(--color-ink-2);
+}
+.pf-read {
+  position: absolute;
+  bottom: calc(100% - 2px);
+  z-index: 3;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--color-raised-hover);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  font-size: var(--text-sm);
+  line-height: 1.2;
+  color: var(--color-ink-1);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.pf-check-sec {
+  padding: 36px 24px 0;
+}
+.pf-check-sec h2 {
+  margin-bottom: 14px;
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+.pf-timings {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
+  gap: 28px 40px;
+}
+.pf-timing figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-bottom: 10px;
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+.pf-timing strong {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink-1);
+}
+.pf-timing .plot {
+  position: relative;
+  height: 112px;
+  border-radius: 4px;
+  background: var(--color-overlay);
+  touch-action: pan-y;
+}
+.pf-timing svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.pf-timing path {
+  fill: none;
+  stroke: var(--color-ink-2);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.pf-timing .dot {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 9999px;
+  background: var(--color-ink);
+  box-shadow: 0 0 0 2px var(--color-overlay);
+}
+.pf-timing .dot[data-heat] {
+  background: var(--color-heat-orange);
+}
+.pf-timing .axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: var(--text-xs);
+  color: var(--color-ink-3);
+}
+.pf-incidents {
+  display: grid;
+  gap: 18px;
+}
+.pf-incidents li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr) 110px 160px;
+  gap: 0 12px;
+  font-size: var(--text-base);
+  line-height: 1.4;
+}
+.pf-incidents .sg {
+  margin-top: 2px;
+}
+.pf-incidents strong {
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+}
+.pf-incidents :is(p, .when) {
+  color: var(--color-ink-3);
+}
+.pf-incidents :is(.when, .long) {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.pf-incidents .long {
+  color: var(--color-ink-2);
+}
+@media (max-width: 899px) {
+  .pf-check-cols {
+    display: none;
+  }
+  .pf-check-row {
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    gap: 4px 10px;
+    padding: 0 20px 14px;
+    align-items: start;
+  }
+  .pf-check-row .sg {
+    margin-top: 1px;
+  }
+  .pf-check-row .up {
+    grid-area: 1 / 3;
+  }
+  .pf-check-row .ms {
+    display: none;
+  }
+  .pf-days {
+    grid-area: 2 / 1 / 3 / 4;
+  }
+  .pf-check-sec {
+    padding: 28px 20px 0;
+  }
+  .pf-check-stale {
+    padding: 0 20px 20px;
+  }
+  .pf-incidents li {
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+  }
+  .pf-incidents .long {
+    grid-area: 1 / 3;
+  }
+  .pf-incidents .when {
+    grid-area: 2 / 2;
+    text-align: left;
+  }
+}

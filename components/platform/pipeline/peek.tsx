@@ -6,10 +6,13 @@ import { useSwap } from "@/components/platform/cursor";
 import { pfPortal } from "@/components/platform/fonts";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
 import { ClientViewProp, ContactValue, shareAction } from "@/components/platform/client-share";
-import { ActivityItem, Avatar, Chip, Kbd, PropRow } from "@/components/platform/primitives";
+import { ActivityItem, Avatar, Kbd, PropRow } from "@/components/platform/primitives";
+import { QuietProp } from "@/components/platform/quiet/quiet-prop";
+import { clockAction } from "@/components/platform/quiet/use-quiet";
+import { SourceValue } from "@/components/platform/referrals/source-prop";
 import { MorphGlyph } from "@/components/platform/status-glyph";
-import { agoLabel, daysBetween, formatRupees, shortDate } from "@/lib/platform/format";
-import { activityKey, rowGlyph, stepLabel, type Crew, type PipelineRow } from "@/lib/platform/pipeline";
+import { agoLabel, daysBetween, firstName, formatRupees, shortDate } from "@/lib/platform/format";
+import { activityKey, rowGlyph, stepWord, type Crew, type PipelineRow } from "@/lib/platform/pipeline";
 import { gstWord } from "@/lib/platform/tax";
 import { stepActions, type ProjectChange } from "@/lib/projects/change";
 
@@ -24,6 +27,10 @@ type Props = {
   /** may see what it is worth */
   priced: boolean;
   onEdit: (change: ProjectChange) => void;
+  /** begin the work on a signed project; undefined when it can't be */
+  onStart?: () => void;
+  /** email the client what is waiting on them; undefined when they have nothing to answer, or had one today */
+  onNudge?: () => void;
   /** open Set owner beside `anchor` (the Owner row) */
   onSetOwner: (anchor: Element) => void;
   onEditContact: () => void;
@@ -42,7 +49,7 @@ type Props = {
  * The peek (Space): one project's properties, activity and its one primary action, beside the list. It
  * follows the keyboard cursor while it is open, so J and K read down the pipeline without leaving it.
  */
-export function Peek({ row, me, editable, sharable, priced, onEdit, onSetOwner, onEditContact, owner, todayIso, position, favorite, favoriteFlash, onToggleFavorite, onClose }: Props) {
+export function Peek({ row, me, editable, sharable, priced, onEdit, onStart, onNudge, onSetOwner, onEditContact, owner, todayIso, position, favorite, favoriteFlash, onToggleFavorite, onClose }: Props) {
   const validUntil = row.proposal?.validUntilIso;
   const untilDays = validUntil ? daysBetween(todayIso, validUntil) : null;
   const share = shareAction(row);
@@ -52,13 +59,23 @@ export function Peek({ row, me, editable, sharable, priced, onEdit, onSetOwner, 
     <aside className="pf-peek-col" aria-label={`${row.name}, peek`}>
       <div className="pf-peek-top" data-sheet-grab>
         <MorphGlyph state={rowGlyph(row)} />
-        <span>{row.health ? (row.health === "late" ? "Late" : "At risk") : stepLabel[row.step]}</span>
+        <span>{row.health ? (row.health === "late" ? "Late" : "At risk") : stepWord(row)}</span>
         <span className="pf-grow" />
         <Menu.Root>
           <Menu.Trigger render={<IconButton icon="more" label="More" />} />
           <Menu.Portal>
             <Menu.Positioner side="bottom" align="end" sideOffset={6} {...pfPortal}>
               <Menu.Popup className="pf-pop pop pop-menu">
+                {onStart && (
+                  <Menu.Item className="menu-item" onClick={onStart}>
+                    <span className="grow">Start the work</span>
+                  </Menu.Item>
+                )}
+                {onNudge && (
+                  <Menu.Item className="menu-item" onClick={onNudge}>
+                    <span className="grow">Nudge {firstName(row.contact.name)}</span>
+                  </Menu.Item>
+                )}
                 {editable && (
                   <>
                     {row.ownerId !== me && (
@@ -76,6 +93,11 @@ export function Peek({ row, me, editable, sharable, priced, onEdit, onSetOwner, 
                         <span className="grow">{a === "pause" ? "Pause" : a === "close" ? "Close" : "Reopen"}</span>
                       </Menu.Item>
                     ))}
+                    {row.step !== "closed" && (
+                      <Menu.Item className="menu-item" onClick={() => onEdit({ kind: clockAction(row).kind })}>
+                        <span className="grow">{clockAction(row).label}</span>
+                      </Menu.Item>
+                    )}
                   </>
                 )}
                 {sharable && share && (
@@ -113,6 +135,8 @@ export function Peek({ row, me, editable, sharable, priced, onEdit, onSetOwner, 
       </div>
 
       <div className="pf-peek-props">
+        {row.phase && <PropRow label="Work">{row.phase}</PropRow>}
+        {row.handedIso && <PropRow label="Handover">Sent {shortDate(row.handedIso)}</PropRow>}
         {row.proposal && <PropRow label="Proposal">{row.proposal.label}</PropRow>}
         {priced && <PropRow label="Value">
           {row.valuePaise === null ? (
@@ -131,7 +155,7 @@ export function Peek({ row, me, editable, sharable, priced, onEdit, onSetOwner, 
           </PropRow>
         )}
         <PropRow label="Source">
-          <Chip label={row.source.label} value={row.source.referrer} />
+          <SourceValue row={row} />
         </PropRow>
         <PropRow label="Owner">
           {editable ? (
@@ -158,6 +182,7 @@ export function Peek({ row, me, editable, sharable, priced, onEdit, onSetOwner, 
           <ContactValue row={row} onEdit={editable ? onEditContact : undefined} />
         </PropRow>
         <ClientViewProp row={row} />
+        <QuietProp row={row} />
       </div>
 
       <div className="pf-peek-activity">

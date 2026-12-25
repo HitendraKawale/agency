@@ -155,7 +155,9 @@ export function UserRow({ user, rail = false }: { user: SidebarUser; rail?: bool
  */
 export function NavList({ onNavigate, counts, rail = false }: { onNavigate?: () => void; counts?: NavCounts; rail?: boolean }) {
   const pathname = usePathname();
-  const mayPrice = useMay("money"); // the only thing a page takes so far
+  const [mayPrice, mayWrite] = [useMay("money"), useMay("clients")]; // what a page takes so far
+  const mine = (e: NavEntry) => !e.takes || (e.takes === "money" ? mayPrice : mayWrite);
+  const shown = adminNav.map((i) => (isGroup(i) ? { ...i, items: i.items.filter(mine) } : i)).filter((i) => (isGroup(i) ? i.items.length > 0 : mine(i)));
   const favorites = useFavorites();
   const pinned = favorites.find((f) => pathname === `/admin/clients/${f.id}`);
   // a client page sits under the Pipeline, unless it is pinned and its favorite is the current row
@@ -181,7 +183,7 @@ export function NavList({ onNavigate, counts, rail = false }: { onNavigate?: () 
   return (
     <>
       <ul>
-        {adminNav.filter((item) => isGroup(item) || !item.takes || mayPrice).map((item) =>
+        {shown.map((item) =>
           isGroup(item) ? (
             <Group
               key={item.id}
@@ -190,6 +192,7 @@ export function NavList({ onNavigate, counts, rail = false }: { onNavigate?: () 
               onToggle={() => toggle(item.id)}
               rail={rail}
               selected={selected}
+              counts={counts}
               onNavigate={onNavigate}
             />
           ) : (
@@ -344,6 +347,7 @@ function Group({
   onToggle,
   rail,
   selected,
+  counts,
   onNavigate,
 }: {
   group: NavGroup;
@@ -351,6 +355,7 @@ function Group({
   onToggle: () => void;
   rail: boolean;
   selected: string;
+  counts?: NavCounts;
   onNavigate?: () => void;
 }) {
   const reduce = useReducedMotion();
@@ -396,7 +401,7 @@ function Group({
                   onClick={onNavigate}
                   className="group/row block py-0.5"
                 >
-                  <RowBody label={e.label} active={selected === e.slug} rail={false} indent />
+                  <RowBody label={e.label} count={counts?.[e.slug]} active={selected === e.slug} rail={false} indent />
                 </Link>
               </li>
             ))}
