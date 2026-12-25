@@ -4,7 +4,7 @@
 //
 // Accepting is what makes it real: the end of the phase that is on moves by its days, the project is worth more, and it can
 // be invoiced once (lib/invoices/billable.ts). A price is never edited after it has gone: withdraw it and send another.
-import { and, eq, isNull, ne, or } from "drizzle-orm";
+import { and, eq, gt, isNull, ne, or } from "drizzle-orm";
 import { Effect } from "effect";
 import { wake } from "@/lib/chase/wake";
 import { Db } from "@/lib/db/db";
@@ -13,14 +13,14 @@ import { replyToClient } from "@/lib/inbox/write";
 import { enqueue, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { firstName, formatRupees } from "@/lib/platform/format";
 import { EditRefused, lastChange, type Editor } from "@/lib/projects/edit";
-import { takenBack } from "@/lib/projects/take-back";
+import { stillTheirs, takenBack } from "@/lib/projects/take-back";
 import { lockProject, moveTo, refused, transact, type Outcome } from "@/lib/projects/transact";
 import { initials, type Tx } from "@/lib/requests/save";
 import { readProjectWork } from "@/lib/work/load";
-import { askedPhase, currentPhase } from "@/lib/work/plan";
+import { currentPhase } from "@/lib/work/plan";
 import { contactOf, setPhase, stopped, theirs } from "@/lib/work/write";
 import { changeProblem, endMove, fixReply, type ChangeFields } from "./change";
-import { awaitsAnswer, changeKey, readSignedLines, stateOf } from "./load";
+import { changeKey, readSignedLines, stateOf } from "./load";
 
 type Project = typeof project.$inferSelect;
 type Row = typeof change.$inferSelect;
@@ -117,10 +117,15 @@ export const saveChange = Effect.fn("saveChange")(function* (input: { projectId:
 
 type Mine = { id: number; rev: number; by: Editor; now?: Date };
 
-/** Whose move it was before the price sent at `pricedAt`, once that is taken back; nothing when someone has set it since. */
+/** Whose move it is once the price sent at `pricedAt` is taken back: as before it, or as someone has set it since (nothing). */
 async function moveBefore(tx: Tx, p: Project, changeId: number, pricedAt: Date): Promise<Partial<Pick<Project, "ball" | "waitingSince">>> {
   const { ball, waitingSince } = await takenBack(tx, p, { action: "send change", changeId }, pricedAt);
-  return p.ball === "client" && p.waitingSince?.getTime() === pricedAt.getTime() ? { ball, waitingSince } : {};
+  if (p.ball === "client" && p.waitingSince?.getTime() === pricedAt.getTime()) return { ball, waitingSince };
+  // their clock has started again since: they sent something, or said not now to another price. The move is still theirs only
+  // while they owe something, or when one of us has said so by hand
+  if (p.ball !== "client" || (await stillTheirs(tx, p.id))) return {};
+  const [byHand] = await tx.select({ id: audit.id }).from(audit).where(and(eq(audit.projectId, p.id), eq(audit.action, "ball"), gt(audit.at, pricedAt))).limit(1);
+  return byHand ? {} : { ball, waitingSince };
 }
 
 /** Take back a price `by` sent, before the client can see it: it is a draft again. Whose move it is goes back too, unless someone has set it since. */
@@ -150,12 +155,6 @@ export const answerFix = Effect.fn("answerFix")(function* (input: { projectId: s
   return yield* replyToClient({ projectId, body: fixReply(line), after, by, now });
 });
 
-/** Whether the client still owes us an answer: to another price, or about a phase. */
-const stillTheirs = async (tx: Tx, p: Project) => {
-  const work = await readProjectWork(tx, p.id);
-  return Boolean(work && askedPhase(work)) || awaitsAnswer(tx, p.id);
-};
-
 /** Take a price back before it is answered; the client's page says so if they could have seen it. A draft is deleted, since nobody has seen it, and is all that `onlyDraft` allows. */
 export const withdrawChange = Effect.fn("withdrawChange")(function* (input: Mine & { onlyDraft?: boolean }) {
   const { id, rev, by } = input;
@@ -175,7 +174,7 @@ export const withdrawChange = Effect.fn("withdrawChange")(function* (input: Mine
     await tx.update(change).set({ withdrawnAt: now, rev: rev + 1 }).where(eq(change.id, id));
     // one they never saw doesn't start their clock again either
     const unseen = c.pricedAt && now.getTime() - c.pricedAt.getTime() < UNDO_MS ? await moveBefore(tx, p, id, c.pricedAt) : {};
-    const move = unseen.ball ? unseen : p.ball === "client" && !(await stillTheirs(tx, p)) ? moveTo("us", now) : {};
+    const move = unseen.ball ? unseen : p.ball === "client" && !(await stillTheirs(tx, p.id)) ? moveTo("us", now) : {};
     await tx.update(project).set({ ...move, rev: p.rev + 1 }).where(eq(project.id, p.id));
     await log(tx, { projectId: p.id, by, action: "withdraw change", text: `${by.name} withdrew ${c.title}`, after: { changeId: id }, at: now });
     return { kind: "done" };
@@ -231,7 +230,7 @@ export const answerChange = Effect.fn("answerChange")(function* (input: { projec
 
     await tx.update(change).set({ answer: accept ? "accepted" : "declined", answeredAt: now, answeredBy: contact.name, rev: c.rev + 1 }).where(eq(change.id, id));
     if (accept && move) await setPhase(tx, projectId, move.phaseId, { movedTo: move.toIso });
-    const ball = !accept && (await stillTheirs(tx, p)) ? "client" : "us";
+    const ball = !accept && (await stillTheirs(tx, p.id)) ? "client" : "us";
     await tx
       .update(project)
       .set({ ...moveTo(ball, now), ...(accept && { valuePaise: (p.valuePaise ?? 0) + c.pricePaise }), ...(accept && move && currentPhase(work)?.id === move.phaseId && { dueOn: move.toIso }), rev: p.rev + 1 })

@@ -20,6 +20,9 @@ import { invoicesData } from "@/lib/server/invoices";
 import { pipelineData } from "@/lib/server/pipeline";
 import { owedReferrers } from "@/lib/server/referrals";
 
+/** Time for a write to stay and send its email once the 10 seconds of its undo are over (lib/server/runtime.ts). */
+export const maxDuration = 60;
+
 export default async function AdminLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   // the pages check too: a layout doesn't run again when you move between pages
   const me = await requireCrew();

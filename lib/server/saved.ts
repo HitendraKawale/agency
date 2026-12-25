@@ -22,11 +22,12 @@ function ago(seconds: number): string {
 
 /**
  * `write`'s result for the page. `did` is what the other person did when they got there first ("changed this",
- * "replied"), and `then` what that means for the page; `refused` replaces the plain failure where the page can say more.
+ * "replied"), and `then` what that means for the page; `refused` replaces the plain failure where the page can say more,
+ * and can choose by the reason, which is written for the log.
  */
 export const saved = <A extends object, E extends DbError | EditRefused | StaleEdit, R>(
   write: Effect.Effect<A, E, R>,
-  { did = "changed this", then = "It's up to date now.", refused = FAILED }: { did?: string; then?: string; refused?: string } = {},
+  { did = "changed this", then = "It's up to date now.", refused = FAILED }: { did?: string; then?: string; refused?: string | ((reason: string) => string) } = {},
 ): Effect.Effect<Saved<A>, never, R> =>
   write.pipe(
     Effect.map((a): Saved<A> => ({ ok: true, ...a })),
@@ -38,7 +39,7 @@ export const saved = <A extends object, E extends DbError | EditRefused | StaleE
             stale: true,
           });
         case "EditRefused":
-          return Effect.logWarning(`edit refused: ${e.reason}`).pipe(Effect.as(notSaved(refused)));
+          return Effect.logWarning(`edit refused: ${e.reason}`).pipe(Effect.as(notSaved(typeof refused === "function" ? refused(e.reason) : refused)));
         case "DbError":
           return Effect.logError("edit failed", e.cause).pipe(Effect.as(notSaved()));
       }

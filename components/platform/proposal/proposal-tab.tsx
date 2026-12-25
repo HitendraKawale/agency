@@ -328,7 +328,7 @@ function Sent({ row, owner, todayIso, editContact, record, last, onWrite, starti
   const isSigned = signed?.version === shown.version;
   const who = firstName(row.contact.name);
 
-  // the email goes on the next minute's tick; look again until it has, or hasn't
+  // the email goes 10 seconds after it is sent; look again until it has, or hasn't
   useRefresh(versions.some((v) => v.email === "sending"));
 
   const mayResend = useMay("clients");

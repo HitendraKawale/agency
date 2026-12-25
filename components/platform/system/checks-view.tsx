@@ -11,7 +11,7 @@ import type { ChecksData, CheckNow, Timing } from "@/lib/checks/load";
 import { fullMoment, momentLabel } from "@/lib/jobs/kinds";
 
 /**
- * A17 Checks: what the minute tick measured. Each part now, its last 90 days, how quickly the timed ones answered over the
+ * A17 Checks: what the tick measured. Each part now, its last 90 days, how quickly the timed ones answered over the
  * last day, and the incidents. When the last run is old, the page says that instead of passing on an old answer.
  */
 export function ChecksView({ checks, incidents, timings, lastIso, nowIso }: ChecksData) {
@@ -20,7 +20,7 @@ export function ChecksView({ checks, incidents, timings, lastIso, nowIso }: Chec
     return (
       <Page>
         <div className="pf-notice">
-          <StateNotice lead={<Icon name="checks" />} title="Nothing measured yet" body="The minute tick measures the database, the jobs and the emails every five minutes. The first results show up here on their own." />
+          <StateNotice lead={<Icon name="checks" />} title="Nothing measured yet" body="The database, the jobs and the emails are measured every 15 minutes. The first results show up here on their own." />
         </div>
       </Page>
     );
@@ -53,7 +53,7 @@ export function ChecksView({ checks, incidents, timings, lastIso, nowIso }: Chec
         {stale && (
           <p className="pf-check-stale" role="status">
             <StatusGlyph state="waiting" />
-            {`Nothing has been recorded for ${lasted(lastIso, nowIso)}. Either the minute tick has stopped or the database refuses writes.`}
+            {`Nothing has been recorded for ${lasted(lastIso, nowIso)}. Either the tick has stopped or the database refuses writes.`}
           </p>
         )}
 
@@ -191,7 +191,7 @@ function IncidentRow({ incident: i, nowIso }: { incident: Incident; nowIso: stri
       <StatusGlyph state={open ? "failed" : "done"} />
       <div>
         <strong>{i.check ? `${checkInfo[i.check].name} was failing` : "Nothing was recorded"}</strong>
-        <p>{i.check ? (i.detail ?? `Failed ${i.runs} times in a row`) : "Either the minute tick stopped or the database refused writes."}</p>
+        <p>{i.check ? (i.detail ?? `Failed ${i.runs} times in a row`) : "Either the tick stopped or the database refused writes."}</p>
       </div>
       <span className="when">{fullMoment(i.fromIso)}</span>
       <span className="long">{open ? `Still going, ${lasted(i.fromIso, nowIso)}` : lasted(i.fromIso, i.toIso ?? nowIso)}</span>

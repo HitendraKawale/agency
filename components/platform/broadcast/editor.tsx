@@ -16,7 +16,7 @@ import { toast } from "@/components/platform/toast";
 import { useKey } from "@/components/platform/use-key";
 import { SwitchTabs } from "@/components/platform/view-tabs";
 import { audienceLabel, audiences, peopleCount, peopleIn, type Audience } from "@/lib/broadcasts/audience";
-import { MAX_BODY, MAX_SUBJECT, missing, NAME, subjectFor } from "@/lib/broadcasts/body";
+import { MAX_BODY, MAX_SUBJECT, missing, NAME, NO_ADDRESS, subjectFor } from "@/lib/broadcasts/body";
 import type { OneBroadcast } from "@/lib/broadcasts/load";
 import type { Written } from "@/lib/broadcasts/write";
 import type { Command } from "@/lib/platform/commands";
@@ -78,6 +78,7 @@ export function BroadcastEditor({ broadcast: b, me, nowIso }: { broadcast: OneBr
     });
   const ask = () => {
     if (why) return toast(why);
+    if (!b.address) return toast(NO_ADDRESS);
     if (people.length === 0) return toast("There is nobody to send it to yet.");
     setSending((s) => ({ open: true, key: s.key + 1 }));
   };

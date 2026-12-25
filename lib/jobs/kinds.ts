@@ -99,10 +99,16 @@ export const momentLabel = (iso: string, nowIso: string) => (dayIn(iso) === dayI
 /** The same in full: "9 Dec, 10:14". */
 export const fullMoment = (iso: string) => `${shortDate(dayIn(iso))}, ${clock(iso)}`;
 
-/** When a waiting job runs: "Next tick", "In 4 min", "In 2 h". A tick is a minute, so nothing shorter is worth saying. */
-export function whenNext(atIso: string, nowIso: string): string {
-  const minutes = Math.ceil((Date.parse(atIso) - Date.parse(nowIso)) / 60_000);
-  if (minutes <= 1) return "Next tick";
+/** The tick comes on every quarter of an hour (realtime/worker.ts). */
+const TICK_MS = 15 * 60_000;
+
+/** When a waiting job runs: "Any moment" for one just pressed; one that has had `tries` goes on the tick after it is due, "In 4 min", "In 2 h". */
+export function whenNext(atIso: string, nowIso: string, tries = 0): string {
+  const now = Date.parse(nowIso);
+  const at = Date.parse(atIso);
+  if (tries === 0 && Math.abs(at - now) <= 60_000) return "Any moment";
+  const minutes = Math.ceil((Math.ceil(Math.max(at, now) / TICK_MS) * TICK_MS - now) / 60_000);
+  if (minutes <= 1) return "Any moment";
   if (minutes < 60) return `In ${minutes} min`;
   return minutes < 48 * 60 ? `In ${Math.round(minutes / 60)} h` : shortDate(dayIn(atIso));
 }

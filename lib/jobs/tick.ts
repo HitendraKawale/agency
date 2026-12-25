@@ -1,5 +1,7 @@
-// One tick: enqueue what is due, then drain the outbox. `/api/jobs/tick` runs it when the realtime Worker's
-// minute cron calls, and `pnpm blank tick` runs it by hand.
+// One tick: enqueue what is due, then drain the outbox. `/api/jobs/tick` runs it when the realtime Worker's cron calls,
+// every 15 minutes, and `pnpm blank tick` runs it by hand. What someone presses doesn't wait for one: the request that
+// queued it runs `sendSoon` once it has answered (lib/server/runtime.ts). Between the two the database can go to sleep,
+// which it does after 5 minutes with nothing asked of it.
 import { Effect } from "effect";
 import { PER_TICK } from "@/lib/broadcasts/audience";
 import { nextBroadcast } from "@/lib/broadcasts/lane";
@@ -13,7 +15,7 @@ import { runDigest } from "./digest";
 import { enqueueDue } from "./due";
 import { runHandover, runQuote } from "./handover";
 import { runInvoice } from "./invoice";
-import { drain, type DrainResult } from "./outbox";
+import { drain, nextDue, type DrainResult } from "./outbox";
 import { runProposal } from "./proposal";
 import { runReceipt } from "./receipt";
 import { runPayout, runReferralShare } from "./referral";
@@ -27,6 +29,36 @@ export const handlers = { digest: runDigest, reply: runReply, proposal: runPropo
 /** `checks` is there only when the database doesn't answer or refuses writes, which it can't store itself (lib/checks/run.ts). */
 export type TickResult = DrainResult & { checks?: string };
 
+/** Run what is due, then a few broadcast emails while nothing else is waiting. */
+const drainAll = Effect.fnUntraced(function* ({ budgetMs = 20_000, now }: { budgetMs?: number | undefined; now?: (() => Date) | undefined }) {
+  const started = Date.now();
+  const first = yield* drain(handlers, { budgetMs, now });
+  const last = yield* drain(handlers, { limit: PER_TICK, budgetMs: Math.min(10_000, budgetMs - (Date.now() - started)), now, next: nextBroadcast });
+  const both: TickResult = { done: first.done + last.done, retried: first.retried + last.retried, dead: first.dead + last.dead };
+  return both;
+});
+
+/** How long a request stays to send what it queued: past the 10 seconds of an undo, and inside a function's 60. */
+export const STAY_MS = 40_000;
+
+/**
+ * Run what is due, wait for whatever comes due within `forMs`, and run that too. An email that can be undone goes as its
+ * 10 seconds end, and one that was taken back is no longer there. The next tick finds anything left when the time is up.
+ */
+export const sendSoon = Effect.fn("sendSoon")(function* (forMs: number = STAY_MS) {
+  const until = Date.now() + forMs;
+  while (Date.now() < until) {
+    const from = new Date();
+    const { done, retried, dead } = yield* drainAll({ budgetMs: until - Date.now() });
+    if (done + retried + dead > 0) continue;
+    // what was due by then and didn't run can't yet, like a broadcast past the day's number, so only what comes after it counts
+    const at = yield* nextDue(from);
+    if (at === null || at >= until) return;
+    // a hair late, so this clock is never before the job's
+    yield* Effect.sleep(Math.max(0, at - Date.now()) + 20);
+  }
+});
+
 /**
  * Run one tick. `at` pretends it is that moment for both steps (the tests and `blank tick --at` use it);
  * without it the drainer reads the clock and stops after `budgetMs`.
@@ -38,12 +70,7 @@ export const tick = Effect.fn("tick")(function* (at?: Date, options: { budgetMs?
   if (unsaved === SILENT && (yield* diagnose()) === SILENT) return { done: 0, retried: 0, dead: 0, checks: SILENT } satisfies TickResult;
   const work = Effect.gen(function* () {
     yield* enqueueDue(at ?? new Date());
-    const now = at ? () => at : undefined;
-    const first = yield* drain(handlers, { budgetMs: options.budgetMs, now });
-    // then a few broadcast emails, while nothing else is waiting
-    const last = yield* drain(handlers, { limit: PER_TICK, budgetMs: 10_000, now, next: nextBroadcast });
-    const both: TickResult = { done: first.done + last.done, retried: first.retried + last.retried, dead: first.dead + last.dead };
-    return both;
+    return yield* drainAll({ budgetMs: options.budgetMs, now: at ? () => at : undefined });
   });
   return yield* work.pipe(
     // a tick that fails says why, though the checks may not have been due

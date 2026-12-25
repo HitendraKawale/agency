@@ -126,7 +126,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
     body.current?.scrollTo({ top: body.current.scrollHeight });
   }, [thread?.id, entryCount, threadOpen]);
 
-  // a reply's email goes on the next minute's tick; look again until it says sent, or not sent
+  // a reply's email goes 10 seconds after it is sent; look again until it says sent, or not sent
   useRefresh(served.live && served.threads.some((t) => t.entries.some((e) => e.kind === "message" && e.state === "sending")));
 
   /** Show `change` now and save it. The fixtures only wait their pretend round trip and keep it on this page. */

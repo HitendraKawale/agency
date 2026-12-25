@@ -7,14 +7,14 @@ import { createHash } from "node:crypto";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { audit, broadcast, crew, outbox, unsubscribe } from "@/lib/db/schema";
-import { enqueue, LAST, reviveJob, UNDO_MS } from "@/lib/jobs/outbox";
+import { enqueue, LAST, markQueued, reviveJob, UNDO_MS } from "@/lib/jobs/outbox";
 import type { Editor } from "@/lib/projects/edit";
 import { refused, transact, type Outcome } from "@/lib/projects/transact";
 import type { Tx } from "@/lib/requests/save";
 import { peopleIn, type Audience } from "./audience";
-import { MAX_BODY, MAX_SUBJECT, missing } from "./body";
+import { MAX_BODY, MAX_SUBJECT, missing, NO_ADDRESS } from "./body";
 import { TEST } from "./lane";
-import { readLists } from "./people";
+import { postalAddress, readLists } from "./people";
 
 /** how far ahead one can be set */
 const FURTHEST_MS = 90 * 86_400_000;
@@ -72,7 +72,7 @@ export const deleteBroadcast = Effect.fn("deleteBroadcast")(function* (input: { 
   });
 });
 
-/** Email the draft to whoever asks, as it is at `rev`. The same words go once; a test that failed goes again. */
+/** Email the draft to whoever asks, as it is at `rev`. The same words with the same address of ours go once; a test that failed goes again. */
 export const testBroadcast = Effect.fn("testBroadcast")(function* (input: { id: number; rev: number; by: Editor; now?: Date }) {
   const { id, rev, by } = input;
   const now = input.now ?? new Date();
@@ -84,7 +84,8 @@ export const testBroadcast = Effect.fn("testBroadcast")(function* (input: { id: 
     if (why) return refused(why);
     const [me] = await tx.select({ email: crew.email }).from(crew).where(eq(crew.id, by.id));
     if (!me?.email) return refused(`${by.id} has no address`);
-    const key = `${TEST}:${id}:${rev}:${by.id}`;
+    const address = createHash("sha256").update((await postalAddress(tx)) ?? "").digest("hex").slice(0, 8);
+    const key = `${TEST}:${id}:${rev}:${by.id}:${address}`;
     const added = await enqueue(tx, { kind: TEST, key, payload: { crewId: by.id, subject: b.subject, body: b.body, audience: b.audience }, runAfter: now }).returning({ id: outbox.id });
     const already = added.length === 0 && !(await reviveJob(tx, key, now));
     return { kind: "done", to: me.email, already };
@@ -108,6 +109,7 @@ export const sendBroadcast = Effect.fn("sendBroadcast")(function* (input: { id: 
     // answers go to whoever sent it
     const [me] = await tx.select({ email: crew.email }).from(crew).where(eq(crew.id, by.id));
     if (!me?.email) return refused(`${by.id} has no address for answers to go to`);
+    if (!(await postalAddress(tx))) return refused(NO_ADDRESS);
     const { people } = peopleIn(b.audience, await readLists(tx));
     if (people.length === 0) return refused("nobody to send it to");
     const seen = new Set(input.seen);
@@ -115,6 +117,7 @@ export const sendBroadcast = Effect.fn("sendBroadcast")(function* (input: { id: 
 
     const sendAt = input.at ?? new Date(now.getTime() + UNDO_MS);
     await tx.update(broadcast).set({ sendAt, sentBy: by.id, rev: rev + 1 }).where(eq(broadcast.id, id));
+    markQueued();
     await tx.insert(outbox).values(people.map((p) => ({ kind: LAST, key: jobKey(id, p.email), payload: { broadcastId: id, email: p.email, name: p.name, as: p.as }, runAfter: sendAt })));
     await tx.insert(audit).values({ crewId: by.id, action: "send broadcast", before: {}, after: { broadcastId: id, people: people.length, sendAt: sendAt.toISOString() }, at: now });
     return { kind: "done", people: people.length };
@@ -148,6 +151,7 @@ export const retryBroadcast = Effect.fn("retryBroadcast")(function* (input: { id
       .where(and(jobsOf(id), isNotNull(outbox.deadAt)))
       .returning({ id: outbox.id });
     if (again.length === 0) return refused(`nothing of broadcast ${id} has failed`);
+    markQueued();
     await tx.insert(audit).values({ crewId: by.id, action: "resend broadcast", before: {}, after: { broadcastId: id, people: again.length }, at: now });
     return { kind: "done", people: again.length };
   });

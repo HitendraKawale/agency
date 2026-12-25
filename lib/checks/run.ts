@@ -1,4 +1,4 @@
-// The measuring, on the minute tick before anything else (lib/jobs/tick.ts). Each check runs every five minutes, and what
+// The measuring, on the tick before anything else (lib/jobs/tick.ts). Each check runs every 15 minutes, and what
 // it found is a `check_run` row; rows older than 90 days go in the same transaction.
 //
 // The database is measured by a real read and a real write, because production once accepted reads and refused writes. A
@@ -16,8 +16,8 @@ import { checks, EVERY_MS, JITTER_MS, KEEP_DAYS, lasted, type Check } from "./ch
 
 const DB_TIMEOUT = "8 seconds";
 const WORKER_TIMEOUT = 5_000;
-/** A job this late means the drainer isn't keeping up: one that is due runs within a minute. Broadcasts queue behind the rest on purpose. */
-const LATE_MS = 5 * 60_000;
+/** A job this late means the drainer isn't keeping up: one that is due runs on the next tick at the latest. Broadcasts queue behind the rest on purpose. */
+const LATE_MS = 20 * 60_000;
 /** Kinds of job that send no email, which the email check leaves out. */
 const notEmail: string[] = [];
 

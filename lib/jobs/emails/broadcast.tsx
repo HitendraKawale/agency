@@ -6,7 +6,7 @@ import { opening, paragraphs, type Run } from "@/lib/broadcasts/body";
 import type { Person } from "@/lib/broadcasts/audience";
 import { font, grey } from "./parts";
 
-export type BroadcastProps = { body: string; /** the reader's name */ reader: string; /** who in the crew sent it */ from: string; as: Person["as"]; unsubscribeUrl: string };
+export type BroadcastProps = { body: string; /** the reader's name */ reader: string; /** who in the crew sent it */ from: string; as: Person["as"]; /** our postal address, on one line */ address: string | null; unsubscribeUrl: string };
 
 const why: Record<Person["as"], string> = { client: "You get this because we have worked on a project with you.", referrer: "You get this because you send people our way." };
 const ink = { color: "#000000", textDecoration: "underline" } as const;
@@ -22,7 +22,7 @@ const Line = ({ runs }: { runs: Run[] }) =>
     ),
   );
 
-export default function Broadcast({ body, reader, from, as, unsubscribeUrl }: BroadcastProps) {
+export default function Broadcast({ body, reader, from, as, address, unsubscribeUrl }: BroadcastProps) {
   return (
     <Html lang="en">
       <Head />
@@ -49,6 +49,12 @@ export default function Broadcast({ body, reader, from, as, unsubscribeUrl }: Br
             <Link href={unsubscribeUrl} style={{ color: grey, textDecoration: "underline" }}>
               Unsubscribe
             </Link>
+            {address && (
+              <>
+                <br />
+                BLANK, {address}
+              </>
+            )}
           </Text>
         </Container>
       </Body>

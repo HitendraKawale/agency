@@ -89,7 +89,7 @@ export function SentBroadcast({ broadcast: b, nowIso }: { broadcast: OneBroadcas
         </div>
         <div className="pf-peek-props">
           <PropRow label="Audience">{audienceLabel[b.audience]}</PropRow>
-          {b.sentIso ? <PropRow label="Started">{whenLabel(b.sentIso)}</PropRow> : b.sendIso && <PropRow label="Goes">{b.sendIso > nowIso ? whenLabel(b.sendIso) : "In the next minute or so"}</PropRow>}
+          {b.sentIso ? <PropRow label="Started">{whenLabel(b.sentIso)}</PropRow> : b.sendIso && <PropRow label="Goes">{b.sendIso > nowIso ? whenLabel(b.sendIso) : "Within 15 minutes"}</PropRow>}
           <PropRow label={state === "scheduled" ? "Set by" : "Sent by"}>{b.sentBy}</PropRow>
           {state !== "scheduled" && (
             <PropRow label="Sent">

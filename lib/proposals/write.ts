@@ -136,7 +136,7 @@ export const undoSend = Effect.fn("undoSend")(function* (input: { projectId: str
     const p = await lockProject(tx, projectId);
     const [v] = p ? await tx.select().from(proposalVersion).where(and(eq(proposalVersion.projectId, projectId), eq(proposalVersion.version, version), eq(proposalVersion.sentBy, by.id))) : [];
     if (!p || !v) return refused(`no version ${version} of ${projectId} sent by ${by.id}`);
-    // the client sees it from here on (lib/db/portal.ts), even while its email waits for the next tick. Taking it back now would
+    // the client sees it from here on (lib/db/portal.ts), even while its email waits to go. Taking it back now would
     // let another take its number, and the client sign that one while still reading this
     if (now.getTime() - v.sentAt.getTime() >= UNDO_MS) return refused(`version ${version} has gone`);
     const done = await settled(tx, p);

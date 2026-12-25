@@ -1,9 +1,10 @@
 // The outbox: jobs that reach outside the database (an email, another service), stored as rows so they're
-// written in the same transaction as the change that caused them and survive a crash. `/api/jobs/tick`
-// drains it every minute (lib/jobs/tick.ts).
+// written in the same transaction as the change that caused them and survive a crash. The request that queued
+// a job stays to run it (`sendSoon`, lib/jobs/tick.ts); `/api/jobs/tick` drains whatever is left every 15 minutes.
 //
 // A job is claimed for 5 minutes, so two drainers never run the same one, and a drainer that dies mid-job
-// leaves it for the next tick. A failure is tried again after 1, 2, 4, 8 minutes (each give or take 20%);
+// leaves it for the next tick. A failure is due again after 1, 2, 4, 8 minutes (each give or take 20%), and goes on the
+// first drain after that, which is usually the next tick;
 // the 5th failure, or one that can't get better (a rejected address, a bad key), marks the job dead.
 // Dead jobs stay in the table until `blank redrive <id>` sends them back.
 import { and, asc, eq, isNotNull, isNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
@@ -35,12 +36,33 @@ export const backoffMs = (attempts: number, random = Math.random()) => 60_000 * 
 
 type Writer = Pick<Database, "insert">;
 
+let queued = 0;
+/** How many times this process has queued a job. `run` (lib/server/runtime.ts) reads it before and after a write, to know whether to stay and send. */
+export const timesQueued = () => queued;
+/** Say that jobs were put in the outbox, or made due again. Everything here that does calls it; so must a write of your own. */
+export const markQueued = () => void queued++;
+
 /**
  * Add a job in `db` (pass the transaction to write it with the change that caused it). A key that is
  * already in the outbox, pending, done or dead, adds nothing.
  */
-export const enqueue = (db: Writer, job: { kind: string; key: string; payload?: Record<string, unknown>; runAfter?: Date }) =>
-  db.insert(outbox).values(job).onConflictDoNothing({ target: outbox.key });
+export const enqueue = (db: Writer, job: { kind: string; key: string; payload?: Record<string, unknown>; runAfter?: Date }) => {
+  markQueued();
+  return db.insert(outbox).values(job).onConflictDoNothing({ target: outbox.key });
+};
+
+/** The first moment after `since` that a pending job can run, a claimed one once its claim is up; null when there is none. */
+export const nextDue = Effect.fn("outbox.nextDue")(function* (since: Date) {
+  const { use } = yield* Db;
+  const at = sql`greatest(${outbox.runAfter}, ${outbox.lockedUntil})`;
+  const [row] = yield* use((db) =>
+    db
+      .select({ ms: sql<number | null>`(extract(epoch from min(${at})) * 1000)::float8` })
+      .from(outbox)
+      .where(and(isNull(outbox.doneAt), isNull(outbox.deadAt), sql`${at} > ${since}`)),
+  );
+  return row?.ms ?? null;
+});
 
 /** Claim the oldest due job among `which`, or null when none is due. */
 export async function claimDue(db: Pick<Database, "select" | "update">, now: Date, which: SQL): Promise<Job | null> {
@@ -143,6 +165,7 @@ export async function stopJob(tx: Pick<Database, "delete">, key: string): Promis
 
 /** Try the dead job `key` again from `now`, in a transaction. False when it isn't dead. */
 export async function reviveJob(tx: Pick<Database, "update">, key: string, now: Date): Promise<boolean> {
+  markQueued();
   const again = await tx
     .update(outbox)
     .set({ deadAt: null, attempts: 0, lockedUntil: null, runAfter: now })

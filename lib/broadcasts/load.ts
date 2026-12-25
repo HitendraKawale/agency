@@ -6,7 +6,7 @@ import { broadcast, crew, outbox, unsubscribe } from "@/lib/db/schema";
 import { LAST } from "@/lib/jobs/outbox";
 import { peopleIn, type Audience, type Lists } from "./audience";
 import { opening } from "./body";
-import { readLists } from "./people";
+import { postalAddress, readLists } from "./people";
 
 export type BroadcastState = "draft" | "scheduled" | "sending" | "sent";
 export type Tally = { sent: number; waiting: number; failed: number; /** left the list after it was sent and before their turn */ skipped: number };
@@ -82,7 +82,7 @@ export const loadBroadcasts = Effect.fn("loadBroadcasts")(function* () {
 });
 
 export type Recipient = { email: string; name: string; state: "sent" | "waiting" | "failed" | "skipped"; error: string | null };
-export type OneBroadcast = BroadcastRecord & { body: string; rev: number; sentBy: string | null; recipients: Recipient[]; lists: Lists };
+export type OneBroadcast = BroadcastRecord & { body: string; rev: number; sentBy: string | null; recipients: Recipient[]; lists: Lists; /** ours, at its foot */ address: string | null };
 
 /** One broadcast with each person it went to, or null. */
 export const loadBroadcast = Effect.fn("loadBroadcast")(function* (id: number) {
@@ -91,7 +91,7 @@ export const loadBroadcast = Effect.fn("loadBroadcast")(function* (id: number) {
     const [row] = await db.select({ b: broadcast, sentBy: crew.name }).from(broadcast).leftJoin(crew, eq(crew.id, broadcast.sentBy)).where(eq(broadcast.id, id));
     if (!row) return null;
     const { b, sentBy } = row;
-    const [jobs, left, lists] = await Promise.all([
+    const [jobs, left, lists, address] = await Promise.all([
       db
         .select({ email: sql<string>`${outbox.payload}->>'email'`, name: sql<string>`${outbox.payload}->>'name'`, state: jobState, error: outbox.lastError })
         .from(outbox)
@@ -99,10 +99,11 @@ export const loadBroadcast = Effect.fn("loadBroadcast")(function* (id: number) {
         .orderBy(outbox.id),
       db.$count(unsubscribe, eq(unsubscribe.broadcastId, id)),
       readLists(db),
+      postalAddress(db),
     ]);
     const tally = { ...none };
     for (const j of jobs) tally[j.state]++;
     const people = b.sendAt ? jobs.length : peopleIn(b.audience, lists).people.length;
-    return { ...record(b, tally, people, left), body: b.body, rev: b.rev, sentBy, recipients: jobs, lists };
+    return { ...record(b, tally, people, left), body: b.body, rev: b.rev, sentBy, recipients: jobs, lists, address };
   });
 });

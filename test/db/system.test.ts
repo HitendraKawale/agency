@@ -1,7 +1,7 @@
 // Running the agency on a real Postgres: what the tick measures and keeps, a database that refuses writes, jobs that
 // died and what an admin does about them, and the numbers on Analytics. Run: `pnpm test:db` (needs Docker).
 import assert from "node:assert/strict";
-import { createServer, type Socket } from "node:net";
+import { connect, createServer, type Socket } from "node:net";
 import { after, before, describe, test } from "node:test";
 import { desc, eq, sql } from "drizzle-orm";
 import { Effect, Layer, ManagedRuntime } from "effect";
@@ -45,13 +45,13 @@ describe("the system on Postgres", () => {
     await h?.stop();
   });
 
-  test("the tick measures each check every five minutes and drops what is older than 90 days", async () => {
+  test("the tick measures each check every 15 minutes and drops what is older than 90 days", async () => {
     await db.insert(checkRun).values({ name: "database", ok: true, ms: 3, at: ist("06:00", "2026-09-06") });
     assert.deepEqual(await h.run(tick(ist("06:00"))), { done: 0, retried: 0, dead: 0 });
     assert.deepEqual(await runs(), [["database", true], ["outbox", true], ["email", true]], "the old row is gone, and no Worker is set up here");
     await h.run(tick(ist("06:01")));
     assert.equal((await runs()).length, 3, "a minute later there is nothing to measure");
-    await Promise.all([h.run(tick(ist("06:05"))), h.run(tick(ist("06:05")))]);
+    await Promise.all([h.run(tick(ist("06:15"))), h.run(tick(ist("06:15")))]);
     assert.equal((await runs()).length, 6, "two ticks at once measure once");
   });
 
@@ -59,69 +59,69 @@ describe("the system on Postgres", () => {
     await enqueue(db, { kind: "reply", key: "reply:0", payload: { messageId: 0 }, runAfter: ist("06:00") });
     h.answers.push(422);
     await h.run(saveRequest("visit-check-0001", { name: "Meera Iyer", email: "meera@saanvi.in", company: "Saanvi", details: "A portal" }, { origin: "", country: "IN", lines: {} }, { at: ist("06:06") }));
-    // 06:10 finds the late job and then runs it; the digest that Resend refuses is enqueued by hand, before its hour
-    await h.run(tick(ist("06:10")));
-    await enqueue(db, { kind: "digest", key: "digest:2026-12-05", runAfter: ist("06:11") });
-    assert.equal((await h.run(tick(ist("06:11")))).dead, 1);
-    for (const at of ["06:15", "06:20", "06:25"]) await h.run(tick(ist(at)));
+    // 06:30 finds the late job and then runs it; the digest that Resend refuses is enqueued by hand, before its hour
+    await h.run(tick(ist("06:30")));
+    await enqueue(db, { kind: "digest", key: "digest:2026-12-05", runAfter: ist("06:31") });
+    assert.equal((await h.run(tick(ist("06:31")))).dead, 1);
+    for (const at of ["06:45", "07:00", "07:15"]) await h.run(tick(ist(at)));
 
-    const seen = await h.run(loadChecks(ist("06:26")));
+    const seen = await h.run(loadChecks(ist("07:16")));
     const email = seen.checks.find((c) => c.check === "email");
     assert.deepEqual([email?.ok, email?.detail, email?.runs, email?.failed], [false, "1 email gave up in the last day", 6, 3]);
     assert.deepEqual(seen.incidents.map((i) => [i.check, i.runs, i.toIso]), [["email", 3, null]], "the outbox failed once, which is no incident");
     assert.equal(seen.checks.find((c) => c.check === "outbox")?.failed, 1);
 
     // someone deals with it, and the next run says so
-    const [dead] = (await h.run(loadJobs({ admin: true, priced: true, now: ist("06:27") }))).jobs;
-    await h.run(dismissJobs({ ids: [dead!.id], by: aryan, now: ist("06:27") }));
-    await h.run(tick(ist("06:30")));
-    const later = await h.run(loadChecks(ist("06:31")));
-    assert.deepEqual([later.checks.find((c) => c.check === "email")?.ok, later.incidents[0]?.toIso], [true, ist("06:30").toISOString()]);
+    const [dead] = (await h.run(loadJobs({ admin: true, priced: true, now: ist("07:17") }))).jobs;
+    await h.run(dismissJobs({ ids: [dead!.id], by: aryan, now: ist("07:17") }));
+    await h.run(tick(ist("07:30")));
+    const later = await h.run(loadChecks(ist("07:31")));
+    assert.deepEqual([later.checks.find((c) => c.check === "email")?.ok, later.incidents[0]?.toIso], [true, ist("07:30").toISOString()]);
   });
 
   test("an hour with no ticks shows as a silence, and counts against the database", async () => {
-    await h.run(tick(ist("07:30")));
-    const seen = await h.run(loadChecks(ist("07:31")));
+    await h.run(tick(ist("08:30")));
+    const seen = await h.run(loadChecks(ist("08:31")));
     const silence = seen.incidents.find((i) => i.check === null);
-    assert.deepEqual([silence?.fromIso, silence?.toIso], [ist("06:30").toISOString(), ist("07:30").toISOString()]);
+    assert.deepEqual([silence?.fromIso, silence?.toIso], [ist("07:30").toISOString(), ist("08:30").toISOString()]);
     const database = seen.checks.find((c) => c.check === "database");
-    assert.deepEqual([database?.failed, database?.days.at(-1)?.silent], [12, 60]);
+    assert.deepEqual([database?.failed, database?.days.at(-1)?.silent], [4, 60]);
   });
 
   test("a dead job says why to an admin only; it can be dismissed, brought back and sent again, once each, and never goes from the table", async () => {
-    const data = await h.run(loadJobs({ admin: true, priced: true, now: ist("07:32") }));
+    const data = await h.run(loadJobs({ admin: true, priced: true, now: ist("08:32") }));
     const job = data.jobs.find((j) => j.group === "dismissed");
     assert.deepEqual([job?.name, job?.about, job?.reason, data.totals.dead], ["Send the requests digest", "5 Dec", "Resend refused it (422)", 0]);
-    const theirs = (await h.run(loadJobs({ admin: false, priced: false, now: ist("07:32") }))).jobs.find((j) => j.id === job?.id);
+    const theirs = (await h.run(loadJobs({ admin: false, priced: false, now: ist("08:32") }))).jobs.find((j) => j.id === job?.id);
     assert.deepEqual([theirs?.reason, theirs?.error, theirs?.details], [null, null, null]);
 
     const one = { ids: [job!.id], by: aryan };
-    assert.equal(await failure(dismissJobs({ ...one, now: ist("07:33") })), "EditRefused", "already dismissed");
-    assert.deepEqual(await h.run(restoreJobs({ ...one, now: ist("07:33") })), { kind: "done", count: 1 });
-    assert.equal((await h.run(loadJobs({ admin: true, priced: true, now: ist("07:34") }))).totals.dead, 1);
+    assert.equal(await failure(dismissJobs({ ...one, now: ist("08:33") })), "EditRefused", "already dismissed");
+    assert.deepEqual(await h.run(restoreJobs({ ...one, now: ist("08:33") })), { kind: "done", count: 1 });
+    assert.equal((await h.run(loadJobs({ admin: true, priced: true, now: ist("08:34") }))).totals.dead, 1);
 
-    const both = await Promise.all([failure(sendJobsAgain({ ...one, now: ist("07:35") })), failure(sendJobsAgain({ ...one, now: ist("07:35") }))]);
+    const both = await Promise.all([failure(sendJobsAgain({ ...one, now: ist("08:35") })), failure(sendJobsAgain({ ...one, now: ist("08:35") }))]);
     assert.deepEqual(both.sort(), ["EditRefused", "ok"], "two presses send it once");
     const before = h.sent.length;
-    assert.equal((await h.run(tick(ist("07:35")))).done, 1);
+    assert.equal((await h.run(tick(ist("08:35")))).done, 1);
     assert.equal(h.sent.length, before + 1);
-    assert.equal((await h.run(loadJobs({ admin: true, priced: true, now: ist("07:36") }))).jobs.find((j) => j.id === job?.id)?.group, "done");
+    assert.equal((await h.run(loadJobs({ admin: true, priced: true, now: ist("08:36") }))).jobs.find((j) => j.id === job?.id)?.group, "done");
     const trail = await db.select({ action: audit.action, after: audit.after }).from(audit).where(sql`${audit.after} ->> 'jobId' = ${String(job?.id)}`).orderBy(desc(audit.id));
     assert.deepEqual(trail.map((a) => a.action), ["job sent again", "job restored", "job dismissed"]);
     assert.equal((await db.select().from(outbox).where(eq(outbox.id, job!.id))).length, 1);
   });
 
   test("one that is dismissed, sent again and dies again is dead again", async () => {
-    await enqueue(db, { kind: "nobody-runs-this", key: "nobody:1", runAfter: ist("07:40") });
-    await h.run(tick(ist("07:40")));
+    await enqueue(db, { kind: "nobody-runs-this", key: "nobody:1", runAfter: ist("08:40") });
+    await h.run(tick(ist("08:40")));
     const find = async (now: Date) => (await h.run(loadJobs({ admin: true, priced: true, now }))).jobs.find((j) => j.name === "Nobody runs this");
-    const job = await find(ist("07:41"));
+    const job = await find(ist("08:41"));
     assert.deepEqual([job?.group, job?.reason], ["dead", "Nothing here knows how to run it"]);
-    await h.run(dismissJobs({ ids: [job!.id], by: aryan, now: ist("07:41") }));
-    assert.equal((await find(ist("07:42")))?.group, "dismissed");
-    await h.run(sendJobsAgain({ ids: [job!.id], by: aryan, now: ist("07:42") }));
-    await h.run(tick(ist("07:43")));
-    assert.equal((await find(ist("07:44")))?.group, "dead");
+    await h.run(dismissJobs({ ids: [job!.id], by: aryan, now: ist("08:41") }));
+    assert.equal((await find(ist("08:42")))?.group, "dismissed");
+    await h.run(sendJobsAgain({ ids: [job!.id], by: aryan, now: ist("08:42") }));
+    await h.run(tick(ist("08:43")));
+    assert.equal((await find(ist("08:44")))?.group, "dead");
   });
 
   test("analytics counts what a request became, and leaves spam out", async () => {
@@ -168,6 +168,57 @@ describe("the system on Postgres", () => {
     assert.deepEqual([await about(true), await about(false)], [`Lumen 1, ${x.next.invoice}`, "Lumen 1"]);
   });
 
+  test("a database that goes silent in the middle of the jobs is said within the tick's minute, and nothing is sent twice", { timeout: 70_000 }, async () => {
+    const url = new URL((db as Database & { $client: { options: { connectionString?: string } } }).$client.options.connectionString!);
+    // a wire to the real database that can be cut without closing it, as a paused one does
+    const ends = new Set<Socket>();
+    let cut = false;
+    const wire = createServer((near) => {
+      const far = connect(Number(url.port || 5432), url.hostname);
+      for (const [a, b] of [[near, far], [far, near]] as const) {
+        ends.add(a);
+        a.on("error", () => {});
+        a.on("close", () => b.destroy());
+        a.on("data", (d) => void (cut || b.write(d)));
+      }
+    });
+    await new Promise<void>((resolve) => wire.listen(0, "127.0.0.1", resolve));
+    const address = wire.address();
+    const through = new URL(url);
+    through.port = String(typeof address === "object" && address ? address.port : 0);
+    const cuttable = ManagedRuntime.make(Layer.mergeAll(Db.fromUrl(through.toString()), Layer.succeed(Mailer, Mailer.of({ configured: true, send: () => Effect.sync(() => void (cut = true)) }))));
+    try {
+      await db.delete(outbox);
+      await enqueue(db, { kind: "digest", key: "digest:2026-12-05", runAfter: new Date(Date.now() - 1000) });
+      const started = Date.now();
+      const result = await cuttable.runPromise(tick(undefined, { budgetMs: 20_000 }));
+      // the email went and the database stopped before it could be marked as sent
+      assert.deepEqual([cut, result.checks], [true, "the database doesn't answer"]);
+      assert.ok(Date.now() - started < 50_000, "before the Worker hangs up, at 55 seconds");
+      const [job] = await db.select().from(outbox).where(eq(outbox.key, "digest:2026-12-05"));
+      assert.ok(job?.lockedUntil && !job.doneAt, "it is claimed, and goes again under the same key, which Resend takes once");
+      // five transactions that find it silent at their first word, which is every place in the pool
+      const many = (f: (d: Database, n: number) => Promise<unknown>) =>
+        cuttable.runPromise(Effect.gen(function* () {
+          return yield* (yield* Db).use((d) => Promise.allSettled([1, 2, 3, 4, 5].map((n) => f(d, n))));
+        }));
+      cut = false;
+      await many((d) => d.execute(sql`select pg_sleep(0.1)`));
+      cut = true;
+      const failed = await many((d) => d.transaction((tx) => tx.execute(sql`select 1`)));
+      assert.ok(failed.every((r) => r.status === "rejected"));
+      // the dead connections are gone, so the next query works as soon as the database does
+      cut = false;
+      await cuttable.runPromise(Effect.gen(function* () {
+        yield* (yield* Db).use((d) => Promise.all([1, 2, 3, 4, 5, 6].map(() => d.execute(sql`select 1`))));
+      }));
+    } finally {
+      for (const e of ends) e.destroy();
+      wire.close();
+      await cuttable.dispose();
+    }
+  });
+
   test("a database that answers reads and refuses writes is said by the tick, in its answer, since it can't be stored", async () => {
     const url = (db as Database & { $client: { options: { connectionString?: string } } }).$client.options.connectionString;
     const name = new URL(url!).pathname.slice(1);
@@ -177,7 +228,7 @@ describe("the system on Postgres", () => {
     const said = { done: 0, retried: 0, dead: 0, checks: "the database answers reads but refuses writes" };
     try {
       assert.deepEqual(await readOnly.runPromise(tick(new Date())), said);
-      assert.deepEqual(await readOnly.runPromise(tick(ist("07:41"))), said, "between two runs of the checks as well");
+      assert.deepEqual(await readOnly.runPromise(tick(ist("08:41"))), said, "between two runs of the checks as well");
     } finally {
       await readOnly.dispose();
     }

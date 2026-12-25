@@ -61,6 +61,9 @@ function leads(href: string): boolean {
 /** Whether one of its links is broken: its address leads nowhere, or it was typed so that it would go out as brackets. */
 const broken = (body: string) => body.replace(LINK, (_, __, target?: string, bare?: string) => (leads(target ?? trimmed(bare ?? "")) ? " " : "](")).includes("](");
 
+/** What stops a send while Settings, Business has no address. */
+export const NO_ADDRESS = "Add our address in Settings, Business first. Every broadcast shows it.";
+
 /** Why it can't be sent yet, or null. */
 export function missing(b: { subject: string; body: string }): string | null {
   if (!b.subject.trim()) return "It needs a subject.";

@@ -255,6 +255,77 @@ describe("changes on Postgres", () => {
     assert.equal((await p(id)).ball, "us");
   });
 
+  test("a price settled while another could still be taken back doesn't leave the move with her", async () => {
+    const seenAt = ist("11-01");
+    const moved = async (id: string) => {
+      const { ball, waitingSince } = await p(id);
+      return [ball, waitingSince?.getTime()];
+    };
+    // the first price is withdrawn, or she says not now to it, inside the second one's 10 seconds; then the second goes too
+    for (const settle of ["withdrawn", "declined"])
+      for (const take of [undoSendChange, withdrawChange])
+        for (const asked of [false, true]) {
+          const who = await signed();
+          const { projectId: id } = who;
+          if (asked) await h.run(askApproval({ projectId: id, rev: (await p(id)).rev, phaseId: "build", by: aryan, now: ist("10-06", "13:00:00") }));
+          const a = await send(id, seenAt, {}, aryan);
+          const b = await send(id, ist("11-02"), {}, mayank);
+          if (settle === "withdrawn") await h.run(withdrawChange({ ...a, by: aryan, now: ist("11-02", "12:00:03") }));
+          else await h.run(answerChange({ ...who, id: a.id, accept: false, toIso: null, now: ist("11-02", "12:00:03") }));
+          assert.equal((await p(id)).ball, "client", "the second price is on its way to her");
+          await h.run(take({ ...b, by: mayank, now: ist("11-02", "12:00:06") }));
+          const [ball, since] = await moved(id);
+          assert.equal(ball, asked ? "client" : "us", `${settle} ${take === undoSendChange ? "undone" : "withdrawn"} ${asked}`);
+          assert.equal(since === undefined, !asked);
+        }
+
+    // her clock may have started again in between, by a hold that was let go; a move we gave her by hand stays hers
+    const edit = async (id: string, change: Parameters<typeof editProject>[0]["change"], now: Date) => h.run(editProject({ projectId: id, rev: (await p(id)).rev, change, by: aryan, now }));
+    for (const take of [undoSendChange, withdrawChange]) {
+      const one = (await signed()).projectId;
+      const only = await send(one, seenAt, {}, mayank);
+      await edit(one, { kind: "hold" }, ist("11-01", "12:00:02"));
+      await edit(one, { kind: "release" }, ist("11-01", "12:00:04"));
+      await h.run(take({ ...only, by: mayank, now: ist("11-01", "12:00:06") }));
+      assert.deepEqual(await moved(one), ["us", undefined], "held and let go inside its 10 seconds");
+
+      for (const byHand of [false, true]) {
+        const { projectId: id } = await signed();
+        const a = await send(id, seenAt, {}, aryan);
+        if (byHand) {
+          await edit(id, { kind: "ball", ball: "us" }, ist("11-01", "13:00:00"));
+          await edit(id, { kind: "ball", ball: "client" }, ist("11-01", "13:00:05"));
+        } else {
+          await edit(id, { kind: "hold" }, ist("11-01", "13:00:00"));
+          await edit(id, { kind: "release" }, ist("11-01", "14:00:00"));
+        }
+        const b = await send(id, ist("11-02"), {}, mayank);
+        await h.run(withdrawChange({ ...a, by: aryan, now: ist("11-02", "12:00:03") }));
+        await h.run(take({ ...b, by: mayank, now: ist("11-02", "12:00:06") }));
+        assert.equal((await p(id)).ball, byHand ? "client" : "us", `by hand: ${byHand}`);
+      }
+    }
+
+    // with a reply after both: undoing it last can't bring the settled price's turn back either
+    const { projectId: id } = await signed();
+    const a = await send(id, seenAt, {}, aryan);
+    const b = await send(id, ist("11-02"), {}, mayank);
+    const { messageId } = await h.run(replyToClient({ projectId: id, body: "Hello", after: null, by: aryan, now: ist("11-02", "12:00:01") }));
+    await h.run(withdrawChange({ ...a, by: aryan, now: ist("11-02", "12:00:03") }));
+    await h.run(undoSendChange({ ...b, by: mayank, now: ist("11-02", "12:00:05") }));
+    await h.run(undoReply({ messageId, by: aryan, now: ist("11-02", "12:00:07") }));
+    assert.deepEqual(await moved(id), ["us", undefined]);
+
+    // and one she can still answer keeps it with her, from when she got it
+    const open = await signed();
+    await send(open.projectId, seenAt, {}, aryan);
+    const c = await send(open.projectId, ist("11-02"), {}, mayank);
+    await h.run(undoSendChange({ ...c, by: mayank, now: ist("11-02", "12:00:05") }));
+    assert.deepEqual(await moved(open.projectId), ["client", seenAt.getTime()]);
+    // their emails, out of the way of the tests after this one
+    for (let i = 0; i < 3; i++) await drainAt(ist("11-02", "12:00:30"));
+  });
+
   test("a reply and a price taken back in either order leave whose move it is as it was", async () => {
     for (const replyFirst of [true, false])
       for (const undoReplyFirst of [true, false]) {

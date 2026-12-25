@@ -6,7 +6,7 @@ import { checksData } from "@/lib/server/system";
 
 export const metadata: Metadata = { title: "Checks" };
 
-// Checks (A17): what the minute tick measured (lib/checks). Only the crew sees it.
+// Checks (A17): what the tick measured (lib/checks). Only the crew sees it.
 export default async function Checks() {
   await requireCrew();
   const data = await checksData();

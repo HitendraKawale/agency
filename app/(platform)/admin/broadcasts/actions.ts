@@ -6,6 +6,7 @@ import { Effect, Schema } from "effect";
 import { revalidatePath } from "next/cache";
 import { allowed } from "@/lib/auth/server";
 import { audiences } from "@/lib/broadcasts/audience";
+import { NO_ADDRESS } from "@/lib/broadcasts/body";
 import { cancelBroadcast, deleteBroadcast, newBroadcast, retryBroadcast, saveBroadcast, sendBroadcast, testBroadcast } from "@/lib/broadcasts/write";
 import { hasDatabase, run } from "@/lib/server/runtime";
 import { NOT_YOURS, notSaved, saved, type Saved } from "@/lib/server/saved";
@@ -65,7 +66,7 @@ export async function sendBroadcastAction(input: unknown): Promise<Saved<{ peopl
   const at = atIso === null ? null : new Date(atIso);
   if (at && Number.isNaN(at.getTime())) return notSaved("Pick a day and a time.");
   const send = sendBroadcast({ ...what, at, by }).pipe(Effect.map(({ people }) => ({ people })));
-  return fresh(await run(saved(send, { did: "changed it, or who gets it", then: "Look again and send it.", refused: at ? "It didn't take that. Pick a time in the next 90 days." : NOT_SENT })));
+  return fresh(await run(saved(send, { did: "changed it, or who gets it", then: "Look again and send it.", refused: (why) => (why === NO_ADDRESS ? NO_ADDRESS : at ? "It didn't take that. Pick a time in the next 90 days." : NOT_SENT) })));
 }
 
 export async function cancelBroadcastAction(input: unknown): Promise<Saved> {

@@ -1,4 +1,4 @@
-// /admin/checks out of `check_run`. The database does the adding up: a check has 26,000 runs in 90 days, and the page
+// /admin/checks out of `check_run`. The database does the adding up: a check has 8,600 runs in 90 days, and the page
 // needs its days, its last run and the runs where it changed.
 import { sql } from "drizzle-orm";
 import { Effect } from "effect";

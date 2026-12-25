@@ -52,7 +52,7 @@ export function SendForm({ id, rev, subject, people, nowIso, open, onOpenChange 
       }}
       error={error}
       onError={setError}
-      foot={takes(people.length)}
+      foot={[later && "The first ones go within 15 minutes of that.", takes(people.length)].filter(Boolean).join(" ") || null}
     >
       <fieldset className="pf-bills">
         <legend>When</legend>

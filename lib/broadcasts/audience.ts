@@ -20,14 +20,13 @@ export function peopleIn(audience: Audience, lists: Lists): { people: Person[]; 
 
 export const peopleCount = (n: number) => `${n} ${n === 1 ? "person" : "people"}`;
 
-/** Broadcasts go in small lots behind every other email: Resend's free plan sends 100 a day, and receipts, invoices and proposals need theirs. */
+/** Broadcasts go in lots this small behind every other email: Resend's free plan sends 100 a day, and receipts, invoices and proposals need theirs. */
 export const PER_TICK = 5;
 export const PER_DAY = 60;
 
 /** How long `n` of them take, at best; null when they all go at once. */
 export function takes(n: number): string | null {
   if (n > PER_DAY) return `${PER_DAY} go out a day, so it takes ${Math.ceil(n / PER_DAY)} days.`;
-  if (n > PER_TICK) return `They go out over about ${Math.ceil(n / PER_TICK)} minutes.`;
   return null;
 }
 

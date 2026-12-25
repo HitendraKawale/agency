@@ -4,8 +4,12 @@
 import { attachDatabasePool } from "@vercel/functions";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { Config, Context, Effect, Layer, Schema } from "effect";
-import { Pool } from "pg";
+import type { Socket } from "node:net";
+import { Pool, type PoolClient } from "pg";
 import * as schema from "./schema";
+
+/** How long a connection in use may hear nothing before it counts as dead. Longer than any query here takes, short enough for a tick to say so. */
+const SILENT_MS = 15_000;
 
 export type Database = NodePgDatabase<typeof schema>;
 
@@ -24,6 +28,24 @@ export class DbError extends Schema.TaggedError<DbError>()("DbError", {
   cause: Schema.Defect(),
 }) {}
 
+/**
+ * Close `client`'s connection once it has been silent for SILENT_MS: the query that waits on it fails, its transaction ends
+ * with it, and the pool drops it. pg's own `query_timeout` would put the connection back with its transaction still open.
+ */
+function hangUpWhenSilent(client: PoolClient, inUse: ReadonlySet<PoolClient>): void {
+  // pg's types leave the connection out
+  const { stream } = (client as PoolClient & { connection: { stream: Socket } }).connection;
+  stream.setTimeout(SILENT_MS, () => stream.destroy(new Error(`the database said nothing for ${SILENT_MS / 1000} seconds`)));
+  client.on("error", (e) => {
+    // idle, the pool's own listener drops it
+    if (!inUse.has(client)) return;
+    // Drizzle never releases one whose `begin` fails, and five of those would leave the pool with no room for good
+    client.release(e);
+    // whoever was using it may release it again, which pg-pool throws on
+    client.release = () => {};
+  });
+}
+
 export class Db extends Context.Service<
   Db,
   {
@@ -39,9 +61,17 @@ export class Db extends Context.Service<
       Effect.gen(function* () {
         const pool = yield* Effect.acquireRelease(
           // Fluid Compute keeps an instance between requests; short idle times let it suspend cleanly
-          // and a database that doesn't answer is an error after 10 seconds, not a page that never loads. There is no such limit on
-          // a query: pg would put the connection back in the pool with its transaction still open
-          Effect.sync(() => new Pool({ connectionString: pgUrl(url), max: 5, idleTimeoutMillis: 5_000, connectionTimeoutMillis: 10_000 })),
+          // and a database that doesn't answer is an error after 10 seconds, not a page that never loads
+          Effect.sync(() => {
+            const pool = new Pool({ connectionString: pgUrl(url), max: 5, idleTimeoutMillis: 5_000, connectionTimeoutMillis: 10_000 });
+            const inUse = new Set<PoolClient>();
+            pool.on("acquire", (client) => inUse.add(client));
+            pool.on("release", (_, client) => inUse.delete(client));
+            pool.on("connect", (client) => hangUpWhenSilent(client, inUse));
+            // an idle connection that breaks is dropped from the pool, and the next query opens another
+            pool.on("error", (e) => console.warn("database: an idle connection broke", e.message));
+            return pool;
+          }),
           (pool) => Effect.promise(() => pool.end()),
         );
         attachDatabasePool(pool);

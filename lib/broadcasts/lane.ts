@@ -1,5 +1,5 @@
 // Which broadcast email goes next, if any may. They wait behind every other job that is due, at most PER_DAY leave in any 24
-// hours (tests to ourselves count too), and a tick sends at most PER_TICK (lib/jobs/tick.ts).
+// hours (tests to ourselves count too), and they go PER_TICK at a time (lib/jobs/tick.ts).
 import { and, eq, gt, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { Db } from "@/lib/db/db";

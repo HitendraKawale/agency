@@ -13,6 +13,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
   if (!me || !b) return new Response("not found", { status: 404 });
   const [first] = peopleIn(b.audience, b.lists).people;
   const reader = b.recipients[0]?.name ?? first?.name ?? me.name;
-  const html = await render(Broadcast({ body: b.body, reader, from: b.sentBy ?? me.name, as: b.audience === "referrers" ? "referrer" : (first?.as ?? "client"), unsubscribeUrl: "#" }));
+  const html = await render(Broadcast({ body: b.body, reader, from: b.sentBy ?? me.name, as: b.audience === "referrers" ? "referrer" : (first?.as ?? "client"), address: b.address, unsubscribeUrl: "#" }));
   return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-store", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'self'" } });
 }

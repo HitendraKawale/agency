@@ -12,7 +12,9 @@ import type { Database, Db } from "@/lib/db/db";
 import { audit, client, crew, outbox, project, referrer, request, socialPost } from "@/lib/db/schema";
 import type { Mailer } from "@/lib/jobs/mail";
 import { enqueue } from "@/lib/jobs/outbox";
-import { tick } from "@/lib/jobs/tick";
+import { sendSoon, tick } from "@/lib/jobs/tick";
+import { noBusiness } from "@/lib/invoices/details";
+import { saveBusiness } from "@/lib/invoices/write";
 import { editProject, type Editor } from "@/lib/projects/edit";
 import { addRequest } from "@/lib/requests/add";
 import { loadPost, loadPosts } from "@/lib/social/load";
@@ -107,6 +109,13 @@ describe("broadcasts and social on Postgres", () => {
     assert.match(tests[0]?.text ?? "", /Hi Mayank,/);
 
     const list = await seen(id);
+    assert.equal(await failure(sendBroadcast({ id, rev, seen: list, at: null, by: aryan, now: at(10) })), "EditRefused", "we have no postal address yet");
+    assert.doesNotMatch(tests[0]?.text ?? "", /BLANK, \d/, "a test to ourselves can do without it");
+    const at12 = { ...noBusiness, legalName: "Name Surname", address: "12 Example Road,\n  Indiranagar\nBengaluru 560038" };
+    await h.run(saveBusiness({ rev: 0, details: at12, nextSeq: null, by: aryan }));
+    assert.equal((await h.run(testBroadcast({ id, rev, by: mayank, now: at(3) }))).already, false, "the one they have doesn't show it");
+    await h.run(tick(at(4)));
+    assert.match(h.sent.at(-1)?.text ?? "", /BLANK, 12 Example Road/);
     assert.equal(await failure(sendBroadcast({ id, rev, seen: list.slice(1), at: null, by: aryan, now: at(10) })), "StaleEdit", "the list they saw isn't the list");
     assert.equal(await failure(sendBroadcast({ id, rev, seen: list, at: at(5), by: aryan, now: at(10) })), "EditRefused", "a time that has gone");
     await h.run(sendBroadcast({ id, rev, seen: list, at: day(1), by: aryan, now: at(10) }));
@@ -127,7 +136,7 @@ describe("broadcasts and social on Postgres", () => {
     const priya = mail(from).find((m) => m.to[0] === "priya@lumen.test");
     assert.equal(priya?.subject, "Priya, December at BLANK");
     assert.deepEqual([priya?.from, priya?.reply_to], ["Aryan at Blank <requests@blankinterfaces.com>", "aryan@blank.test"]);
-    assert.match(priya?.text ?? "", /Hi Priya,[\s\S]*https:\/\/blank\.test\/days[\s\S]*From Aryan at BLANK[\s\S]*worked on a project[\s\S]*\/unsubscribe\//);
+    assert.match(priya?.text ?? "", /Hi Priya,[\s\S]*https:\/\/blank\.test\/days[\s\S]*From Aryan at BLANK[\s\S]*worked on a project[\s\S]*\/unsubscribe\/[\s\S]*BLANK, 12 Example Road, Indiranagar, Bengaluru 560038/);
     assert.equal(await failure(cancelBroadcast({ id, by: aryan })), "EditRefused", "too late");
     const done = await one(id);
     assert.deepEqual([done.state, done.tally, done.sentBy], ["sent", { sent: 3, waiting: 0, failed: 0, skipped: 0 }, "Aryan"]);
@@ -199,6 +208,24 @@ describe("broadcasts and social on Postgres", () => {
     assert.deepEqual([await sentAt(), (await one(id)).state], [list.length, "sent"]);
     const got = mail(0).filter((m) => m.subject === "To many").map((m) => m.to[0]);
     assert.equal(new Set(got).size, got.length, "nobody twice");
+  });
+
+  test("a request that sent one stays until it has gone, and doesn't wait on what can't go today", { timeout: 30_000 }, async () => {
+    await db.delete(outbox);
+    const { id, rev } = await written("clients", "At once");
+    const to = await seen(id);
+    const from = h.sent.length;
+    // pressed a while ago, so its 10 seconds end in a moment
+    await h.run(sendBroadcast({ id, rev, seen: to, at: null, by: aryan, now: new Date(Date.now() - 9_500) }));
+    await h.run(sendSoon(20_000));
+    assert.equal(mail(from).length, PER_DAY, "lot after lot, up to the day's number");
+    // the rest are due and can't go; an email someone else presses still does, and nobody waits for the rest
+    await enqueue(db, { kind: "digest", key: "digest:pressed", runAfter: new Date(Date.now() + 700) });
+    const started = Date.now();
+    await h.run(sendSoon(20_000));
+    const [pressed] = await db.select().from(outbox).where(eq(outbox.key, "digest:pressed"));
+    assert.ok(pressed?.doneAt);
+    assert.ok(Date.now() - started < 5_000);
   });
 
   test("a post is written, approved by an admin, put up by hand and marked with its address", async () => {

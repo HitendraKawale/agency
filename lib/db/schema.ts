@@ -913,7 +913,7 @@ export const socialPost = pgTable("social_post", {
   createdAt: at("created_at").notNull().defaultNow(),
 });
 
-/** What the minute tick found when it looked at a part of the system (lib/checks). Kept 90 days. */
+/** What the tick found when it looked at a part of the system (lib/checks). Kept 90 days. */
 export const checkRun = pgTable(
   "check_run",
   {

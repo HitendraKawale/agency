@@ -212,7 +212,7 @@ async function main() {
         if (flag("dry-run")) return console.log(job ? `Would send job #${id} back to the outbox.` : `Job #${id} is not dead.`);
         const done = await run(redrive(id));
         if (!done) fail(`job #${id} is not dead (blank dead lists the dead ones)`);
-        return console.log(`Job #${id} is back in the outbox; the next tick runs it.`);
+        return console.log(`Job #${id} is back in the outbox; the next tick runs it, or run 'tick' now.`);
       }
 
       case "tick": {

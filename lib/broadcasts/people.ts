@@ -5,7 +5,7 @@
 // does spam. A referrer is on it while they still refer, if we have their email.
 import { and, asc, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Database } from "@/lib/db/db";
-import { client, referrer, unsubscribe } from "@/lib/db/schema";
+import { business, client, referrer, unsubscribe } from "@/lib/db/schema";
 import { EMAIL } from "@/lib/requests/body";
 import type { Lists, Person } from "./audience";
 
@@ -32,4 +32,10 @@ export async function readLists(db: Pick<Database, "select">): Promise<Lists> {
     referrers: referrers.flatMap((r) => person("referrer", r.email, r.name, null)),
     left: left.map((l) => l.email),
   };
+}
+
+/** Our postal address on one line, as Settings, Business has it, or null. It is at the foot of every broadcast, because mail to a list has to say where it is from. */
+export async function postalAddress(db: Pick<Database, "select">): Promise<string | null> {
+  const [us] = await db.select({ address: business.address }).from(business);
+  return us?.address.split(/\s*\n\s*/).map((line) => line.trim().replace(/,$/, "")).filter(Boolean).join(", ") || null;
 }

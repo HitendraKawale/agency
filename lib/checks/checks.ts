@@ -1,4 +1,4 @@
-// What the minute tick looks at, and what its results add up to: whether each part works now, how it has done over 90
+// What the tick looks at, and what its results add up to: whether each part works now, how it has done over 90
 // days, and the incidents. Pure; lib/checks/run.ts measures and lib/checks/load.ts reads.
 import { addDays, istDate, shortDate } from "@/lib/platform/format";
 
@@ -13,12 +13,12 @@ export const checkInfo: Record<Check, { name: string; what: string; timed: boole
 };
 export const isCheck = (name: string): name is Check => checks.some((c) => c === name);
 
-/** How far apart two runs of a check are. The cron is a few seconds early or late, so a run may come that much sooner. */
-export const EVERY_MS = 5 * 60_000;
-export const JITTER_MS = 10_000;
+/** How far apart two runs of a check are, as the tick is. The cron is a little early or late, so a run may come that much sooner. */
+export const EVERY_MS = 15 * 60_000;
+export const JITTER_MS = 60_000;
 export const KEEP_DAYS = 90;
 /** This long with no run at all means the tick stopped or the database refused the write: both leave nothing behind. */
-export const GAP_MS = 15 * 60_000;
+export const GAP_MS = 45 * 60_000;
 
 /** A run where a check changed between passing and failing, or its first or last. `n` counts that check's runs in order. */
 export type Turn = { name: string; ok: boolean; atIso: string; detail: string | null; n: number };

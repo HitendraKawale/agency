@@ -1,4 +1,4 @@
-// What the minute tick enqueues when its time comes. Each job's key carries the day (or the period), so
+// What the tick enqueues when its time comes. Each job's key carries the day (or the period), so
 // the ticks after the first one that day add nothing (lib/jobs/outbox.ts, `enqueue`).
 import { Effect } from "effect";
 import { enqueueChase, startClocks } from "@/lib/chase/steps";

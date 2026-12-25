@@ -69,7 +69,7 @@ const line = (origin = ORIGIN, ip = `10.0.0.${++ipCount}`) =>
     headers: { origin, "cf-connecting-ip": ip },
     body: JSON.stringify({ visit: "visit-line-0001", moment: "email", answers: {} }),
   });
-const minute = () => fetch(`${WORKER}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent("* * * * *")}`);
+const quarter = () => fetch(`${WORKER}/cdn-cgi/handler/scheduled?cron=${encodeURIComponent("*/15 * * * *")}`);
 /** The site's /api/contact asking before it saves a request in Postgres. */
 const admit = (visit: string, secret: string, ip = `10.2.0.${++ipCount}`) =>
   fetch(`${WORKER}/admit`, { method: "POST", headers: { "x-forward-secret": secret, "x-visitor-ip": ip }, body: JSON.stringify({ visit }) });
@@ -112,8 +112,8 @@ describe("the Worker", () => {
     assert.deepEqual(codes, [200, 200, 429]);
   });
 
-  test("the minute cron posts a tick the site can verify", async () => {
-    await minute();
+  test("the cron posts a tick the site can verify", async () => {
+    await quarter();
     const header = ticks.at(-1) ?? "";
     const [, t = "", v1 = ""] = /^t=(\d+),v1=([0-9a-f]{64})$/.exec(header) ?? [];
     assert.ok(t, header);

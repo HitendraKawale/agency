@@ -44,7 +44,7 @@ test("one person for each address, less who left", () => {
   assert.deepEqual(peopleIn("clients", lists).people.map((x) => x.name), ["First"]);
   assert.deepEqual(peopleIn("everyone", lists).people.map((x) => [x.email, x.as]), [["a@x.test", "client"], ["c@x.test", "referrer"]]);
   assert.deepEqual(peopleIn("everyone", lists).left.map((x) => x.email), ["b@x.test"]);
-  assert.deepEqual([takes(5), takes(38), takes(61)], [null, "They go out over about 8 minutes.", "60 go out a day, so it takes 2 days."]);
+  assert.deepEqual([takes(38), takes(61)], [null, "60 go out a day, so it takes 2 days."]);
 });
 
 test("the unsubscribe link reads back only as it was signed", () => {

@@ -1,4 +1,4 @@
-// The tick's signature. The realtime Worker's minute cron posts to /api/jobs/tick with
+// The tick's signature. The realtime Worker's cron posts to /api/jobs/tick with
 // `x-tick-signature: t=<ms>,v1=<hex>`, where v1 is HMAC-SHA256 of the time under TICK_SECRET (the Worker
 // signs with Web Crypto, realtime/worker.ts). A signature more than 5 minutes from the server's clock is
 // refused, so a captured one can't be replayed later.

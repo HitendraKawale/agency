@@ -8,7 +8,7 @@ import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { isSilent, wake } from "@/lib/chase/wake";
 import { activity, audit, crew, deliverable, handover, outbox, project } from "@/lib/db/schema";
-import { enqueue, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
+import { enqueue, markQueued, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { firstName, istDate } from "@/lib/platform/format";
 import { lastChange, type Editor } from "@/lib/projects/edit";
 import { lockProject, refused, transact, type Outcome } from "@/lib/projects/transact";
@@ -164,7 +164,10 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
  */
 async function askAgain(tx: Tx, h: Pick<HandoverRow, "projectId" | "sentAt" | "sentBy">, askedAt: Date, since: Date, now: Date) {
   const missed = (await quoteJobs(tx, h.projectId, askedAt)).filter((j) => j.doneAt && j.doneAt >= since).map((j) => j.key);
-  if (missed.length) await tx.update(outbox).set({ doneAt: null, runAfter: now }).where(inArray(outbox.key, missed));
+  if (missed.length) {
+    markQueued();
+    await tx.update(outbox).set({ doneAt: null, runAfter: now }).where(inArray(outbox.key, missed));
+  }
   if (h.sentAt?.getTime() !== askedAt.getTime()) return;
   const [letter] = await tx.select({ id: outbox.id }).from(outbox).where(and(eq(outbox.key, handoverKey(h.projectId, h.sentAt)), gte(outbox.doneAt, since)));
   if (letter) await enqueue(tx, { kind: "quote", key: askKey(h.projectId, askedAt), payload: { projectId: h.projectId, crewId: h.sentBy, askedAt: askedAt.toISOString() }, runAfter: now });

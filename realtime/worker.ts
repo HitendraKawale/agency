@@ -5,7 +5,7 @@
 //   POST /concierge        a line of the /contact form written for this visitor, streamed (concierge.ts)
 //   POST /admit            the site's /api/contact, before it saves a request in Postgres: charges the
 //                          visitor's IP one send and returns the Concierge's lines for the visit
-//   cron every minute      POST to the site's /api/jobs/tick (TICK_URL), signed with TICK_SECRET; the site
+//   cron every 15 minutes  POST to the site's /api/jobs/tick (TICK_URL), signed with TICK_SECRET; the site
 //                          runs what is due, the 09:00 digest of requests among it
 //
 // The site saves project requests itself (its /api/contact, in Postgres). This Worker used to store them
@@ -82,10 +82,11 @@ export default class Realtime extends Cloudflare.Worker<Realtime>()(
     const tickUrl = yield* Config.String("TICK_URL").pipe(Config.withDefault(""));
     const tickSecret = yield* Config.String("TICK_SECRET").pipe(Config.withDefault(""));
 
-    // every minute: tell the site to run what is due (lib/jobs/tick.ts there). The signature is
-    // `t=<ms>,v1=<HMAC-SHA256 of t>`, checked by lib/jobs/signature.ts. A failed tick is logged; the next
-    // minute's tick picks up whatever this one missed.
-    yield* Cloudflare.Workers.cron("* * * * *", (controller) =>
+    // on every quarter of an hour: tell the site to run what is due (lib/jobs/tick.ts there). It sends what someone
+    // presses by itself, so this is for what has a time of day, and for tries that failed. Any more often keeps the
+    // database awake all day (Neon sleeps after 5 idle minutes). The signature is `t=<ms>,v1=<HMAC-SHA256 of t>`,
+    // checked by lib/jobs/signature.ts. A failed tick is logged; the next one picks up whatever this one missed.
+    yield* Cloudflare.Workers.cron("*/15 * * * *", (controller) =>
       Effect.gen(function* () {
         if (!tickUrl || !tickSecret) return;
         const t = controller.scheduledTime;

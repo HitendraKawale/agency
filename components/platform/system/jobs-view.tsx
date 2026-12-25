@@ -23,7 +23,7 @@ import { table } from "@/lib/platform/motion";
 import { useRegisterPageCommands } from "@/lib/platform/page-commands";
 
 const MAX_TRIES = 5;
-const timeOf = (j: JobRow, nowIso: string) => (j.group === "waiting" ? whenNext(j.atIso, nowIso) : j.group === "running" ? "Now" : momentLabel(j.atIso, nowIso));
+const timeOf = (j: JobRow, nowIso: string) => (j.group === "waiting" ? whenNext(j.atIso, nowIso, j.tries) : j.group === "running" ? "Now" : momentLabel(j.atIso, nowIso));
 /** An admin can act on a job that gave up, whether or not it was dismissed. */
 const gaveUp = (j: JobRow) => j.group === "dead" || j.group === "dismissed";
 
@@ -62,7 +62,7 @@ export function JobsView({ jobs, totals, nowIso }: JobsData) {
       toast(said(result.count), { undo });
     });
   };
-  const again = (on: readonly JobRow[]) => act(on.map((j) => j.id), sendAgainAction, (n) => (n === 1 ? "Goes again on the next tick" : `${n} go again on the next tick`));
+  const again = (on: readonly JobRow[]) => act(on.map((j) => j.id), sendAgainAction, (n) => (n === 1 ? "Sending again" : `Sending ${n} again`));
   const dismiss = (on: readonly JobRow[]) => {
     const ids = on.filter((j) => j.group === "dead").map((j) => j.id);
     act(ids, dismissAction, (n) => (n === 1 ? "Dismissed" : `${n} dismissed`), () => act(ids, restoreAction, (n) => (n === 1 ? "Back in Dead" : `${n} back in Dead`)));
@@ -144,7 +144,7 @@ export function JobsView({ jobs, totals, nowIso }: JobsData) {
           <Cursor at={focusId ? `[data-row-id="${focusId}"]` : null} shape="jobs" />
           {jobs.length === 0 ? (
             <div className="pf-notice">
-              <StateNotice lead={<Icon name="jobs" />} title="Nothing to run" body="Emails wait here for the next minute's tick, and one that can't be sent stays until somebody deals with it." />
+              <StateNotice lead={<Icon name="jobs" />} title="Nothing to run" body="Emails wait here for a few seconds before they go, and one that can't be sent stays until somebody deals with it." />
             </div>
           ) : (
             <>
@@ -250,7 +250,7 @@ function JobPeek({ job, nowIso, admin, busy, position, onAgain, onDismiss, onClo
           {job.reason && <PropRow label={gaveUp(job) ? "Why" : "Last failure"}>{job.reason}</PropRow>}
           <PropRow label="Tries">{job.tries === 0 ? "None yet" : `${job.tries} of ${MAX_TRIES}`}</PropRow>
           <PropRow label="Added">{fullMoment(job.createdIso)}</PropRow>
-          <PropRow label={happened[job.group]}>{job.group === "waiting" ? whenNext(job.atIso, nowIso) : job.group === "running" ? "Now" : fullMoment(job.atIso)}</PropRow>
+          <PropRow label={happened[job.group]}>{job.group === "waiting" ? whenNext(job.atIso, nowIso, job.tries) : job.group === "running" ? "Now" : fullMoment(job.atIso)}</PropRow>
         </div>
         {!admin && gaveUp(job) && <p className="pf-job-note">An admin can see why and send it again.</p>}
         {job.error && (

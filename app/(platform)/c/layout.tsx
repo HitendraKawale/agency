@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: { template: "%s · Blank", default: "Your project · Blank" } };
 
+/** Time for a write to stay and send its email (lib/server/runtime.ts). */
+export const maxDuration = 60;
+
 /**
  * The client's pages: one column on the ground, a phone's width, centred on a wider screen. Each page checks who
  * is signed in itself (lib/auth/server.ts, requireViewer), since a layout doesn't run again between pages.

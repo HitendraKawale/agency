@@ -21,5 +21,7 @@ test("an error in plain words, and as it was when it isn't known", () => {
 
 test("when it runs next", () => {
   const now = "2026-12-13T05:00:00Z";
-  assert.deepEqual(["2026-12-13T04:59:00Z", "2026-12-13T05:00:10Z", "2026-12-13T05:03:30Z", "2026-12-13T08:00:00Z", "2026-12-20T08:00:00Z"].map((at) => whenNext(at, now)), ["Next tick", "Next tick", "In 4 min", "In 3 h", "20 Dec"]);
+  assert.deepEqual(["2026-12-13T04:59:00Z", "2026-12-13T05:00:10Z", "2026-12-13T05:03:30Z", "2026-12-13T08:00:00Z", "2026-12-20T08:00:00Z"].map((at) => whenNext(at, now)), ["Any moment", "Any moment", "In 15 min", "In 3 h", "20 Dec"]);
+  assert.equal(whenNext("2026-12-13T04:50:00Z", "2026-12-13T05:04:00Z"), "In 11 min", "one left over goes on the quarter hour");
+  assert.equal(whenNext("2026-12-13T05:02:00Z", "2026-12-13T05:01:10Z", 1), "In 14 min", "one that waits for another try goes on the quarter hour");
 });

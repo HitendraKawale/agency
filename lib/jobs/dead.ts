@@ -33,7 +33,7 @@ const lockDead = (tx: Tx, ids: readonly number[]) =>
 
 type Input = { ids: readonly number[]; by: Editor; now?: Date };
 
-/** Send dead jobs again on the next tick, with their tries started over. Answers how many went. */
+/** Send dead jobs again now, with their tries started over. Answers how many went. */
 export const sendJobsAgain = Effect.fn("sendJobsAgain")(function* ({ ids, by, now = new Date() }: Input) {
   return yield* transact(async (tx): Promise<Outcome<{ count: number }>> => {
     const jobs = ids.length ? await lockDead(tx, ids) : [];

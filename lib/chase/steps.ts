@@ -1,4 +1,4 @@
-// Taking the steps of the clock (./clock.ts), from the minute tick: a warning is an email, and pausing and closing write the
+// Taking the steps of the clock (./clock.ts), from the tick: a warning is an email, and pausing and closing write the
 // project and email it in the same transaction. At most one step a project a day, because each waits for the last one's email
 // and then for a day or more. Nothing is ever deleted.
 import { asc, and, eq, isNotNull, isNull } from "drizzle-orm";

@@ -16,7 +16,7 @@ describe("incidents", () => {
   });
   test("nothing recorded since the last run is a silence that is still open", () => {
     const now = new Date(at("10:00"));
-    assert.deepEqual(silences([], at("09:55"), now), []);
+    assert.deepEqual(silences([], at("09:20"), now), []);
     assert.deepEqual(silences([], at("09:00"), now), [{ check: null, fromIso: at("09:00"), toIso: null, runs: 0, detail: null }]);
     assert.deepEqual(silences([], null, now), [], "it has never run");
   });
@@ -24,16 +24,16 @@ describe("incidents", () => {
 
 describe("days", () => {
   test("90 of them, ending today in India", () => {
-    const days = lastDays([{ iso: "2026-12-12", runs: 288, failed: 1 }], new Date("2026-12-12T19:00:00Z")); // 00:30 on the 13th
+    const days = lastDays([{ iso: "2026-12-12", runs: 96, failed: 1 }], new Date("2026-12-12T19:00:00Z")); // 00:30 on the 13th
     assert.deepEqual([days.length, days[0]?.iso, days.at(-1)?.iso], [90, "2026-09-15", "2026-12-13"]);
     assert.deepEqual(days.slice(-2).map(toneOf), ["some", "none"]);
   });
   test("the database's silence counts as failure, split at midnight", () => {
-    const quiet = [{ fromIso: new Date("2026-12-12T23:30:00+05:30").toISOString(), toIso: at("00:20") }];
-    const days = withSilences([{ iso: "2026-12-12", runs: 282, failed: 0 }, { iso: "2026-12-13", runs: 100, failed: 0 }], quiet, new Date(at("10:00")));
-    assert.deepEqual(days.map((d) => [d.runs, d.failed, d.silent]), [[288, 6, 30], [104, 4, 20]]);
+    const quiet = [{ fromIso: new Date("2026-12-12T23:15:00+05:30").toISOString(), toIso: at("00:15") }];
+    const days = withSilences([{ iso: "2026-12-12", runs: 93, failed: 0 }, { iso: "2026-12-13", runs: 100, failed: 0 }], quiet, new Date(at("10:00")));
+    assert.deepEqual(days.map((d) => [d.runs, d.failed, d.silent]), [[96, 3, 45], [101, 1, 15]]);
     assert.deepEqual(days.map(toneOf), ["bad", "some"]);
-    assert.equal(dayLine(days[1]!), "13 Dec: nothing recorded for 20 min");
+    assert.equal(dayLine(days[1]!), "13 Dec: nothing recorded for 15 min");
   });
 });
 
