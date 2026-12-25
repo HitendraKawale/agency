@@ -24,13 +24,13 @@ function reachedStep(facts: ProposalFacts | undefined): OpenStep {
   return facts.changesAt && facts.changesAt > facts.sent.at ? "revision" : "proposal";
 }
 
-/** "LC-02, version 2", with its date while the client can still accept it. */
+/** "LC-02, version 2", with the last day the client can sign it, until they have. */
 function proposalOf(facts: ProposalFacts | undefined): PipelineRow["proposal"] {
   if (!facts) return undefined;
   const { number, sent, acceptedAt } = facts;
   if (!sent) return { label: `${number}, draft` };
   if (acceptedAt) return { label: `${number}, version ${sent.version}, accepted ${shortDate(istDate(acceptedAt))}` };
-  return { label: `${number}, version ${sent.version}`, validUntilIso: sent.validUntil };
+  return { label: `${number}, version ${sent.version}`, validUntilIso: sent.untilIso };
 }
 
 /** Every project but the spam ones, and the crew, with `todayIso` as the Pipeline's today. */
@@ -54,10 +54,16 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         .groupBy(sql`lower(${authUser.email})`),
     ]);
     const ids = projects.map((p) => p.id);
-    const [lines, facts] = await Promise.all([ids.length ? db.select().from(activity).where(inArray(activity.projectId, ids)).orderBy(desc(activity.at)) : [], loadFacts(db, ids)]);
+    const [lines, facts] = await Promise.all([ids.length ? db.select().from(activity).where(inArray(activity.projectId, ids)).orderBy(desc(activity.at)) : [], loadFacts(db, ids, todayIso)]);
     const clientById = new Map(clients.map((c) => [c.id, c]));
     const sharedClients = new Set(projects.filter((p) => p.sharedAt).map((p) => p.clientId));
     const signedInAt = new Map(signIns.map((s) => [s.email, s.at]));
+
+    /** Sending a proposal makes the project due on the version's date, so it moves with that date. */
+    const dueIso = (p: ProjectRow) => {
+      const { sent, acceptedAt } = facts.get(p.id) ?? {};
+      return sent && !acceptedAt && p.dueOn === sent.datedIso ? sent.untilIso : p.dueOn;
+    };
 
     const rows = projects.map((p): PipelineRow => {
       const c = clientById.get(p.clientId);
@@ -75,7 +81,7 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         source: { label: p.sourceLabel, referrer: p.referrer ?? undefined },
         valuePaise: p.valuePaise,
         ownerId: p.ownerId,
-        dueIso: p.dueOn,
+        dueIso: dueIso(p),
         activityIso: istDate(mine[0]?.at ?? p.createdAt),
         createdIso: istDate(p.createdAt),
         favicon: null,

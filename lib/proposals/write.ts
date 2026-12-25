@@ -10,11 +10,12 @@ import { acceptance, activity, audit, client, crew, message, project, proposal, 
 import { enqueue, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { addDays, firstName, formatRupees, istDate } from "@/lib/platform/format";
 import type { Editor } from "@/lib/projects/edit";
+import { projectState, takenBack } from "@/lib/projects/take-back";
 import { lockProject, refused, secondsSince, transact, type Outcome } from "@/lib/projects/transact";
 import { initials, type Tx } from "@/lib/requests/save";
 import { nextNumber, planTotal, problems, span, starter, total, usualValidity, type Content, type Plan } from "./content";
 import { readSaid, versionKey } from "./load";
-import { canAccept } from "./moment";
+import { canAccept, turnsSince } from "./moment";
 
 export const MAX_NOTE = 1500;
 export const MAX_ASK = 2000;
@@ -82,8 +83,6 @@ export const saveDraft = Effect.fn("saveDraft")(function* (input: { projectId: s
   });
 });
 
-const projectState = (p: Pick<Project, "ownerId" | "ball" | "valuePaise" | "dueOn" | "sharedAt">) => ({ ownerId: p.ownerId, ball: p.ball, valuePaise: p.valuePaise, dueOn: p.dueOn, sharedAt: p.sharedAt?.toISOString() ?? null });
-
 /**
  * Send the draft as the next version: frozen from here on, and emailed 10 seconds later. The project is shared with
  * the client if it wasn't, waits on them, is worth the version's price and is due on its date.
@@ -126,7 +125,7 @@ export const sendProposal = Effect.fn("sendProposal")(function* (input: { projec
 
 /**
  * Take back `by`'s own version before its email goes: it becomes the draft again, and the project goes back to how it
- * was if nobody has changed it since. Refused once the client can see it.
+ * was, but for what someone has changed since. Refused once the client can see it.
  */
 export const undoSend = Effect.fn("undoSend")(function* (input: { projectId: string; version: number; by: Editor; now?: Date }) {
   const { projectId, version, by } = input;
@@ -141,37 +140,26 @@ export const undoSend = Effect.fn("undoSend")(function* (input: { projectId: str
     const done = await settled(tx, p);
     if (done) return refused(done);
     const [d] = await tx.select({ draftAt: proposal.draftAt }).from(proposal).where(eq(proposal.projectId, projectId)).for("update");
-    if (d?.draftAt) return refused("the next version has been started");
+    if (d?.draftAt || (await newest(tx, projectId))?.id !== v.id) return refused("the next version has been started");
     if (!(await stopJob(tx, versionKey(v.id)))) return refused(`version ${version} has gone`);
 
     await tx.delete(proposalVersion).where(eq(proposalVersion.id, v.id));
     await tx.update(proposal).set({ draft: v.content, draftBy: by.id, draftAt: now, draftRev: sql`${proposal.draftRev} + 1` }).where(eq(proposal.projectId, projectId));
     await tx.delete(activity).where(and(eq(activity.projectId, projectId), eq(activity.at, v.sentAt), eq(activity.initials, by.initials)));
-    const [sent] = await tx.select({ before: audit.before, after: audit.after }).from(audit).where(and(eq(audit.projectId, projectId), eq(audit.action, "send proposal"), sql`${audit.after}->>'versionId' = ${String(v.id)}`));
-    const was = sent?.after.rev === p.rev ? sent.before : null;
-    const restored = was
-      ? {
-          ownerId: typeof was.ownerId === "string" ? was.ownerId : null,
-          ball: was.ball === "client" ? ("client" as const) : ("us" as const),
-          valuePaise: typeof was.valuePaise === "number" ? was.valuePaise : null,
-          dueOn: typeof was.dueOn === "string" ? was.dueOn : p.dueOn,
-          sharedAt: typeof was.sharedAt === "string" ? new Date(was.sharedAt) : null,
-        }
-      : p;
-    const { ownerId, ball, valuePaise, dueOn, sharedAt } = restored;
-    await tx.update(project).set({ ownerId, ball, valuePaise, dueOn, sharedAt, rev: p.rev + 1 }).where(eq(project.id, projectId));
+    const restored = await takenBack(tx, p, { action: "send proposal", versionId: v.id }, v.sentAt);
+    await tx.update(project).set({ ...restored, rev: p.rev + 1 }).where(eq(project.id, projectId));
     await tx.insert(audit).values({ crewId: by.id, projectId, action: "undo send proposal", before: projectState(p), after: projectState(restored), at: now });
     return { kind: "done" };
   });
 });
 
-/** Email a version again after its email failed, to the contact's address as it is now. */
+/** Email the newest version again after its email failed, to the contact's address as it is now. */
 export const resendProposal = Effect.fn("resendProposal")(function* (input: { projectId: string; version: number; by: Editor; now?: Date }) {
   const { projectId, version, by } = input;
   const now = input.now ?? new Date();
   return yield* transact(async (tx): Promise<Outcome<object>> => {
-    const [v] = await tx.select({ id: proposalVersion.id }).from(proposalVersion).where(and(eq(proposalVersion.projectId, projectId), eq(proposalVersion.version, version)));
-    if (!v) return refused(`no version ${version} of ${projectId}`);
+    const v = await newest(tx, projectId);
+    if (v?.version !== version) return refused(`version ${version} isn't ${projectId}'s newest`);
     if (!(await reviveJob(tx, versionKey(v.id), now))) return refused(`version ${version}'s email hasn't failed`);
     await tx.insert(audit).values({ crewId: by.id, projectId, action: "resend proposal", before: {}, after: { version }, at: now });
     return { kind: "done" };
@@ -238,7 +226,7 @@ export const acceptProposal = Effect.fn("acceptProposal")(function* (input: {
     if (v.version !== version) return { kind: "stale", by: null, secondsAgo: null };
     const todayIso = istDate(now);
     const said = await readSaid(tx, projectId);
-    const turns = said.filter((m) => m.atIso > v.sentAt.toISOString()).map((m) => ({ from: m.from, dayIso: istDate(new Date(m.atIso)) }));
+    const turns = turnsSince(said, v.sentAt);
     if (!canAccept({ accepted: false, stopped: false, version, untilIso: v.validUntil, turns, todayIso })) return refused(`version ${version} ended on ${v.validUntil}`);
     if (plan === "monthly" && !v.content.monthly) return refused("there is no monthly price");
 

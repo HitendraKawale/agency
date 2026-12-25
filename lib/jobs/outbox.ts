@@ -24,8 +24,8 @@ export class JobFailed extends Schema.TaggedError<JobFailed>()("JobFailed", {
   retryable: Schema.Boolean,
 }) {}
 
-/** What runs a job of each kind; `R` is the services they need. */
-export type Handlers<R> = Record<string, (job: Job) => Effect.Effect<void, JobFailed, R>>;
+/** What runs a job of each kind, at `now`; `R` is the services they need. */
+export type Handlers<R> = Record<string, (job: Job, now: Date) => Effect.Effect<void, JobFailed, R>>;
 
 /** The wait before attempt `attempts + 1`: 1, 2, 4, 8 minutes, each give or take 20%. */
 export const backoffMs = (attempts: number, random = Math.random()) => 60_000 * 2 ** (attempts - 1) * (0.8 + 0.4 * random);
@@ -85,7 +85,7 @@ export const drain = Effect.fn("outbox.drain")(function* <R>(
     if (!job) break;
     const handler = handlers[job.kind];
     const outcome = handler
-      ? yield* handler(job).pipe(
+      ? yield* handler(job, now()).pipe(
           Effect.as(null),
           Effect.catchTag("JobFailed", (e) => Effect.succeed(e)),
         )

@@ -114,13 +114,24 @@ describe("the Inbox on Postgres", () => {
     assert.equal(await failure(undoReply({ messageId: again.messageId, by: aryan, now: at(712) })), "EditRefused");
   });
 
-  test("undo leaves alone what someone changed after the reply", async () => {
+  test("undo leaves alone what someone changed after the reply, and the request still needs an answer", async () => {
     const r = await ask("Nila Rao", "nila@loom.in", "Loom", "A shop");
     const { messageId } = await h.run(replyToClient({ projectId: r.projectId, body: "Hi", after: null, by: aryan, now: at(10) }));
     const p = await projectOf(r.projectId);
     await h.run(editProject({ projectId: r.projectId, rev: p?.rev ?? -1, change: { kind: "owner", ownerId: "mayank" }, by: mayank }));
     await h.run(undoReply({ messageId, by: aryan, now: at(15) }));
-    assert.equal((await projectOf(r.projectId))?.ownerId, "mayank");
+    const now = await projectOf(r.projectId);
+    assert.deepEqual([now?.ownerId, now?.ball], ["mayank", "us"]);
+    assert.ok((await mine("mayank")).some(([, titles]) => titles?.includes("Loom")));
+  });
+
+  test("undoing a reply after another has gone out leaves the project waiting on the client", async () => {
+    const r = await ask("Omar Ali", "omar@fable.in", "Fable", "A site");
+    const first = await h.run(replyToClient({ projectId: r.projectId, body: "Hello", after: null, by: aryan, now: at(10) }));
+    await h.run(replyToClient({ projectId: r.projectId, body: "One more thing", after: first.messageId, by: mayank, now: at(13) }));
+    await h.run(undoReply({ messageId: first.messageId, by: aryan, now: at(15) }));
+    const now = await projectOf(r.projectId);
+    assert.deepEqual([now?.ownerId, now?.ball], ["aryan", "client"]);
   });
 
   test("a reply whose email is refused comes back as not sent, and goes to the corrected address on the next try", async () => {

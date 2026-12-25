@@ -2,12 +2,13 @@
 // transaction with its activity line and audit row. A reply also moves the project to waiting on the client, gives
 // it to whoever replied if nobody had it, and adds the outbox job that emails it 10 seconds later
 // (lib/jobs/reply.ts), so Undo can stop it.
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { Effect } from "effect";
 import { activity, audit, client, crew, message, note, project, request } from "@/lib/db/schema";
 import { enqueue, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { firstName } from "@/lib/platform/format";
 import type { Editor } from "@/lib/projects/edit";
+import { takenBack } from "@/lib/projects/take-back";
 import { lockProject, refused, secondsSince, transact, type Outcome } from "@/lib/projects/transact";
 import { replyKey } from "./load";
 
@@ -55,8 +56,8 @@ export const replyToClient = Effect.fn("replyToClient")(function* (input: { proj
 });
 
 /**
- * Take back `by`'s own reply before its email goes, and put the project back as it was if nobody has changed it
- * since. Refused once the drainer has picked the email up.
+ * Take back `by`'s own reply before its email goes, and put the project back as it was, but for what someone has
+ * changed since. Refused once the drainer has picked the email up.
  */
 export const undoReply = Effect.fn("undoReply")(function* (input: { messageId: number; by: Editor; now?: Date }) {
   const { messageId, by } = input;
@@ -69,15 +70,8 @@ export const undoReply = Effect.fn("undoReply")(function* (input: { messageId: n
     if (!(await stopJob(tx, replyKey(m.id)))) return refused(`reply ${messageId} has gone`);
     await tx.delete(message).where(eq(message.id, m.id));
     await tx.delete(activity).where(and(eq(activity.projectId, p.id), eq(activity.at, m.at), eq(activity.initials, by.initials)));
-
-    const [replied] = await tx
-      .select({ before: audit.before, after: audit.after })
-      .from(audit)
-      .where(and(eq(audit.projectId, p.id), eq(audit.action, "reply"), sql`${audit.after}->>'messageId' = ${String(m.id)}`));
-    const untouched = replied?.after.rev === p.rev;
-    const was = replied?.before;
-    const restored =
-      untouched && was ? { ownerId: typeof was.ownerId === "string" ? was.ownerId : null, ball: was.ball === "client" ? ("client" as const) : ("us" as const) } : { ownerId: p.ownerId, ball: p.ball };
+    const { ownerId, ball } = await takenBack(tx, p, { action: "reply", messageId: m.id }, m.at);
+    const restored = { ownerId, ball };
     await tx.update(project).set({ ...restored, rev: p.rev + 1 }).where(eq(project.id, p.id));
     await tx.insert(audit).values({ crewId: by.id, projectId: p.id, action: "undo reply", before: { ownerId: p.ownerId, ball: p.ball }, after: restored, at: now });
     return { kind: "done", body: m.body };

@@ -415,16 +415,19 @@ function Sent({ row, owner, todayIso, editContact, record, last, onWrite, starti
             <span className="dim">{isSigned ? `accepted ${shortDate(signed.dayIso)}` : `sent ${sentDay(shown)}`}</span>
           </>
         }
-        untilIso={isSigned ? null : shown.validUntilIso}
+        // the newest one's date moves with the days the client waited on us
+        untilIso={isSigned ? null : ((shown.version === last.version && row.proposal?.validUntilIso) || shown.validUntilIso)}
         agreed={isSigned ? signed.plan : undefined}
         email={
           <PropRow label="Email">
             {shown.email === "failed" ? (
               <>
                 Not sent
-                <button type="button" className="pf-prop-edit" onClick={resend} disabled={resending}>
-                  Try again
-                </button>
+                {shown.version === last.version && (
+                  <button type="button" className="pf-prop-edit" onClick={resend} disabled={resending}>
+                    Try again
+                  </button>
+                )}
               </>
             ) : shown.email === "sent" ? (
               "Sent"

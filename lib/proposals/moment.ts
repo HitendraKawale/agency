@@ -1,10 +1,14 @@
 // Which screen the client's proposal opens on, and the day it can be accepted until (the Doop page "Next moment",
 // N4 to N8). Worked out from the record each time, never stored. The server checks acceptance with the same
 // `validUntil`, so the page and the refusal can't disagree.
-import { addDays, daysBetween } from "@/lib/platform/format";
+import { addDays, daysBetween, istDate } from "@/lib/platform/format";
 
 /** A message since the version was sent, oldest first: the client's, or a reply from the crew. */
 export type Turn = { from: "client" | "crew"; dayIso: string };
+
+/** The turns in `said` (oldest first) since the version that went out at `sentAt`. */
+export const turnsSince = (said: readonly { from: Turn["from"]; atIso: string }[], sentAt: Date): Turn[] =>
+  said.filter((m) => m.atIso > sentAt.toISOString()).map((m) => ({ from: m.from, dayIso: istDate(new Date(m.atIso)) }));
 
 export type Moment =
   | "accepted" // signed: what happens next
