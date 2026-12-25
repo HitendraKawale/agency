@@ -1,15 +1,14 @@
-// Better Auth's endpoints (lib/auth): the sign-in form posts to /api/auth/sign-in/magic-link, the emailed link
-// opens /api/auth/magic-link/verify, sign out posts to /api/auth/sign-out. BotID checks the sign-in post
-// (instrumentation-client.ts marks it) before Better Auth sees it.
+// Better Auth's endpoints (lib/auth): the sign-in page asks for a code and gives it back, a crew invite asks for a link and
+// opens it, sign out posts to /api/auth/sign-out. BotID checks whatever sends an email (SENDS_EMAIL, which
+// instrumentation-client.ts marks too) before Better Auth sees it.
 import { checkBotId } from "botid/server";
+import { SENDS_EMAIL } from "@/lib/auth/link";
 import { getAuth } from "@/lib/auth/server";
 import { hasDatabase } from "@/lib/server/runtime";
 
-const SIGN_IN = "/api/auth/sign-in/magic-link";
-
 async function handle(request: Request) {
   if (!hasDatabase()) return new Response("not set up", { status: 503 });
-  if (request.method === "POST" && new URL(request.url).pathname === SIGN_IN) {
+  if (request.method === "POST" && SENDS_EMAIL.includes(new URL(request.url).pathname)) {
     const { isBot } = await checkBotId();
     if (isBot) return new Response("bot", { status: 403 });
   }

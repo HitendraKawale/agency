@@ -11,3 +11,6 @@ export const CODE_PATH = "/sign-in/code";
 /** Where GitHub lands: the crew member's own card, and from there on to `next` (app/(platform)/sign-in/welcome). */
 export const WELCOME_PATH = "/sign-in/welcome";
 export const welcomePath = (next: string) => `${WELCOME_PATH}?next=${encodeURIComponent(next)}`;
+
+/** What anyone can post to that sends an email. BotID stands in front of each: a new one goes here. */
+export const SENDS_EMAIL = ["/api/auth/email-otp/send-verification-otp", "/api/auth/sign-in/magic-link"];
