@@ -1,12 +1,13 @@
 // Reading proposals out of Postgres. `loadFacts` is the little that lists need to work out a project's step;
 // `readProposal` is the whole record, for the builder (/admin) and, through lib/db/portal.ts, for the client.
-import { and, asc, desc, eq, inArray, max } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import { Effect } from "effect";
 import { Db, type Database } from "@/lib/db/db";
 import { acceptance, crew, message, outbox, proposal, proposalVersion } from "@/lib/db/schema";
 import { istDate } from "@/lib/platform/format";
 import { initials } from "@/lib/requests/save";
 import type { Content, Plan } from "./content";
+import { turnsSince, validUntil } from "./moment";
 
 /** The outbox key of a version's email. */
 export const versionKey = (versionId: number) => `proposal:${versionId}`;
@@ -14,41 +15,42 @@ export const versionKey = (versionId: number) => `proposal:${versionId}`;
 export type ProposalFacts = {
   number: string;
   drafting: boolean;
-  /** the newest version the client has */
-  sent: { version: number; validUntil: string; totalPaise: number; at: Date } | null;
+  /** the newest version sent; `untilIso` is the last day it can be signed, `datedIso` the day it says itself */
+  sent: { version: number; datedIso: string; untilIso: string; at: Date } | null;
   /** when the client last asked for changes */
   changesAt: Date | null;
   acceptedAt: Date | null;
 };
 
-/** What each of `projectIds` with a proposal has come to; a project without one isn't in the map. */
-export async function loadFacts(db: Pick<Database, "select" | "selectDistinctOn">, projectIds: string[]): Promise<Map<string, ProposalFacts>> {
+/** What each of `projectIds` with a proposal has come to by `todayIso`; a project without one isn't in the map. */
+export async function loadFacts(db: Pick<Database, "select" | "selectDistinctOn">, projectIds: string[], todayIso: string): Promise<Map<string, ProposalFacts>> {
   if (projectIds.length === 0) return new Map();
-  const [proposals, versions, asked, accepted] = await Promise.all([
+  const [proposals, versions, messages, accepted] = await Promise.all([
     db.select({ projectId: proposal.projectId, number: proposal.number, draftAt: proposal.draftAt }).from(proposal).where(inArray(proposal.projectId, projectIds)),
     db
-      .selectDistinctOn([proposalVersion.projectId], { projectId: proposalVersion.projectId, version: proposalVersion.version, validUntil: proposalVersion.validUntil, totalPaise: proposalVersion.totalPaise, at: proposalVersion.sentAt })
+      .selectDistinctOn([proposalVersion.projectId], { projectId: proposalVersion.projectId, version: proposalVersion.version, datedIso: proposalVersion.validUntil, at: proposalVersion.sentAt })
       .from(proposalVersion)
       .where(inArray(proposalVersion.projectId, projectIds))
       .orderBy(proposalVersion.projectId, desc(proposalVersion.version)),
-    db
-      .select({ projectId: message.projectId, at: max(message.at) })
-      .from(message)
-      .where(and(inArray(message.projectId, projectIds), eq(message.kind, "changes")))
-      .groupBy(message.projectId),
+    db.select({ projectId: message.projectId, crewId: message.crewId, kind: message.kind, at: message.at }).from(message).where(inArray(message.projectId, projectIds)).orderBy(asc(message.id)),
     db.select({ projectId: acceptance.projectId, at: acceptance.at }).from(acceptance).where(inArray(acceptance.projectId, projectIds)),
   ]);
   return new Map(
-    proposals.map((p) => [
-      p.projectId,
-      {
-        number: p.number,
-        drafting: p.draftAt !== null,
-        sent: versions.find((v) => v.projectId === p.projectId) ?? null,
-        changesAt: asked.find((a) => a.projectId === p.projectId)?.at ?? null,
-        acceptedAt: accepted.find((a) => a.projectId === p.projectId)?.at ?? null,
-      },
-    ]),
+    proposals.map((p) => {
+      const mine = messages.filter((m) => m.projectId === p.projectId);
+      const said = mine.map((m) => ({ from: m.crewId ? ("crew" as const) : ("client" as const), atIso: m.at.toISOString() }));
+      const v = versions.find((x) => x.projectId === p.projectId);
+      return [
+        p.projectId,
+        {
+          number: p.number,
+          drafting: p.draftAt !== null,
+          sent: v ? { ...v, untilIso: validUntil(v.datedIso, turnsSince(said, v.at), todayIso) } : null,
+          changesAt: mine.findLast((m) => m.kind === "changes")?.at ?? null,
+          acceptedAt: accepted.find((a) => a.projectId === p.projectId)?.at ?? null,
+        },
+      ];
+    }),
   );
 }
 

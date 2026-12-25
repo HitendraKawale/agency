@@ -1,201 +1,130 @@
-// The invoice as a PDF, laid out like the Doop frame "Invoice PDF" (reference/doop/frames/invoice-pdf.png): A4 on
-// paper, Golden Canon margins (a ninth of the width inside, two ninths outside, a ninth of the height on top, two
-// ninths below). The frame is drawn at 96 dpi, so every size here is the frame's pixels times 0.75.
-import { Document, Font, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
+// An invoice or a credit note as a PDF, laid out like the Doop frames "Invoice PDF" and "D3 Credit note": A4, black on
+// white, Geist Mono. It draws `sheetOf`'s text, as the page in /admin does (components/platform/invoice/sheet.tsx), so
+// what the crew checked is what the client gets.
+import { Document, Font, Page, Path, StyleSheet, Svg, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import path from "node:path";
-import { daysBetween, formatRupees } from "@/lib/platform/format";
-import { invoiceTotals, rupeesInWords, type BillingProfile, type Invoice, type Issuer } from "@/lib/platform/invoice";
+import { sheetOf, type SheetFacts, type SheetLine } from "@/lib/invoices/sheet";
 import { fontDir, px } from "./geist";
-import { paper } from "./paper";
+import { wordmark } from "./noir";
 
-Font.register({ family: "Geist Mono", src: path.join(fontDir, "GeistMono-Regular.ttf") });
 Font.register({
-  family: "Fraunces",
+  family: "Geist Mono",
   fonts: [
-    { src: path.join(fontDir, "fraunces-latin-400-normal.woff"), fontWeight: 400 },
-    { src: path.join(fontDir, "fraunces-latin-600-normal.woff"), fontWeight: 600 },
+    { src: path.join(fontDir, "GeistMono-Regular.ttf"), fontWeight: 400 },
+    { src: path.join(fontDir, "GeistMono-Medium.ttf"), fontWeight: 500 },
   ],
 });
 
-// A unitless lineHeight on the Page is resolved at the page's font size and inherited as a fixed height, so every
-// style with its own font size repeats lineHeight 1.5 (the frame's body line height).
+/** The frame's --color-paper-ink, and its footer's 62% of it on white. */
+const ink = "#171616";
+const quiet = "#6f6e6e";
+/** Text sits this much higher in its line here than in a browser, so each block starts lower by as much. */
+const drop = 2.5;
 
 const s = StyleSheet.create({
-  page: {
-    backgroundColor: paper.ground,
-    color: paper.ink,
-    fontFamily: "Geist",
-    fontSize: px(10),
-    lineHeight: 1.5,
-    paddingTop: px(125),
-    paddingRight: px(176),
-    paddingBottom: 0,
-    paddingLeft: px(88),
-  },
-  ink2: { color: paper.ink2 },
-  head: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-end" },
-  mark: { fontFamily: "Fraunces", fontWeight: 600, fontSize: px(22), letterSpacing: px(22) * -0.02, lineHeight: 1.5 },
-  title: { marginTop: px(40), fontFamily: "Fraunces", fontSize: px(34), letterSpacing: px(34) * -0.02, lineHeight: 1.1 },
-  meta: { marginTop: px(14), flexDirection: "row", gap: px(32) },
-  k: { fontSize: px(8.5), lineHeight: 1.5, color: paper.ink2 },
-  parties: { marginTop: px(36), flexDirection: "row", gap: px(24) },
-  half: { flex: 1 },
-  h3: { fontWeight: 600, marginBottom: px(4) },
-  lines: { marginTop: px(36) },
-  row: { flexDirection: "row", gap: px(12), paddingVertical: px(7) },
-  th: { fontSize: px(8.5), lineHeight: 1.5, color: paper.ink2, paddingBottom: px(4), paddingTop: 0 },
-  what: { flex: 1 },
-  num: { fontFamily: "Geist Mono", fontSize: px(9.5), lineHeight: 1.5, textAlign: "right" },
-  sac: { width: px(64) },
-  amt: { width: px(96) },
-  sum: { marginTop: px(10), marginLeft: "auto", width: px(320) },
-  sumRow: { flexDirection: "row", paddingVertical: px(4) },
-  total: { marginTop: px(6), fontWeight: 600, fontSize: px(12), lineHeight: 1.5 },
-  totalNum: { fontFamily: "Geist Mono", fontSize: px(12), lineHeight: 1.5, textAlign: "right", width: px(96) },
-  words: { marginTop: px(6), textAlign: "right", color: paper.ink2 },
-  note: { marginTop: px(28) },
-  pay: { marginTop: px(28), flexDirection: "row", gap: px(24) },
-  // the text block is two thirds of the page tall (1123 - 125 - 250 px); the folio follows it in the bottom
-  // margin, 150px above the page edge as in the frame. Normal flow, not absolute: an absolute box in the margin
-  // made react-pdf break pages without end.
-  block: { height: px(1123 - 125 - 250) },
-  foot: { marginTop: px(250 - 150 - 15), flexDirection: "row", justifyContent: "space-between", color: paper.ink2 },
+  page: { backgroundColor: "#ffffff", color: ink, fontFamily: "Geist Mono", fontSize: px(12), lineHeight: 1.8, paddingTop: px(27), paddingHorizontal: px(27), paddingBottom: px(27 - drop) },
+  mark: { width: px(120), height: px(28), marginTop: px(6) },
+  strong: { fontWeight: 500 },
+  between: { flexDirection: "row", justifyContent: "space-between" },
+  cols: { flexDirection: "row", gap: px(27) },
+  col: { flex: 1 },
+  heading: { fontWeight: 500, marginBottom: px(13) },
+  row: { flexDirection: "row" },
+  what: { flex: 1, paddingRight: px(16) },
+  qty: { width: px(104), textAlign: "right" },
+  amt: { width: px(148), textAlign: "right" },
+  rule: { borderBottomWidth: px(1), borderBottomColor: ink },
+  total: { fontSize: px(28), letterSpacing: px(28) * -0.02, lineHeight: 1 },
+  foot: { marginTop: px(44), fontSize: px(11), lineHeight: 1.4, color: quiet },
 });
 
-const longDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-/** 1,64,000.00: the amount columns carry paise and no rupee sign, as the frame does */
-const amount = (paise: number) => `${formatRupees(paise).replace("₹", "")}${paise % 100 ? "" : ".00"}`;
+const Line = ({ line }: { line: SheetLine }) => <Text style={[line.strong ? s.strong : {}, line.underline ? { textDecoration: "underline" } : {}]}>{line.text}</Text>;
 
-export function InvoiceDocument({ invoice, client, issuer }: { invoice: Invoice; client: BillingProfile; issuer: Issuer }) {
-  const t = invoiceTotals(invoice, client, issuer);
-  const title = `${issuer.sample ? "Sample " : ""}${issuer.gstin ? (issuer.sample ? "tax invoice" : "Tax invoice") : issuer.sample ? "invoice" : "Invoice"}`;
-  const terms = daysBetween(invoice.issuedIso, invoice.dueIso);
-  const meta: [string, string][] = [
-    ["Number", invoice.number],
-    ["Issued", longDate(invoice.issuedIso)],
-    ["Due", longDate(invoice.dueIso)],
-  ];
-  if (t.placeOfSupply) meta.push(["Place of supply", t.placeOfSupply]);
-  if (client.poNumber) meta.push(["Purchase order", client.poNumber]);
-
+export function InvoiceDocument({ facts, issuedAt }: { facts: SheetFacts; issuedAt: Date }) {
+  const sheet = sheetOf(facts);
   return (
-    <Document title={`${invoice.number}, ${client.legalName}`} author={issuer.name}>
+    // the dates in the file are the issue's, so drawing it again gives the same bytes
+    <Document title={`${facts.number ?? "Draft"}, ${facts.to.name}`} author={facts.from.tradingAs || facts.from.legalName} creationDate={issuedAt} modificationDate={issuedAt}>
       <Page size="A4" style={s.page}>
-        <View style={s.block}>
-        <View style={s.head}>
-          <Text style={s.mark}>Blank</Text>
-          <Text style={s.ink2}>{issuer.site}</Text>
+        <Svg viewBox="0 0 1030 240" style={s.mark}>
+          <Path d={wordmark} fill={ink} fillRule="evenodd" />
+        </Svg>
+        <View style={{ marginTop: px((sheet.title ? 106 : 128) + drop) }}>
+          {sheet.title && <Text style={[s.strong, { marginBottom: px(4) }]}>{sheet.title}</Text>}
+          <View style={s.between}>
+            {sheet.meta.map((m) => (
+              <Text key={m}>{m}</Text>
+            ))}
+          </View>
         </View>
-        <Text style={s.title}>{title}</Text>
-        <View style={s.meta}>
-          {meta.map(([k, v]) => (
-            <View key={k}>
-              <Text style={s.k}>{k}</Text>
-              <Text>{v}</Text>
+        <View style={[s.cols, { marginTop: px(sheet.title ? 44 : 52) }]}>
+          {(["from", "to"] as const).map((side) => (
+            <View key={side} style={s.col}>
+              <Text style={s.heading}>{side === "from" ? "From" : "To"}</Text>
+              {sheet[side].map((line, i) => (
+                <Line key={i} line={line} />
+              ))}
             </View>
           ))}
         </View>
-
-        <View style={s.parties}>
-          <View style={s.half}>
-            <Text style={s.h3}>From</Text>
-            <Text>{issuer.name}</Text>
-            <Text>
-              {issuer.city}, {issuer.state.name} ({issuer.state.code})
-            </Text>
-            {issuer.gstin && (
-              <Text>
-                <Text style={s.ink2}>GSTIN </Text>
-                {issuer.gstin}
-              </Text>
-            )}
+        <View style={{ marginTop: px(56) }}>
+          <View style={[s.row, s.strong, s.rule, { paddingBottom: px(5 - drop) }]}>
+            <Text style={s.what}>Description</Text>
+            <Text style={s.qty}>Quantity</Text>
+            <Text style={s.amt}>Price</Text>
+            <Text style={s.amt}>Total</Text>
           </View>
-          <View style={s.half}>
-            <Text style={s.h3}>Billed to</Text>
-            <Text>{client.legalName}</Text>
-            <Text>{client.state ? `${client.address}, ${client.state.name} (${client.state.code})` : `${client.address}${client.country ? `, ${client.country}` : ""}`}</Text>
-            {client.gstin && (
-              <Text>
-                <Text style={s.ink2}>GSTIN </Text>
-                {client.gstin}
-              </Text>
-            )}
-            <Text>
-              <Text style={s.ink2}>For </Text>
-              {client.attention}
-            </Text>
-          </View>
-        </View>
-
-        <View style={s.lines}>
-          <View style={[s.row, s.th]}>
-            <Text style={s.what}>What this bills</Text>
-            <Text style={[s.num, s.sac, { fontSize: px(8.5) }]}>SAC</Text>
-            <Text style={[s.num, s.amt, { fontSize: px(8.5) }]}>Amount</Text>
-          </View>
-          {invoice.lines.map((l) => (
-            <View key={l.description} style={s.row}>
-              <Text style={s.what}>{l.description}</Text>
-              <Text style={[s.num, s.sac]}>{issuer.sac}</Text>
-              <Text style={[s.num, s.amt]}>{amount(l.amountPaise)}</Text>
+          {sheet.rows.map((r, i) => (
+            <View key={i} style={[s.row, { marginTop: px(i === 0 ? 14 + drop : 6) }]} wrap={false}>
+              <Text style={s.what}>{r.what}</Text>
+              <Text style={s.qty}>1</Text>
+              <Text style={s.amt}>{r.price}</Text>
+              <Text style={s.amt}>{r.price}</Text>
             </View>
           ))}
         </View>
-
-        <View style={s.sum}>
-          {t.tax.length > 0 && (
-            <View style={s.sumRow}>
-              <Text style={[s.what, s.ink2]}>Taxable value</Text>
-              <Text style={[s.num, s.amt]}>{amount(t.taxablePaise)}</Text>
+        {/* the room over the sums closes up when there are several lines, so a long invoice still fits its page */}
+        <View style={{ marginTop: px(Math.max(36, (sheet.title ? 72 : 100) - 24 * (sheet.rows.length - 1))), marginLeft: "auto", width: px(323) }} wrap={false}>
+          <View style={[s.rule, { paddingBottom: px(10 - drop) }]}>
+            {sheet.sums.map((x) => (
+              <View key={x.label} style={s.between}>
+                <Text>{x.label}</Text>
+                <Text>{x.amount}</Text>
+              </View>
+            ))}
+          </View>
+          {/* the label stands on the amount's baseline, which react-pdf can't align by itself */}
+          <View style={[s.between, { marginTop: px(8.5) }]}>
+            <Text style={{ marginTop: px(15.5) }}>{sheet.total.label}</Text>
+            <Text style={s.total}>{sheet.total.amount}</Text>
+          </View>
+        </View>
+        <View style={{ marginTop: "auto", paddingTop: px(36) }} wrap={false}>
+          <View style={s.cols}>
+            <View style={s.col}>
+              <Text style={s.heading}>{sheet.left.heading}</Text>
+              {sheet.left.lines.map((line) => (
+                <Text key={line}>{line}</Text>
+              ))}
+              {sheet.left.after && <Text style={{ marginTop: px(13) }}>{sheet.left.after}</Text>}
             </View>
-          )}
-          {t.tax.map((x) => (
-            <View key={x.label} style={s.sumRow}>
-              <Text style={[s.what, s.ink2]}>{x.label}</Text>
-              <Text style={[s.num, s.amt]}>{amount(x.paise)}</Text>
+            <View style={s.col}>
+              {sheet.note.length > 0 && <Text style={s.heading}>Note</Text>}
+              {sheet.note.map((p, i) => (
+                <Text key={i} style={i > 0 ? { marginTop: px(13) } : {}}>
+                  {p}
+                </Text>
+              ))}
             </View>
-          ))}
-          <View style={[s.sumRow, s.total]}>
-            <Text style={s.what}>Total</Text>
-            <Text style={s.totalNum}>₹{amount(t.totalPaise)}</Text>
           </View>
-          <Text style={s.words}>{rupeesInWords(t.totalPaise)}</Text>
-        </View>
-
-        {t.endorsement && <Text style={s.note}>{t.endorsement}.</Text>}
-        {t.tds && t.tax.length > 0 && (
-          <Text style={s.note}>If you deduct TDS under section 194J, deduct it on {formatRupees(t.taxablePaise)}, the fee before GST.</Text>
-        )}
-
-        <View style={s.pay}>
-          <View style={s.half}>
-            <Text style={s.h3}>Pay by bank transfer</Text>
-            <Text>{issuer.bank.accountName}</Text>
-            <Text>
-              <Text style={s.ink2}>Account </Text>
-              {issuer.bank.account}
-            </Text>
-            <Text>
-              <Text style={s.ink2}>IFSC </Text>
-              {issuer.bank.ifsc}
-            </Text>
-          </View>
-          <View style={s.half}>
-            <Text style={s.h3}>Or by UPI</Text>
-            <Text>{issuer.upi}</Text>
-            <Text style={s.ink2}>
-              Due in {terms} {terms === 1 ? "day" : "days"} from the issue date
-            </Text>
-          </View>
-        </View>
-
-        </View>
-
-        <View style={s.foot}>
-          <Text>{invoice.number}</Text>
-          <Text fixed render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`} />
+          <Text style={s.foot}>{sheet.foot}</Text>
         </View>
       </Page>
     </Document>
   );
 }
+
+/** The PDF's bytes. An issued document's are drawn once and stored (lib/invoices/write.ts); a draft's each time. */
+export const drawInvoice = (facts: SheetFacts, issuedAt: Date): Promise<Buffer> =>
+  // renderToBuffer wants the <Document> element itself, so the component (which has no hooks) is called directly
+  renderToBuffer(InvoiceDocument({ facts, issuedAt }));

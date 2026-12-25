@@ -4,6 +4,7 @@
 // opens in place to be changed; Enter or Escape closes it and leaves the keyboard on the row. Everything typed goes
 // straight to the draft store (./draft.ts), which saves it.
 import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { AmountField, DateField, grouped, useAmount } from "@/components/platform/amount-field";
 import { Button } from "@/components/platform/button";
 import { Field, TextArea, ToggleChip } from "@/components/platform/primitives";
 import { toast } from "@/components/platform/toast";
@@ -142,43 +143,9 @@ function Group({ label, sub, amount, children }: { label: string; sub?: string; 
   );
 }
 
-const grouped = (paise: number | null) => (paise === null ? "" : formatRupees(paise).slice(1));
-
-/** Whole rupees out of what was typed or pasted, as paise: "₹1,20,000.50" is 1,20,000. Null for none. */
-function rupees(text: string): number | null {
-  const digits = (text.split(".")[0] ?? "").replace(/\D/g, "").slice(0, 9);
-  return digits === "" ? null : Number(digits) * 100;
-}
-
-/** An amount keeps the digits as they are typed, and groups them once you leave it. */
-function useAmount(paise: number | null, onChange: (paise: number | null) => void) {
-  const [typed, setTyped] = useState<string | null>(null);
-  return {
-    value: typed !== null && rupees(typed) === paise ? typed : grouped(paise),
-    onChange: (text: string) => {
-      setTyped(text.replace(/[^\d,.]/g, ""));
-      onChange(rupees(text));
-    },
-    onBlur: () => setTyped(null),
-  };
-}
-
-function AmountField({ label, paise, onChange }: { label: string; paise: number | null; onChange: (paise: number | null) => void }) {
-  const { value, onChange: type, onBlur } = useAmount(paise, onChange);
-  return (
-    <div className="pf-amount" onBlur={onBlur}>
-      <Field label={label} inputMode="numeric" autoComplete="off" value={value} onChange={type} />
-    </div>
-  );
-}
-
 /** A small whole number; empty is 0. */
 function CountField({ label, unit, value, max, onChange }: { label: string; unit?: string; value: number; max: number; onChange: (value: number) => void }) {
   return <Field label={label} unit={unit} inputMode="numeric" autoComplete="off" value={value === 0 ? "" : String(value)} onChange={(text) => onChange(Math.min(max, Number(text.replace(/\D/g, "").slice(0, 3))))} />;
-}
-
-function DateField({ label, iso, onChange }: { label: string; iso: string | null; onChange: (iso: string | null) => void }) {
-  return <Field label={label} type="date" value={iso ?? ""} onChange={(v) => onChange(v || null)} />;
 }
 
 function Head({ title, sub }: { title: string; sub: string }) {

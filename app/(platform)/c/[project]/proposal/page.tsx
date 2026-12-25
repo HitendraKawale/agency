@@ -6,6 +6,7 @@ import { ScopeView } from "@/components/platform/scope-view";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { clientProject } from "@/lib/platform/fixtures/portal";
 import { portalFixtures } from "@/lib/platform/gate";
+import { clientBooks } from "@/lib/server/invoices";
 import { openProject } from "@/lib/server/portal";
 
 type Props = { params: Promise<{ project: string }>; searchParams: Promise<{ today?: string }> };
@@ -22,7 +23,9 @@ export default async function Proposal({ params, searchParams }: Props) {
   if (portalFixtures(today)) return <FixtureProposal project={id} today={today} />;
   const { project, viewer } = await openProject(id, "/proposal");
   if (!project.proposal) notFound();
-  return <ProposalMoment project={project} proposal={project.proposal} viewer={viewer} nowIso={new Date().toISOString()} />;
+  // the first invoice they were sent, once they have signed
+  const first = project.proposal.signed ? ((await clientBooks(id))?.invoices.findLast((i) => i.kind === "invoice" && i.paymentId !== null) ?? null) : null;
+  return <ProposalMoment project={project} proposal={project.proposal} firstInvoice={first} viewer={viewer} nowIso={new Date().toISOString()} />;
 }
 
 /** The first C4 frame on the fixtures: what the project could earn them, then what they get. */

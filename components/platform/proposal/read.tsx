@@ -96,7 +96,7 @@ export function ProposalRead({ content: c, agreed }: { content: Content; agreed?
               amount={formatRupees(c.monthly.pricePaise)}
             />
           )}
-          <p className="pf-read-note">UPI or NEFT. If you deduct TDS, pay the rest and we match it against Form 26AS. {gstShort}</p>
+          <p className="pf-read-note">UPI or NEFT. If you deduct TDS, pay the rest and send us your TDS certificate. {gstShort}</p>
         </Section>
       )}
       {c.revisions.trim() && (

@@ -12,15 +12,19 @@ import { TooltipGroup } from "@/components/platform/tooltip";
 import { buildInbox } from "@/lib/platform/inbox";
 import { requireCrew } from "@/lib/auth/server";
 import { inboxData } from "@/lib/server/inbox";
+import { invoicesData } from "@/lib/server/invoices";
 import { pipelineData } from "@/lib/server/pipeline";
 
 export default async function AdminLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   // the pages check too: a layout doesn't run again when you move between pages
   const me = await requireCrew();
   const user = { name: me.name, initials: me.initials };
-  // what is in my Inbox: mine plus what nobody has, spam left out
-  const [inbox, pipeline] = await Promise.all([inboxData(), pipelineData()]);
-  const counts = { inbox: buildInbox(inbox.items, "mine", me.id).reduce((n, g) => n + g.items.length, 0) };
+  const [inbox, pipeline, { invoices }] = await Promise.all([inboxData(), pipelineData(), invoicesData()]);
+  const counts = {
+    // what is in my Inbox: mine plus what nobody has, spam left out
+    inbox: buildInbox(inbox.items, "mine", me.id).reduce((n, g) => n + g.items.length, 0),
+    invoices: invoices.filter((i) => i.state === "overdue").length,
+  };
   // folded or not is each person's choice, kept in a cookie so a folded sidebar is folded from the first paint
   const rail = (await cookies()).get(RAIL_COOKIE)?.value === "rail";
   return (
@@ -36,7 +40,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
       <GoKeys />
       <Shortcuts />
       <Toaster />
-      <CommandMenu globals={globalCommands(pipeline)} />
+      <CommandMenu globals={globalCommands(pipeline, invoices)} />
     </TooltipGroup>
   );
 }

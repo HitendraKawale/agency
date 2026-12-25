@@ -13,6 +13,9 @@ import { loadPortalProject } from "@/lib/db/portal";
 import { activity, audit, authUser, client, crew, outbox, project } from "@/lib/db/schema";
 import { loadInbox } from "@/lib/inbox/load";
 import { setSpam } from "@/lib/inbox/write";
+import { loadInvoices } from "@/lib/invoices/load";
+import { nameOf } from "@/lib/invoices/record";
+import { owed, stateLabel } from "@/lib/invoices/status";
 import { Mailer } from "@/lib/jobs/mail";
 import { redrive } from "@/lib/jobs/outbox";
 import { tick } from "@/lib/jobs/tick";
@@ -35,6 +38,9 @@ const HELP = `blank <command> [options]
   proposal <project> [--json]
                         a project's proposal: the draft and what it still needs, each version sent and
                         whether its email went, what was said about it, and who signed
+  invoices [--project ID] [--json]
+                        every invoice and credit note, newest first: what is owed, when it is due, and
+                        whether its email went
   spam <request> on|off --as <crew-id>
                         take a request out of the Inbox, the Pipeline and the digest, or put it back
   outbox [--all] [--json]
@@ -157,6 +163,21 @@ async function main() {
         );
       }
 
+      case "invoices": {
+        const id = option("project");
+        const list = (await run(loadInvoices())).filter((i) => !id || i.project.id === id);
+        return print(list, () =>
+          list.length === 0
+            ? "No invoices yet."
+            : list
+                .map((i) => {
+                  const state = i.kind === "credit" ? `against ${i.against?.number}` : `${stateLabel[i.state].toLowerCase()}${i.dueIso ? `, ${formatRupees(owed(i))} owed, due ${i.dueIso}` : ""}`;
+                  return `#${i.id}  ${nameOf(i).padEnd(13)}  ${formatRupees(i.totalPaise).padEnd(12)} ${i.project.id}: ${i.title}. ${state}${i.email ? `, email ${i.email}` : ""}`;
+                })
+                .join("\n"),
+        );
+      }
+
       case "spam": {
         const [, id, state] = args;
         if (!Number.isInteger(Number(id)) || (state !== "on" && state !== "off")) fail("spam <request> on|off --as <crew-id>: the request's number from `blank requests`");
@@ -214,7 +235,7 @@ async function main() {
               .filter((k) => JSON.stringify(r.before[k]) !== JSON.stringify(r.after[k]))
               .map((k) => `${k} ${JSON.stringify(r.before[k])} -> ${JSON.stringify(r.after[k])}`)
               .join(", ");
-          return rows.map((r) => `#${r.id}  ${when(r.at)}  ${r.crew.padEnd(9)} ${r.project}  ${r.action}: ${changed(r)}`).join("\n");
+          return rows.map((r) => `#${r.id}  ${when(r.at)}  ${r.crew.padEnd(9)} ${r.project ?? "-"}  ${r.action}: ${changed(r)}`).join("\n");
         });
       }
 

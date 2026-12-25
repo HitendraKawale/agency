@@ -71,6 +71,13 @@
       "when": 1798138607298,
       "tag": "0009_passkeys",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798157869414,
+      "tag": "0010_invoices",
+      "breakpoints": true
     }
   ]
 }

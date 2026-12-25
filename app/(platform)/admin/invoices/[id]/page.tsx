@@ -1,0 +1,44 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { InvoiceView } from "@/components/platform/invoice/invoice-view";
+import { requireCrew } from "@/lib/auth/server";
+import { activityOf } from "@/lib/invoices/activity";
+import { billables } from "@/lib/invoices/billable";
+import { nameOf } from "@/lib/invoices/record";
+import { initials } from "@/lib/requests/save";
+import { invoiceBooks } from "@/lib/server/invoices";
+import { pinnedDay } from "@/lib/server/pipeline";
+
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ today?: string }> };
+
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
+  const [{ id }, { today }] = await Promise.all([params, searchParams]);
+  const found = await invoiceBooks(id, today);
+  return { title: found ? `${nameOf(found.invoice)}, ${found.invoice.project.clientName}` : "Invoice" };
+}
+
+// One invoice or credit note (A8), by its row's id: a draft has no number to put in the address yet.
+export default async function InvoicePage({ params, searchParams }: Props) {
+  const [, { id }, { today }] = await Promise.all([requireCrew(), params, searchParams]);
+  const found = await invoiceBooks(id, today);
+  if (!found) notFound();
+  const { invoice: i, books } = found;
+  const pinned = pinnedDay(today);
+  return (
+    <InvoiceView
+      // a different invoice starts with its forms closed
+      key={i.id}
+      invoice={i}
+      others={books.invoices.filter((o) => o.id !== i.id)}
+      billables={books.toBill.billables}
+      bills={(i.paymentId && books.agreed && billables(books.agreed, []).find((b) => b.paymentId === i.paymentId)?.label) || null}
+      activity={activityOf(i, { name: i.project.contactName, initials: initials(i.project.contactName) })}
+      billing={books.billing}
+      businessRev={books.business.rev}
+      next={books.next}
+      todayIso={books.todayIso}
+      live={books.live}
+      pdfHref={`/admin/invoices/${i.id}/pdf${pinned ? `?today=${pinned}` : ""}`}
+    />
+  );
+}

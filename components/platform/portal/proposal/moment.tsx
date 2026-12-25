@@ -10,6 +10,9 @@ import { StatusGlyph, type GlyphState } from "@/components/platform/status-glyph
 import { Message } from "@/components/platform/thread";
 import type { Viewer } from "@/lib/auth/server";
 import type { PortalProject, PortalProposal } from "@/lib/db/portal";
+import { payLine } from "@/lib/invoices/list";
+import type { InvoiceRecord } from "@/lib/invoices/record";
+import { isUnpaid } from "@/lib/invoices/status";
 import { agoLabel, firstName, formatRupees, istDate, shortDate } from "@/lib/platform/format";
 import { messageTime } from "@/lib/platform/inbox";
 import { compare } from "@/lib/proposals/compare";
@@ -18,6 +21,7 @@ import type { Said } from "@/lib/proposals/load";
 import { Ask, type AskProps } from "./ask";
 
 type Props = { project: PortalProject; proposal: PortalProposal; viewer: Viewer; nowIso: string };
+type MomentProps = Props & { /** issued to them after they signed; null before that */ firstInvoice: InvoiceRecord | null };
 
 /** A sentence's worth of "22 Dec", "today" or "yesterday". */
 const when = (iso: string, todayIso: string) => {
@@ -130,7 +134,7 @@ export function Thread({ said, viewer, nowIso }: { said: Said[]; viewer: Viewer;
   );
 }
 
-export function ProposalMoment(props: Props) {
+export function ProposalMoment(props: MomentProps) {
   const { project: p, proposal, viewer, nowIso } = props;
   const { latest, versions, moment } = proposal;
   const c = latest.content;
@@ -323,7 +327,7 @@ export function ReadDock({ project: p, proposal, viewer }: Props) {
 }
 
 /** C9's last step, which stays the proposal's page from then on. */
-function Accepted({ project: p, proposal, viewer }: Props) {
+function Accepted({ project: p, proposal, viewer, firstInvoice: invoice }: MomentProps) {
   const { signed, versions, latest } = proposal;
   if (!signed) return null;
   const c = versions.find((v) => v.version === signed.version)?.content ?? latest.content;
@@ -348,7 +352,11 @@ function Accepted({ project: p, proposal, viewer }: Props) {
     >
       <h2 className="pf-moment-h">What happens next</h2>
       <NextStep icon="invoice" title={`${monthly ? "First month's invoice" : "First invoice"}, ${formatRupees(first)}`}>
-        We email it to you{signed.poNumber ? `, with your PO number ${signed.poNumber} on it` : ""}. Pay by UPI or NEFT.
+        {!invoice
+          ? `We email it to you${signed.poNumber ? `, with your PO number ${signed.poNumber} on it` : ""}. Pay by UPI or NEFT.`
+          : isUnpaid(invoice.state)
+            ? `${invoice.number} is in your inbox. ${payLine(invoice)}`
+            : `${invoice.number}, ${invoice.state === "paid" ? "paid" : "credited"}.`}
       </NextStep>
       {need?.dateIso && (
         <NextStep icon="calendar" title={`${need.label}, by ${shortDate(need.dateIso)}`}>
@@ -364,7 +372,12 @@ function Accepted({ project: p, proposal, viewer }: Props) {
         Sign in with the same email address to see where the project is and read what you signed.
       </NextStep>
       <div className="pf-accept-go">
-        <ButtonLink tone="primary" size="md" href={`/c/${p.id}/proposal/read?version=${signed.version}`}>
+        {invoice && (
+          <ButtonLink tone="primary" size="md" href={`/c/${p.id}/invoices`}>
+            See the invoice
+          </ButtonLink>
+        )}
+        <ButtonLink tone={invoice ? "quiet" : "primary"} size="md" href={`/c/${p.id}/proposal/read?version=${signed.version}`}>
           Read what you signed
         </ButtonLink>
         <ProposalPdfLink projectId={p.id} version={signed.version} size="md" />

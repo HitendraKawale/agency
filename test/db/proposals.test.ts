@@ -172,6 +172,18 @@ describe("proposals on Postgres", () => {
     assert.equal(await failure(undoSend({ projectId: p.projectId, version: 1, by: aryan, now: at(112) })), "EditRefused");
   });
 
+  test("undo closes the project to the client again when someone has edited it since, and keeps their edit", async () => {
+    const p = await drafted();
+    await h.run(editProject({ projectId: p.projectId, rev: (await projectOf(p.projectId)).rev, change: { kind: "ball", ball: "client" }, by: aryan }));
+    const was = await projectOf(p.projectId);
+    await sendIt(p.projectId, at(10));
+    await h.run(editProject({ projectId: p.projectId, rev: (await projectOf(p.projectId)).rev, change: { kind: "owner", ownerId: "mayank" }, by: mayank, now: at(12) }));
+    await h.run(undoSend({ projectId: p.projectId, version: 1, by: aryan, now: at(14) }));
+    const now = await projectOf(p.projectId);
+    assert.deepEqual([now.ownerId, now.ball, now.valuePaise, now.dueOn, now.sharedAt], ["mayank", "client", was.valuePaise, was.dueOn, null]);
+    assert.equal(await whoIs(db, p.email), null, "they can't sign in");
+  });
+
   test("a version whose email is refused says so in the Inbox, and goes on the next try", async () => {
     const p = await drafted();
     await sendIt(p.projectId, at(10));
@@ -206,6 +218,13 @@ describe("proposals on Postgres", () => {
     assert.match(mail?.text ?? "", /Can the booking flow be in Hindi\?/);
     const answered = await asClient(p, day(6));
     assert.deepEqual([answered?.proposal?.moment, answered?.proposal?.untilIso, answered?.proposal?.said.at(-1)?.name], ["answered", "2026-10-04", "Mayank"]);
+
+    // on 3 Oct, past the version's own date, it can still be signed, and our side says so too
+    const late = new Date("2026-10-03T06:00:00Z");
+    const ours = (await h.run(loadPipeline("2026-10-03"))).rows.find((r) => r.id === p.projectId);
+    assert.deepEqual([ours?.proposal?.validUntilIso, ours?.dueIso], ["2026-10-04", "2026-10-04"]);
+    assert.equal((await asClient(p, late))?.proposal?.untilIso, ours?.proposal?.validUntilIso);
+    assert.equal(await failure(sign(p, { now: late })), "ok");
   });
 
   test("asking for changes is a revision, version 1 still stands, and version 2 replaces it", async () => {
@@ -225,6 +244,38 @@ describe("proposals on Postgres", () => {
     assert.equal((await asClient(p, day(3)))?.proposal?.moment, "changed");
     assert.equal(await failure(sign(p, { now: day(3) })), "StaleEdit", "version 1 was replaced while they had it open");
     assert.equal(await failure(sign(p, { version: 2, now: day(3) })), "ok");
+  });
+
+  test("a version's late email never follows the next version's, and waits while that one can be undone", async () => {
+    const p = await drafted();
+    await sendIt(p.projectId, at(10));
+    h.answers.push(503);
+    assert.equal((await send(at(21))).retried, 1);
+    const before = h.sent.length;
+    const second = async (now: Date) => {
+      await h.run(startDraft({ projectId: p.projectId, by: aryan, now }));
+      await sendIt(p.projectId, now);
+    };
+    const emails = async () => (await record(p.projectId)).versions.map((v) => v.email);
+
+    await second(at(100));
+    assert.deepEqual(await send(at(105)), { done: 0, retried: 1, dead: 0 }, "version 2 may still be taken back");
+    await h.run(undoSend({ projectId: p.projectId, version: 2, by: aryan, now: at(106) }));
+    assert.equal((await send(at(400))).done, 1);
+    assert.deepEqual([h.sent.length, await emails()], [before + 1, ["sent"]], "it was, so version 1 goes");
+
+    const q = await drafted();
+    await sendIt(q.projectId, at(500));
+    h.answers.push(503);
+    await send(at(511));
+    await h.run(startDraft({ projectId: q.projectId, by: aryan, now: at(520) }));
+    await sendIt(q.projectId, at(530));
+    await send(at(541));
+    await send(at(900));
+    const subjects = h.sent.slice(before + 1).map((m) => m.subject.match(/version \d/)?.[0] ?? "version 1");
+    assert.deepEqual(subjects, ["version 2"]);
+    assert.deepEqual((await record(q.projectId)).versions.map((v) => v.email), ["failed", "sent"]);
+    assert.equal(await failure(resendProposal({ projectId: q.projectId, version: 1, by: aryan, now: at(901) })), "EditRefused", "version 2 replaced it");
   });
 
   test("signing locks it: the price, the step, no second signature, no more versions or questions", async () => {

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { issuer, lumenMoney } from "./fixtures/invoices";
+import { lumenMoney } from "./fixtures/invoices";
 import { moneySummary } from "./money";
 
 // The day the Doop frame "A3 Client — Money tab" was drawn on, so the figures match it.
 const today = "2026-12-02";
-const s = moneySummary(lumenMoney(today), issuer, today);
+const s = moneySummary(lumenMoney(today), today);
 
 describe("moneySummary", () => {
   it("adds up Lumen's money the way the Money tab shows it", () => {
@@ -14,7 +14,7 @@ describe("moneySummary", () => {
     assert.equal(s.tdsPaise, 1_160_000);
     assert.equal(s.overduePaise, 19_352_000);
     assert.equal(s.overdueDays, 2);
-    assert.equal(s.toInvoicePaise, 35_400_000);
+    assert.equal(s.toComePaise, 35_400_000);
     assert.equal(s.maintenancePaise, 620_000);
   });
   it("puts each amount in its month, maintenance from the month after it starts", () => {

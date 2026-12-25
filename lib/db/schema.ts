@@ -6,10 +6,14 @@
 // proposal's versions, the client's messages and the acceptance, or that it was paused or closed. Work (M3)
 // adds the step after Accepted.
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, unique } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, customType, date, index, integer, jsonb, pgTable, text, timestamp, unique, type AnyPgColumn } from "drizzle-orm/pg-core";
+import type { InvoiceLine, SheetFacts } from "@/lib/invoices/sheet";
+import type { PaymentMethod } from "@/lib/invoices/status";
 import type { Content } from "@/lib/proposals/content";
 
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+/** a file's bytes */
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
 /** The people who run the agency. Whoever signs in with a crew row's email is that crew member (lib/auth). The
  * addresses are set with `blank crew email`, not in a migration, because the repo is public. Stored lowercase. */
@@ -243,6 +247,130 @@ export const acceptance = pgTable("acceptance", {
 });
 
 /**
+ * What our invoices say about us, typed in Settings: one row, or none before anyone has. The bank details are only
+ * ever here, because the repo is public. `rev` goes up with each save, and an invoice is refused if it was checked
+ * against an older one (lib/invoices/write.ts).
+ */
+export const business = pgTable(
+  "business",
+  {
+    id: integer().primaryKey().default(1),
+    legalName: text().notNull(),
+    tradingAs: text().notNull(),
+    address: text().notNull(),
+    phone: text().notNull(),
+    email: text().notNull(),
+    accountName: text().notNull(),
+    bank: text().notNull(),
+    account: text().notNull(),
+    ifsc: text().notNull(),
+    upi: text().notNull(),
+    /** how many days after it is issued an invoice is due, on new drafts */
+    dueDays: integer().notNull().default(7),
+    /** the first number to give in the financial year starting `start_year`, when earlier ones were issued by hand */
+    startSeq: integer().notNull().default(1),
+    startYear: integer(),
+    rev: integer().notNull().default(0),
+    updatedBy: text().references(() => crew.id),
+    updatedAt: at("updated_at").notNull().defaultNow(),
+  },
+  (t) => [check("business_one_row", sql`${t.id} = 1`)],
+);
+
+/** Who a client's invoices are made out to. Null fields are still to be asked for. */
+export const billing = pgTable("billing", {
+  clientId: text()
+    .primaryKey()
+    .references(() => client.id),
+  /** the legal name on the invoice */
+  name: text(),
+  address: text(),
+  /** where invoices are emailed; their contact's address when null */
+  email: text(),
+  gstin: text(),
+  /** what they call us in their books, printed when they gave one */
+  vendorCode: text(),
+  /** the percent they hold back as TDS; 0 is none, null is not known yet */
+  tdsPct: integer(),
+  rev: integer().notNull().default(0),
+  /** null when the client changed it themselves in /c, or it came from their signature */
+  updatedBy: text().references(() => crew.id),
+  updatedAt: at("updated_at").notNull().defaultNow(),
+});
+
+/**
+ * An invoice, or a credit note against one. A draft can be edited and deleted; issuing it gives it the next number of
+ * its financial year, freezes what it says in `facts` and keeps the PDF as it was sent. An issued one is never changed
+ * or deleted: a mistake gets a credit note. Whether it is paid is worked out (lib/invoices/status.ts), not stored.
+ */
+export const invoice = pgTable(
+  "invoice",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    kind: text({ enum: ["invoice", "credit"] }).notNull(),
+    /** the invoice a credit note is against */
+    againstId: bigint({ mode: "number" }).references((): AnyPgColumn => invoice.id),
+    /** what it bills, in a word: "Design sign-off", "Month 2" */
+    title: text().notNull(),
+    lines: jsonb().$type<InvoiceLine[]>().notNull(),
+    /** the proposal's payment it bills, by its id there, or `month:2` on a monthly plan; null when typed by hand */
+    paymentId: text(),
+    note: text().notNull().default(""),
+    poNumber: text(),
+    dueDays: integer().notNull(),
+    rev: integer().notNull().default(0),
+    /** null when the client's signature made it */
+    createdBy: text().references(() => crew.id),
+    createdAt: at("created_at").notNull().defaultNow(),
+
+    // null until it is issued, then never changed
+    number: text().unique(),
+    /** the April its financial year starts in, 2026 for 2026-27 */
+    year: integer(),
+    seq: integer(),
+    issuedOn: date({ mode: "string" }),
+    dueOn: date({ mode: "string" }),
+    issuedAt: at("issued_at"),
+    issuedBy: text().references(() => crew.id),
+    totalPaise: bigint({ mode: "number" }),
+    facts: jsonb().$type<SheetFacts>(),
+    pdf: bytea(),
+  },
+  (t) => [
+    index("invoice_project").on(t.projectId),
+    index("invoice_against").on(t.againstId),
+    unique("invoice_series").on(t.kind, t.year, t.seq),
+    check("invoice_issued_whole", sql`num_nonnulls(${t.number}, ${t.year}, ${t.seq}, ${t.issuedOn}, ${t.issuedAt}, ${t.issuedBy}, ${t.totalPaise}, ${t.facts}, ${t.pdf}) in (0, 9)`),
+    check("invoice_credit_against", sql`(${t.kind} = 'credit') = (${t.againstId} is not null)`),
+  ],
+);
+
+/** Money that came in for an invoice, typed in by the crew: what reached the bank, and the TDS they held back for it. */
+export const payment = pgTable(
+  "payment",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    invoiceId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => invoice.id),
+    receivedPaise: bigint({ mode: "number" }).notNull(),
+    tdsPaise: bigint({ mode: "number" }).notNull(),
+    receivedOn: date({ mode: "string" }).notNull(),
+    method: text().$type<PaymentMethod>().notNull(),
+    /** the bank's reference, the UTR */
+    reference: text().notNull(),
+    recordedBy: text()
+      .notNull()
+      .references(() => crew.id),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("payment_invoice").on(t.invoiceId), check("payment_some", sql`${t.receivedPaise} >= 0 and ${t.tdsPaise} >= 0 and ${t.receivedPaise} + ${t.tdsPaise} > 0`)],
+);
+
+/**
  * A crew note on a project. Its own table, and only lib/inbox/load.ts reads it, for /admin: nothing that
  * serves /c may, so a note can't reach a client through a query that forgot a filter.
  */
@@ -288,8 +416,8 @@ export const outbox = pgTable(
 );
 
 /**
- * Who changed what, one row per edit from /admin: the crew member, the project, the action and the fields
- * before and after. Written in the same transaction as the change. `pnpm blank audit` reads it.
+ * Who changed what, one row per edit from /admin: the crew member, the project (null for Settings), the action and the
+ * fields before and after. Written in the same transaction as the change. `pnpm blank audit` reads it.
  */
 export const audit = pgTable(
   "audit",
@@ -299,9 +427,7 @@ export const audit = pgTable(
     crewId: text()
       .notNull()
       .references(() => crew.id),
-    projectId: text()
-      .notNull()
-      .references(() => project.id),
+    projectId: text().references(() => project.id),
     action: text().notNull(),
     before: jsonb().$type<Record<string, unknown>>().notNull(),
     after: jsonb().$type<Record<string, unknown>>().notNull(),

@@ -1248,21 +1248,41 @@
   flex-direction: column;
 }
 .pf-money-figs .mono,
-.pf-money-rows .mono {
+.pf-money-rows .mono,
+.pf-biz .mono {
   font-family: var(--font-mono);
   font-size: var(--text-sm);
 }
-.pf-money-figs .dim {
+.pf-money-figs .dim,
+.pf-biz .prv .dim {
   color: var(--color-ink-3);
 }
 .pf-money-rows {
   margin: 8px -20px 0 -24px;
 }
+.pf .pf-row-link {
+  text-decoration: none;
+}
 .pf-money-rows .lrr .mono {
   color: var(--color-ink-1);
 }
-.pf-money-rows .lrr .pf-nopdf {
-  width: 45px;
+/* room for "Paid 26 Oct" */
+.pf-money-rows .lrm {
+  width: 68px;
+}
+.pf-money-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.pf-money-head .pf-h {
+  flex: 1;
+}
+.pf-money-do {
+  margin-top: 16px;
+  display: flex;
+  gap: 8px;
 }
 .pf-bars {
   margin-top: 16px;
@@ -1449,6 +1469,10 @@
 
 /* ---- The client's pages (/c): C2 Project and its sub-pages C4 to C7. Phone first; the values are the frames'.
    On a wider screen the same column sits in the middle. ---------------------------------------------------- */
+/* /admin is one screen tall and scrolls inside; a client's page is as long as what is on it */
+.pf-root:has(> .pf-c) {
+  height: auto;
+}
 .pf-c {
   flex: 1;
   width: 100%;
@@ -1630,6 +1654,33 @@
 }
 .pf-c-action {
   margin-top: 14px;
+}
+/* the details a transfer needs, inside the card for what is due */
+.pf-c-pay {
+  flex: 1;
+  min-width: 0;
+}
+.pf-c-pay dl {
+  margin: 0 0 14px;
+}
+.pf-c-copy {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 36px;
+  font-size: var(--text-base);
+}
+.pf-c-copy dt {
+  color: var(--color-ink-3);
+}
+.pf-c-copy dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-ink-1);
+}
+.pf-c-copy .btn {
+  margin-right: -10px;
 }
 .pf-c-address {
   margin-top: 12px;
@@ -1910,7 +1961,8 @@ body:has(.pf-thread) .pf-toasts {
 }
 .pf-form-wide,
 .pf-form-note,
-.pf-form .pf-fd-area {
+.pf-form .pf-fd-area,
+.pf-biz .pf-fd-area {
   grid-column: 1 / -1;
 }
 .pf-form-note {
@@ -2815,4 +2867,461 @@ body:has(.pf-thread) .pf-toasts {
   .pf-invite {
     overflow-y: auto;
   }
+}
+
+/* ---- Settings, Business (A18) -------------------------------------------------------------------------- */
+.pf-biz {
+  max-width: 792px;
+  padding: 20px 24px 56px;
+}
+.pf-biz section + section {
+  margin-top: 36px;
+}
+.pf-biz-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin: 12px 0;
+}
+.pf-biz .pf-form-note {
+  margin-bottom: 8px;
+}
+.pf-biz-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 28px;
+}
+.pf-biz-foot p {
+  flex: 1;
+  font-size: var(--text-base);
+  color: var(--color-ink);
+}
+.pf-biz-foot .dim {
+  color: var(--color-ink-3);
+}
+@media (max-width: 767px) {
+  .pf-biz {
+    padding: 16px 20px 40px;
+  }
+  .pf-biz-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* ---- Invoices (A7): the figures, the column heads and the rows' own columns --------------------------- */
+.pf-figs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 40px;
+  margin: 0;
+  padding: 20px 24px 24px;
+}
+.pf-figs > div {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 4px;
+}
+.pf-figs dt {
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.pf-figs dd {
+  margin: 0;
+  font-size: var(--text-2xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-tight);
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.pf-inv-cols {
+  display: flex;
+  gap: 10px;
+  padding: 0 20px 6px 24px;
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.pf-invoices :is(.po, .tds, .due, .amt) {
+  flex: none;
+  text-align: right;
+  white-space: nowrap;
+}
+.pf-invoices .po {
+  width: 150px;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pf-invoices .tds {
+  width: 96px;
+}
+.pf-invoices .due {
+  width: 84px;
+}
+.pf-invoices .amt {
+  width: 96px;
+}
+.pf .pf-inv-row {
+  text-decoration: none;
+  color: var(--color-ink-3);
+}
+.pf-inv-row :is(.po, .tds, .due, .amt) {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+}
+.pf-inv-row .mono {
+  font-family: var(--font-mono);
+}
+.pf-inv-row .due {
+  color: var(--color-ink-2);
+}
+.pf-inv-row .amt {
+  color: var(--color-ink-1);
+}
+.pf-inv-row [data-none] {
+  color: var(--color-ink-4);
+}
+@media (max-width: 1099px) {
+  .pf-invoices .po {
+    display: none;
+  }
+}
+/* a phone keeps what is owed and when, and gives what happened a line of its own */
+@media (max-width: 767px) {
+  .pf-figs {
+    gap: 16px 28px;
+    padding: 12px 20px 20px;
+  }
+  .pf-figs dd {
+    font-size: var(--text-xl);
+  }
+  .pf-inv-cols,
+  .pf-invoices .tds {
+    display: none;
+  }
+  .pf .pf-inv-row {
+    display: grid;
+    grid-template-columns: 14px minmax(0, 1fr) auto;
+    column-gap: 10px;
+    row-gap: 5px;
+    align-content: center;
+    align-items: center;
+    height: 60px;
+    padding: 0 20px;
+  }
+  .pf .pf-inv-row .lrsub {
+    display: block;
+    grid-area: 2 / 2;
+    font-size: var(--text-sm);
+    line-height: 1.3;
+  }
+  .pf-inv-row .lrsp {
+    display: none;
+  }
+  .pf-inv-row .lrt {
+    grid-area: 1 / 2;
+  }
+  .pf-invoices .pf-inv-row .amt {
+    grid-area: 1 / 3;
+    width: auto;
+  }
+  .pf-invoices .pf-inv-row .due {
+    grid-area: 2 / 3;
+    width: auto;
+    color: var(--color-ink-3);
+  }
+}
+
+/* ---- One invoice (A8): the sheet on the work area, the properties beside it ---------------------------- */
+.pf-invoice-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 24px 48px;
+}
+.pf-invoice .pf-head h1 {
+  margin: 0;
+}
+/* an A4 page 794px wide, drawn to fit: --u is one of its pixels */
+.pf-sheet-box {
+  container-type: inline-size;
+  width: min(556px, 100%);
+  margin: 0 auto;
+}
+.pf-sheet {
+  --u: calc(100cqw / 794);
+  display: flex;
+  flex-direction: column;
+  min-height: calc(1123 * var(--u));
+  padding: calc(27 * var(--u));
+  border-radius: var(--radius-sm);
+  background: var(--color-sheet);
+  color: var(--color-paper-ink);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+  font: 400 calc(12 * var(--u)) / 1.8 var(--font-mono);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.pf-sheet > svg {
+  width: calc(120 * var(--u));
+  height: calc(28 * var(--u));
+  margin-top: calc(6 * var(--u));
+  fill: currentColor;
+}
+.pf-sheet :is(h2, h3, th, .strong) {
+  font: inherit;
+  font-weight: var(--font-weight-medium);
+}
+.pf-sheet .underline {
+  text-decoration: underline;
+}
+.pf-sheet .gap {
+  margin-top: calc(13 * var(--u));
+}
+.pf-sheet-meta {
+  margin-top: calc(128 * var(--u));
+}
+.pf-sheet-meta[data-titled] {
+  margin-top: calc(84 * var(--u));
+}
+.pf-sheet-meta h2 {
+  margin-bottom: calc(22 * var(--u));
+}
+.pf-sheet-meta p,
+.pf-sheet-sums p {
+  display: flex;
+  justify-content: space-between;
+}
+.pf-sheet-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: calc(27 * var(--u));
+  margin-top: calc(52 * var(--u));
+}
+.pf-sheet-cols h3 {
+  margin-bottom: calc(13 * var(--u));
+}
+.pf-sheet table {
+  margin-top: calc(56 * var(--u));
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.pf-sheet :is(th, td) {
+  padding: calc(6 * var(--u)) 0 0;
+  vertical-align: top;
+  text-align: right;
+}
+.pf-sheet th {
+  padding: 0 0 calc(5 * var(--u));
+  border-bottom: 1px solid currentColor;
+}
+.pf-sheet :is(th, td):first-child {
+  padding-right: calc(16 * var(--u));
+  text-align: left;
+}
+.pf-sheet th:nth-child(2) {
+  width: calc(104 * var(--u));
+}
+.pf-sheet th:nth-child(n + 3) {
+  width: calc(148 * var(--u));
+}
+.pf-sheet tbody tr:first-child td {
+  padding-top: calc(14 * var(--u));
+}
+.pf-sheet-sums {
+  width: calc(323 * var(--u));
+  margin: calc(100 * var(--u)) 0 0 auto;
+}
+.pf-sheet-sums div {
+  padding-bottom: calc(10 * var(--u));
+  border-bottom: 1px solid currentColor;
+}
+.pf-sheet-sums > p {
+  margin-top: calc(12 * var(--u));
+  align-items: flex-end;
+}
+.pf-sheet-sums strong {
+  font-size: calc(28 * var(--u));
+  font-weight: var(--font-weight-normal);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+.pf-sheet-end {
+  margin-top: auto;
+  padding-top: calc(36 * var(--u));
+}
+.pf-sheet-foot {
+  margin-top: calc(44 * var(--u));
+  font-size: calc(11 * var(--u));
+  line-height: 1.4;
+  color: color-mix(in srgb, currentColor 62%, transparent);
+}
+/* a line in the invoice's column: a glyph, words, and an amount or a button at the end */
+.pf-invoice-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 27px;
+  font-size: var(--text-base);
+  color: var(--color-ink-1);
+  text-decoration: none;
+}
+.pf-invoice-row > span:not(.sg) {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pf-invoice-row .mono {
+  flex: none;
+  margin-left: auto;
+}
+.pf-invoice-row[data-later] .mono {
+  color: var(--color-ink-3);
+}
+a.pf-invoice-row:hover {
+  color: var(--color-ink);
+}
+.pf-invoice-row .btn {
+  margin-right: -10px;
+}
+.pf-invoice-pay {
+  padding: 4px 0;
+  font-size: var(--text-base);
+  color: var(--color-ink-1);
+}
+.pf-invoice-pay p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.pf-invoice-pay .btn {
+  margin-right: -10px;
+}
+.pf-client-side .pf-side-section .pf-feed {
+  margin-top: 2px;
+}
+/* Issue asks first */
+.pf-issue {
+  width: 300px;
+  padding: 14px 16px;
+  background: var(--color-raised);
+  border-radius: var(--radius-md);
+}
+.pf-issue h2 {
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+.pf-issue p {
+  margin-top: 6px;
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-2);
+  overflow-wrap: anywhere;
+}
+.pf-issue p[role="alert"] {
+  color: var(--color-ink);
+}
+.pf-issue div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+/* with no room for both, the properties and their buttons come first and the sheet under them */
+@media (max-width: 1199px) {
+  .pf-client.pf-invoice {
+    display: flex;
+    flex-direction: column;
+  }
+  .pf-invoice > .pf-page {
+    display: contents;
+  }
+  .pf-invoice > .pf-client-side.pf-peek-col {
+    order: 1;
+    overflow: visible;
+  }
+  .pf-invoice .pf-invoice-body {
+    order: 2;
+    flex: none;
+    overflow: visible;
+    padding: 8px 16px 32px;
+  }
+}
+
+/* ---- The invoice forms: what a new one bills, and a draft's lines -------------------------------------- */
+.pf-form-sub {
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+  overflow-wrap: anywhere;
+}
+.pf-form-foot .dim {
+  color: var(--color-ink-3);
+}
+.pf-bills {
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin: 0 -10px;
+  padding: 0;
+  border: 0;
+}
+.pf-bills legend {
+  margin-bottom: 6px;
+  padding: 0 10px;
+  font-size: var(--text-sm);
+  color: var(--color-ink-3);
+}
+.pf-bills label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  font-size: var(--text-base);
+  color: var(--color-ink-1);
+  cursor: pointer;
+}
+.pf-bills label:has(:checked) {
+  background: var(--color-raised);
+}
+.pf-bills input {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--color-ink);
+  color-scheme: dark;
+}
+.pf-bills .mono {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+.pf-form-lines {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.pf-form-lines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 132px;
+  align-items: end;
+  gap: 8px;
+}
+.pf-form-lines[data-many] li {
+  grid-template-columns: minmax(0, 1fr) 124px 28px;
+}
+.pf-form-lines .btn {
+  justify-self: start;
+  margin-left: -10px;
 }

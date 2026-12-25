@@ -33,6 +33,10 @@ Agencies mix these. The project's sign-off says which apply.
 - **Credit note.** Reduces an issued invoice.
 - **E-invoicing (IRN and QR code from the Invoice Registration Portal)** applies only from ₹5 crore annual turnover. A QR code we draw ourselves does not count. Not needed now.
 
+## What is built (25 Dec 2026)
+
+Blank isn't registered for GST, so real invoices charge none and say "Supplier is not registered under GST. This is not a tax invoice." Tax invoices, receipt vouchers, exports and government buyers above are for when that changes. TDS is a rate set per client, with no default and no section number: since 1 April 2026 the Income Tax Act 2025 replaced 194C and 194J with rows of section 393, and Form 26AS with Form 168. The rate for each client is for a CA to confirm.
+
 ## What this means for the build
 
 - An invoice is computed from the client's type and location: the tax lines (CGST and SGST, IGST, zero-rated under LUT, or none), the TDS we expect to be held back, and so the amount we expect to receive. This calculation gets unit tests, like the money formatting.

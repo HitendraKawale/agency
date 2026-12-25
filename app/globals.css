@@ -131,6 +131,7 @@
   /* not on the site yet */
   --color-field-edge: #333333; /* an input's edge, the only border the platform draws */
   --color-paper-ink: #171616; /* text on proposal and invoice paper */
+  --color-sheet: #ffffff; /* an invoice's page, white as it prints */
   --color-tint: rgb(255 255 255 / 0.06); /* chip and key fills that read on any surface */
   --color-glyph-ring: currentColor;
 }

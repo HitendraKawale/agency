@@ -1,33 +1,30 @@
-import { ButtonLink } from "@/components/platform/button";
+import Link from "next/link";
+import type { ReactNode } from "react";
 import { MonthBars, SegmentGauge } from "@/components/platform/charts";
 import { PropRow } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
+import { amountOf, dateOf, stateGlyph } from "@/lib/invoices/list";
+import { nameOf } from "@/lib/invoices/record";
 import type { ClientOverview } from "@/lib/platform/client";
 import { formatRupees, shortDate } from "@/lib/platform/format";
-import { invoiceSlug, invoiceStatus, invoiceTotals, professionalTds, type Issuer } from "@/lib/platform/invoice";
-import { moneySummary, withTax, type ClientMoney } from "@/lib/platform/money";
-
-/** The tax the client's invoices carry, in words, and where it comes from. */
-function taxLine(money: ClientMoney, issuer: Issuer): { word: string; why: string } {
-  const { profile } = money;
-  if (!issuer.gstin) return { word: "No GST", why: `${issuer.name} is not GST-registered` };
-  if (profile.kind === "international") return issuer.lut ? { word: "None, export under LUT", why: `ARN ${issuer.lut.arn}` } : { word: "IGST 18%", why: "Refunded after export" };
-  const state = profile.state ?? issuer.state;
-  return state.code === issuer.state.code
-    ? { word: "CGST 9% and SGST 9%", why: `Inside ${state.name}` }
-    : { word: "IGST 18%", why: `${issuer.city} to ${state.name}` };
-}
+import { moneySummary } from "@/lib/platform/money";
 
 /**
- * The Money tab (A3): paid of the whole as a gauge beside the figures, the invoices with their PDFs, billing by
- * month, and the maintenance that is billed monthly once the project is live.
+ * The Money tab (A3): paid of the whole as a gauge beside the figures, the invoices, billing by month, and the
+ * maintenance that is billed monthly once the project is live. `actions` is what the crew can do here, New invoice and
+ * Who pays, on Postgres.
  */
-export function MoneyView({ rowId, overview, issuer, todayIso }: { rowId: string; overview: ClientOverview; issuer: Issuer; todayIso: string }) {
+export function MoneyView({ overview, todayIso, actions }: { overview: ClientOverview; todayIso: string; actions?: ReactNode }) {
   const money = overview.money;
-  if (!money) return <p className="pf-none">Nothing invoiced yet.</p>;
-  const s = moneySummary(money, issuer, todayIso);
-  const tax = taxLine(money, issuer);
-  const invoices = [...money.invoices].sort((a, b) => b.issuedIso.localeCompare(a.issuedIso));
+  if (!money) {
+    return (
+      <>
+        <p className="pf-none">Nothing invoiced yet.</p>
+        {actions && <div className="pf-money-do">{actions}</div>}
+      </>
+    );
+  }
+  const s = moneySummary(money, todayIso);
 
   return (
     <>
@@ -41,9 +38,12 @@ export function MoneyView({ rowId, overview, issuer, todayIso }: { rowId: string
           {s.tdsPaise > 0 && (
             <PropRow label="TDS held">
               <span className="mono">{formatRupees(s.tdsPaise)}</span>
-              <span className="dim">
-                {professionalTds}% of the fee, {overview.shortName} files it
-              </span>
+              <span className="dim">{overview.shortName} files it</span>
+            </PropRow>
+          )}
+          {s.owedPaise > s.overduePaise && (
+            <PropRow label="Unpaid">
+              <span className="mono">{formatRupees(s.owedPaise - s.overduePaise)}</span>
             </PropRow>
           )}
           {s.overduePaise > 0 && (
@@ -55,59 +55,54 @@ export function MoneyView({ rowId, overview, issuer, todayIso }: { rowId: string
             </PropRow>
           )}
           {money.toInvoice.map((t) => (
-            <PropRow key={t.title} label="To invoice">
-              <span className="mono">{formatRupees(withTax(t.amountPaise, money.profile, issuer, t.whenIso))}</span>
-              <span className="dim">{t.when ? `${t.when}, ${shortDate(t.whenIso)}` : shortDate(t.whenIso)}</span>
+            <PropRow key={t.label} label="To invoice">
+              <span className="mono">{formatRupees(t.amountPaise)}</span>
+              <span className="dim">{t.whenIso ? `${t.label}, ${shortDate(t.whenIso)}` : t.label}</span>
             </PropRow>
           ))}
           <PropRow label="Tax">
-            {tax.word}
-            <span className="dim">{tax.why}</span>
+            {money.tax.word}
+            <span className="dim">{money.tax.why}</span>
           </PropRow>
         </div>
       </section>
 
       <section className="pf-client-section" aria-label="Invoices">
-        <h3 className="pf-h">
-          Invoices <span>{money.invoices.length + money.toInvoice.length}</span>
-        </h3>
+        <div className="pf-money-head">
+          <h3 className="pf-h">
+            Invoices <span>{money.invoices.length + money.toInvoice.length}</span>
+          </h3>
+          {actions}
+        </div>
         <div className="pf-money-rows">
-          {invoices.map((inv) => {
-            const status = invoiceStatus(inv, todayIso);
-            const { totalPaise } = invoiceTotals(inv, money.profile, issuer);
-            return (
-              <div key={inv.number} className="lr" data-pf="ListRow" data-state="rest">
-                <span className="lrs" />
-                <span className="lrl">
-                  <StatusGlyph state={status} />
-                </span>
-                <span className="lrt">{inv.number}</span>
-                <span className="lrsub">{inv.title}</span>
-                <span className="lrsp" />
-                <span className="lrr">
-                  <span className="mono">{formatRupees(totalPaise)}</span>
-                  <ButtonLink tone="ghost" href={`/admin/clients/${rowId}/invoices/${invoiceSlug(inv.number)}?today=${todayIso}`} target="_blank" aria-label={`${inv.number} as a PDF`}>
-                    PDF
-                  </ButtonLink>
-                </span>
-                <span className="lrm">{inv.paid ? `Paid ${shortDate(inv.paid.onIso)}` : `Due ${shortDate(inv.dueIso)}`}</span>
-              </div>
-            );
-          })}
+          {money.invoices.map((i) => (
+            <Link key={i.id} href={`/admin/invoices/${i.id}`} className="lr pf-row-link" data-pf="ListRow" data-state="rest">
+              <span className="lrs" />
+              <span className="lrl">
+                <StatusGlyph state={stateGlyph[i.state]} />
+              </span>
+              <span className="lrt">{nameOf(i)}</span>
+              <span className="lrsub">{i.against ? `Credit note against ${i.against.number}` : i.title}</span>
+              <span className="lrsp" />
+              <span className="lrr">
+                <span className="mono">{formatRupees(amountOf(i))}</span>
+              </span>
+              <span className="lrm">{dateOf(i)}</span>
+            </Link>
+          ))}
           {money.toInvoice.map((t) => (
-            <div key={t.title} className="lr" data-pf="ListRow" data-state="rest">
+            <div key={t.label} className="lr" data-pf="ListRow" data-state="rest">
               <span className="lrs" />
               <span className="lrl">
                 <StatusGlyph state="draft" />
               </span>
               <span className="lrt">{t.title}</span>
-              <span className="lrsub">Not issued, goes out {t.when ?? `on ${shortDate(t.whenIso)}`}</span>
+              <span className="lrsub">Not invoiced{t.label === t.title ? "" : `, ${t.label}`}</span>
               <span className="lrsp" />
               <span className="lrr">
-                <span className="mono">{formatRupees(withTax(t.amountPaise, money.profile, issuer, t.whenIso))}</span>
-                <span className="pf-nopdf" />
+                <span className="mono">{formatRupees(t.amountPaise)}</span>
               </span>
-              <span className="lrm">{shortDate(t.whenIso)}</span>
+              <span className="lrm">{t.whenIso ? shortDate(t.whenIso) : ""}</span>
             </div>
           ))}
         </div>
@@ -124,7 +119,7 @@ export function MoneyView({ rowId, overview, issuer, todayIso }: { rowId: string
             Maintenance{" "}
             <span>
               {formatRupees(s.maintenancePaise)} a month from {shortDate(money.maintenance.startsIso)}
-              {issuer.gstin ? ", plus GST" : ""}
+              {money.maintenance.taxPaise ? ", plus GST" : ""}
             </span>
           </h3>
           <div className="pf-maint pf-money-figs">

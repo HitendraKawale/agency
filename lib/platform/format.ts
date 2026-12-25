@@ -12,6 +12,12 @@ export function formatRupees(paise: number): string {
   return `${sign}₹${abs % 100 === 0 ? inr.format(abs / 100) : inrFine.format(abs / 100)}`;
 }
 
+/** The same with its paise always shown, for an invoice: 1425000 is "₹14,250.00". */
+export function exactRupees(paise: number): string {
+  if (!Number.isInteger(paise)) throw new RangeError(`paise must be an integer, got ${paise}`);
+  return `${paise < 0 ? "-" : ""}₹${inrFine.format(Math.abs(paise) / 100)}`;
+}
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
 
 /** `YYYY-MM-DD` of an instant, on the calendar in India (the crew's and clients' day). */

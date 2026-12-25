@@ -2,7 +2,7 @@
 
 import { Menu } from "@base-ui/react/menu";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
+import { useCallback, useMemo, useState, useTransition, type ReactNode } from "react";
 import { resendProposalAction, sendProposalAction, startDraftAction, undoSendAction } from "@/app/(platform)/admin/clients/[id]/actions";
 import { Button, ButtonLink } from "@/components/platform/button";
 import { Choice } from "@/components/platform/choice";
@@ -15,6 +15,7 @@ import { ChangeLine, ProposalPdfLink } from "@/components/platform/portal/parts"
 import { Avatar, PropRow, StateNotice, TextArea } from "@/components/platform/primitives";
 import { StatusGlyph, type GlyphState } from "@/components/platform/status-glyph";
 import { toast } from "@/components/platform/toast";
+import { useRefresh } from "@/components/platform/use-refresh";
 import { projectBySlug } from "@/content/showcase";
 import type { Command } from "@/lib/platform/commands";
 import { daysBetween, firstName, formatRupees, istDate, shortDate } from "@/lib/platform/format";
@@ -315,7 +316,6 @@ function SaveState({ state, onRetry }: { state: Draft["state"]; onRetry: () => v
 
 /** A version that went out, as the client reads it, or the one they signed. */
 function Sent({ row, owner, todayIso, editContact, record, last, onWrite, starting }: Shared & { record: ProposalRecord; last: SentVersion; onWrite?: () => void; starting: boolean }) {
-  const router = useRouter();
   const { signed, versions } = record;
   const [picked, setPicked] = useState<number | null>(null);
   const shown = versions.find((v) => v.version === (picked ?? signed?.version)) ?? last;
@@ -324,14 +324,7 @@ function Sent({ row, owner, todayIso, editContact, record, last, onWrite, starti
   const who = firstName(row.contact.name);
 
   // the email goes on the next minute's tick; look again until it has, or hasn't
-  const waiting = versions.some((v) => v.email === "sending");
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
-    }, 20_000);
-    return () => clearInterval(timer);
-  }, [waiting, router]);
+  useRefresh(versions.some((v) => v.email === "sending"));
 
   const [resending, startResending] = useTransition();
   const resend = () =>
@@ -415,16 +408,19 @@ function Sent({ row, owner, todayIso, editContact, record, last, onWrite, starti
             <span className="dim">{isSigned ? `accepted ${shortDate(signed.dayIso)}` : `sent ${sentDay(shown)}`}</span>
           </>
         }
-        untilIso={isSigned ? null : shown.validUntilIso}
+        // the newest one's date moves with the days the client waited on us
+        untilIso={isSigned ? null : ((shown.version === last.version && row.proposal?.validUntilIso) || shown.validUntilIso)}
         agreed={isSigned ? signed.plan : undefined}
         email={
           <PropRow label="Email">
             {shown.email === "failed" ? (
               <>
                 Not sent
-                <button type="button" className="pf-prop-edit" onClick={resend} disabled={resending}>
-                  Try again
-                </button>
+                {shown.version === last.version && (
+                  <button type="button" className="pf-prop-edit" onClick={resend} disabled={resending}>
+                    Try again
+                  </button>
+                )}
               </>
             ) : shown.email === "sent" ? (
               "Sent"

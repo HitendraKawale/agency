@@ -10,12 +10,16 @@ import { LifecycleStep, PhaseRow, WaitingCard } from "@/components/platform/proj
 import { StatusGlyph, type GlyphState } from "@/components/platform/status-glyph";
 import type { Viewer } from "@/lib/auth/server";
 import type { PortalProject } from "@/lib/db/portal";
+import { clientLabel, payLine, stateGlyph } from "@/lib/invoices/list";
+import type { InvoiceRecord } from "@/lib/invoices/record";
+import { isUnpaid } from "@/lib/invoices/status";
 import { clientProject } from "@/lib/platform/fixtures/portal";
 import { firstName, formatRupees, shortDate } from "@/lib/platform/format";
 import { portalFixtures } from "@/lib/platform/gate";
 import { lifecycleFromStep, lifecyclePosition, lifecycleSteps, type LifecycleEntry } from "@/lib/platform/lifecycle";
 import { rangeLabel, span, total } from "@/lib/proposals/content";
 import { initials } from "@/lib/requests/save";
+import { clientBooks } from "@/lib/server/invoices";
 import { openProject, peekProject } from "@/lib/server/portal";
 
 type Props = { params: Promise<{ project: string }>; searchParams: Promise<{ today?: string }> };
@@ -36,7 +40,8 @@ export default async function Project({ params, searchParams }: Props) {
   const [{ project }, { today }] = await Promise.all([params, searchParams]);
   if (portalFixtures(today)) return <FixtureProject project={project} today={today} />;
   const { project: found, viewer } = await openProject(project);
-  return <LiveProject project={found} viewer={viewer} />;
+  const books = await clientBooks(found.id);
+  return <LiveProject project={found} viewer={viewer} invoices={books?.invoices ?? []} />;
 }
 
 /** Where a stored project stands, in the client's words, with its glyph. */
@@ -64,13 +69,15 @@ function standing(p: PortalProject): { glyph: GlyphState; line: string } {
 /** The one thing to do about the proposal, when the next move is theirs. */
 const nextMove = { read: "Read the proposal", changed: "See what changed", answered: "Read the answer", ended: "Ask for new dates" } as const;
 
-function LiveProject({ project: p, viewer }: { project: PortalProject; viewer: Viewer }) {
+function LiveProject({ project: p, viewer, invoices }: { project: PortalProject; viewer: Viewer; /** issued to them, newest first */ invoices: InvoiceRecord[] }) {
   const status = standing(p);
   const { proposal } = p;
   const href = `/c/${p.id}/proposal`;
   const move = proposal && proposal.moment in nextMove ? nextMove[proposal.moment as keyof typeof nextMove] : null;
   const content = proposal?.latest.content;
   const dates = content && span(content);
+  const unpaid = invoices.filter((i) => isUnpaid(i.state));
+  const links = Boolean(proposal && !move) || invoices.length > 0;
   return (
     <main className="pf-c-page">
       <PortalHeader initials={viewer.initials} name={viewer.name} />
@@ -82,32 +89,49 @@ function LiveProject({ project: p, viewer }: { project: PortalProject; viewer: V
         </p>
       </div>
 
-      {proposal && content && dates && move && (
+      {(move || unpaid.length > 0) && (
         <section className="pf-c-section pf-c-first" aria-label="Waiting on you">
           <h2 className="pf-c-h">Waiting on you</h2>
           <div className="pf-c-cards">
-            <WaitingCard
-              tone="client"
-              glyph="proposal"
-              title={content.title}
-              body={proposal.canAccept ? `${formatRupees(total(content))}, ${rangeLabel(dates.startIso, dates.endIso)}. Valid until ${shortDate(proposal.untilIso)}.` : `${formatRupees(total(content))}. The dates have to be set again.`}
-              action={
-                <ButtonLink size="md" tone="primary" href={href}>
-                  {move}
-                </ButtonLink>
-              }
-            />
+            {unpaid.map((i) => (
+              <WaitingCard
+                key={i.id}
+                tone="client"
+                glyph={stateGlyph[i.state]}
+                title={clientLabel(i)}
+                body={payLine(i)}
+                action={
+                  <ButtonLink size="md" tone="primary" href={`/c/${p.id}/invoices`}>
+                    How to pay
+                  </ButtonLink>
+                }
+              />
+            ))}
+            {proposal && content && dates && move && (
+              <WaitingCard
+                tone="client"
+                glyph="proposal"
+                title={content.title}
+                body={proposal.canAccept ? `${formatRupees(total(content))}, ${rangeLabel(dates.startIso, dates.endIso)}. Valid until ${shortDate(proposal.untilIso)}.` : `${formatRupees(total(content))}. The dates have to be set again.`}
+                action={
+                  <ButtonLink size="md" tone="primary" href={href}>
+                    {move}
+                  </ButtonLink>
+                }
+              />
+            )}
           </div>
         </section>
       )}
-      {proposal && !move && (
+      {links && (
         <nav className="pf-c-links" aria-label="More about this project">
-          <LinkRow href={href} icon="file" label="Proposal" meta={proposal.signed ? `Signed ${shortDate(proposal.signed.dayIso)}` : `Version ${proposal.latest.version}`} />
+          {proposal && !move && <LinkRow href={href} icon="file" label="Proposal" meta={proposal.signed ? `Signed ${shortDate(proposal.signed.dayIso)}` : `Version ${proposal.latest.version}`} />}
+          {invoices.length > 0 && <LinkRow href={`/c/${p.id}/invoices`} icon="invoice" label="Invoices" meta={unpaid.length ? `${unpaid.length} due` : "All paid"} />}
         </nav>
       )}
 
       {p.requests.length > 0 && (
-        <section className={proposal ? "pf-c-section" : "pf-c-section pf-c-first"} aria-label="Your request">
+        <section className={proposal || invoices.length ? "pf-c-section" : "pf-c-section pf-c-first"} aria-label="Your request">
           <h2 className="pf-c-h">Your request</h2>
           <div className="pf-c-updates">
             {p.requests.map((r) => (
@@ -160,7 +184,7 @@ async function FixtureProject({ project, today }: { project: string; today?: str
   // keep a development date pin on every link, so the sub-pages show the same day
   const to = (path: string) => `/c/${row.id}/${path}${today ? `?today=${today}` : ""}`;
   const money = overview.money;
-  const due = money?.invoices.filter((i) => !i.paid).length ?? 0;
+  const due = money?.invoices.filter((i) => isUnpaid(i.state)).length ?? 0;
   const monthly = money?.maintenance?.lines.reduce((sum, l) => sum + l.monthlyPaise, 0) ?? 0;
   const change = client.changes[0];
 

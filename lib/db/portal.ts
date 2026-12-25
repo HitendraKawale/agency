@@ -13,7 +13,7 @@ import { istDate } from "@/lib/platform/format";
 import type { OpenStep, Step } from "@/lib/platform/pipeline";
 import type { Content } from "@/lib/proposals/content";
 import { loadFacts, readProposal, readSaid, type Said, type SentVersion, type Signed } from "@/lib/proposals/load";
-import { canAccept, momentOf, validUntil, type Moment } from "@/lib/proposals/moment";
+import { canAccept, momentOf, turnsSince, validUntil, type Moment } from "@/lib/proposals/moment";
 import { Db, type Database } from "./db";
 import { stepOf } from "./pipeline";
 import { client, crew, project, request } from "./schema";
@@ -88,7 +88,7 @@ export const loadPortalProject = Effect.fn("loadPortalProject")(function* (id: s
     if (viewer.kind === "client" && !(p.sharedAt && row.contactEmail?.trim().toLowerCase() === viewer.email.trim().toLowerCase())) return null;
     const [sent, facts, record, messages] = await Promise.all([
       db.select().from(request).where(eq(request.projectId, id)).orderBy(asc(request.at)),
-      loadFacts(db, [id]),
+      loadFacts(db, [id], istDate(now)),
       readProposal(db, id),
       readSaid(db, id),
     ]);
@@ -103,7 +103,7 @@ export const loadPortalProject = Effect.fn("loadPortalProject")(function* (id: s
     const proposal = (): PortalProposal | null => {
       if (!record || !latest) return null;
       const since = said.filter((m) => m.atIso > latest.sentAtIso);
-      const turns = since.map((m) => ({ from: m.from, dayIso: istDate(new Date(m.atIso)) }));
+      const turns = turnsSince(said, new Date(latest.sentAtIso));
       const state = { accepted: record.signed !== null, stopped, version: latest.version, untilIso: latest.validUntilIso, turns, todayIso };
       return { number: record.number, versions, latest, signed: record.signed, moment: momentOf(state), untilIso: validUntil(latest.validUntilIso, turns, todayIso), canAccept: canAccept(state), said: since };
     };

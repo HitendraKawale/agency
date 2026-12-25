@@ -40,7 +40,7 @@ import { useFold } from "./fold";
 import { adminNav, isGroup, settingsNav, type NavEntry, type NavGroup } from "./nav";
 
 export type SidebarUser = { name: string; initials: string };
-/** a figure beside a page's name, keyed by its slug: the Inbox shows how many items are yours */
+/** a figure beside a page's name, keyed by its slug: how many Inbox items are yours, how many invoices are overdue */
 export type NavCounts = Partial<Record<string, number>>;
 
 const WIDE = 240;
@@ -157,7 +157,7 @@ export function NavList({ onNavigate, counts, rail = false }: { onNavigate?: () 
   const favorites = useFavorites();
   const pinned = favorites.find((f) => pathname === `/admin/clients/${f.id}`);
   // a client page sits under the Pipeline, unless it is pinned and its favorite is the current row
-  const current = pinned ? `fav:${pinned.id}` : pathname.startsWith("/admin/clients/") ? "pipeline" : pathname.replace(/^\/admin\/?/, "");
+  const current = pinned ? `fav:${pinned.id}` : pathname.startsWith("/admin/clients/") ? "pipeline" : (pathname.split("/")[2] ?? "");
   const groupOf = (slug: string) => adminNav.find((i): i is NavGroup => isGroup(i) && i.items.some((e) => e.slug === slug));
   // in the rail a group's pages are hidden, so the group carries the selection
   const selected = rail ? (groupOf(current)?.id ?? current) : current;

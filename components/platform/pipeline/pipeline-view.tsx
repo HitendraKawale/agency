@@ -14,6 +14,7 @@ import { StatusGlyph } from "@/components/platform/status-glyph";
 import { SidePanel } from "@/components/platform/side-panel";
 import { toast } from "@/components/platform/toast";
 import { useIsPhone, useKey } from "@/components/platform/use-key";
+import { useRefresh } from "@/components/platform/use-refresh";
 import { LinkTabs } from "@/components/platform/view-tabs";
 import type { Command } from "@/lib/platform/commands";
 import { useRegisterPageCommands } from "@/lib/platform/page-commands";
@@ -31,9 +32,6 @@ import { useEdits, type Edit } from "./use-edits";
 import { Cursor } from "@/components/platform/cursor";
 import { useRowMotion } from "./use-list-motion";
 import { usePresence } from "./use-presence";
-
-/** How often the list asks for what the others changed while it is on screen. */
-const REFRESH_MS = 20_000;
 
 /** What the toast says an edit did. */
 function said(change: ProjectChange, crew: PipelineData["crew"]): string {
@@ -131,19 +129,8 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
     [data.live, data.crew, apply],
   );
 
-  // what the others changed arrives while you look: every 20 seconds, and at once when you come back to the tab
-  useEffect(() => {
-    if (!data.live) return;
-    const refresh = () => {
-      if (document.visibilityState === "visible") router.refresh();
-    };
-    const every = setInterval(refresh, REFRESH_MS);
-    document.addEventListener("visibilitychange", refresh);
-    return () => {
-      clearInterval(every);
-      document.removeEventListener("visibilitychange", refresh);
-    };
-  }, [data.live, router]);
+  // what the others changed arrives while you look
+  useRefresh(data.live);
 
   // Set owner (A): opens beside the focused row, or beside the peek's Owner row when that opened it
   const [ownerPicker, setOwnerPicker] = useState<{ on: PipelineRow[]; anchor: Element | null } | null>(null);
