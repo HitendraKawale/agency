@@ -2,7 +2,7 @@
 // list, the peek and the Client page read either. The step is worked out here, never stored: closed if closed,
 // paused if paused, otherwise from the proposal: accepted once signed, sent once a version is out, in revision
 // once the client asks for changes to the version they have, and Request before any of that.
-import { asc, desc, eq, inArray, isNotNull, max, notInArray, sql } from "drizzle-orm";
+import { asc, desc, eq, inArray, isNotNull, isNull, max, notInArray, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { istDate, shortDate } from "@/lib/platform/format";
 import type { OpenStep, PipelineData, PipelineRow, Step } from "@/lib/platform/pipeline";
@@ -45,7 +45,7 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         .where(notInArray(project.id, db.select({ id: request.projectId }).from(request).where(isNotNull(request.spamAt))))
         .orderBy(desc(project.createdAt)),
       db.select().from(client),
-      db.select().from(crew).orderBy(asc(crew.name)),
+      db.select().from(crew).where(isNull(crew.removedAt)).orderBy(asc(crew.name)),
       // each address's latest sign-in: a session starts at each sign-in
       db
         .select({ email: sql<string>`lower(${authUser.email})`, at: max(authSession.createdAt) })
@@ -80,7 +80,8 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         ball: p.ball,
         source: { label: p.sourceLabel, referrer: p.referrer ?? undefined },
         valuePaise: p.valuePaise,
-        ownerId: p.ownerId,
+        // someone who left the crew has nothing
+        ownerId: people.some((x) => x.id === p.ownerId) ? p.ownerId : null,
         dueIso: dueIso(p),
         activityIso: istDate(mine[0]?.at ?? p.createdAt),
         createdIso: istDate(p.createdAt),

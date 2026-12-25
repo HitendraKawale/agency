@@ -22,7 +22,7 @@ describe("crew invites", () => {
     h = await startHarness();
     db = await h.db();
     await db.update(crew).set({ email: "aryan@blank.test" }).where(eq(crew.id, "aryan"));
-    auth = makeAuth({ db, secret: "a-test-secret-that-is-long-enough-123", baseURL: "http://localhost:3000", log: () => {}, sendLink: async (email, url, joining) => void links.push({ email, url, joining }) });
+    auth = makeAuth({ db, secret: "a-test-secret-that-is-long-enough-123", sendCode: async () => {}, baseURL: "http://localhost:3000", log: () => {}, sendLink: async (email, url, joining) => void links.push({ email, url, joining }) });
   });
   after(async () => {
     await h?.stop();
@@ -34,14 +34,14 @@ describe("crew invites", () => {
     assert.ok(!JSON.stringify(stored).includes(token), "the token itself is never stored");
     assert.deepEqual((await findInvite(db, token))?.invitedBy, "Aryan");
 
-    assert.equal(await claimInvite(db, token, { name: " Siddhi   Donode ", email: "Siddhi@New.test", title: "Growth", city: "Mumbai", pass: "heat" }), "claimed");
+    assert.equal(await claimInvite(db, token, { name: " Siddhi   Donode ", email: "Siddhi@New.test", title: "Growth", city: "Mumbai", pass: "adam" }), "claimed");
     assert.equal(await crewByEmail(db, "siddhi@new.test"), undefined, "a claim alone makes nobody crew");
 
     await ask("siddhi@new.test");
     assert.equal(links.at(-1)?.joining, true);
     assert.ok(signedIn(await open(links.at(-1)?.url)));
     const member = await crewByEmail(db, "siddhi@new.test");
-    assert.deepEqual({ id: member?.id, name: member?.name, initials: member?.initials, title: member?.title, city: member?.city, pass: member?.pass }, { id: "siddhi", name: "Siddhi Donode", initials: "SD", title: "Growth", city: "Mumbai", pass: "heat" });
+    assert.deepEqual({ id: member?.id, name: member?.name, initials: member?.initials, title: member?.title, city: member?.city, pass: member?.pass }, { id: "siddhi", name: "Siddhi Donode", initials: "SD", title: "Growth", city: "Mumbai", pass: "adam" });
     assert.equal((await passOf(db, "siddhi"))?.invitedBy, "Aryan");
 
     assert.equal(await findInvite(db, token), null, "the link is used up");

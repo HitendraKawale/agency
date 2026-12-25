@@ -1,5 +1,6 @@
 "use client";
 
+import { useMay } from "@/components/platform/access";
 import { memo } from "react";
 import { Avatar, Chip, ProjectIcon } from "@/components/platform/primitives";
 import { MorphGlyph } from "@/components/platform/status-glyph";
@@ -21,6 +22,7 @@ type Props = {
 
 /** One project in the Pipeline: a Doop ListRow whose slots are filled from the row and the Display options. */
 export const PipelineListRow = memo(function PipelineListRow({ row, owner, properties: p, showStep, state, focused, todayIso, onPick, onOpen }: Props) {
+  const priced = useMay("money");
   // a source only matters while the project is still a request; after that it lives in the peek
   const sourceChip = p.source && row.step === "request";
   const referrerChip = p.referrer && row.source.referrer && !sourceChip;
@@ -52,7 +54,7 @@ export const PipelineListRow = memo(function PipelineListRow({ row, owner, prope
         {sourceChip && <Chip label={row.source.label} value={row.source.referrer} />}
         {referrerChip && <Chip label="Referred by" value={row.source.referrer} />}
         {row.flag && <Chip tone={row.flag.tone} label={row.flag.label} />}
-        {p.value && (row.valuePaise === null ? <span className="amt amt-none">—</span> : <span className="amt">{formatRupees(row.valuePaise)}</span>)}
+        {p.value && priced && (row.valuePaise === null ? <span className="amt amt-none">—</span> : <span className="amt">{formatRupees(row.valuePaise)}</span>)}
         {p.owner && owner && <Avatar initials={owner.initials} title={owner.name} />}
       </span>
       {p.activity && <span className="lrm">{agoLabel(row.activityIso, todayIso)}</span>}

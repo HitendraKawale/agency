@@ -2,7 +2,7 @@
 // line, and an audit row. The edit carries the rev the person was looking at; if the project has moved on
 // since (someone else changed it), nothing is written and the edit fails as StaleEdit, naming who and when,
 // so the Pipeline can roll back and say "Aryan changed this 3 s ago".
-import { and, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Effect, Schema } from "effect";
 import { Db } from "@/lib/db/db";
 import { acceptance, activity, audit, client, crew, message, project } from "@/lib/db/schema";
@@ -59,7 +59,7 @@ export const editProject = Effect.fn("editProject")(function* (input: { projectI
 
       let ownerName: string | undefined;
       if (change.kind === "owner" && change.ownerId !== null) {
-        const [o] = await tx.select({ name: crew.name }).from(crew).where(eq(crew.id, change.ownerId));
+        const [o] = await tx.select({ name: crew.name }).from(crew).where(and(eq(crew.id, change.ownerId), isNull(crew.removedAt)));
         if (!o) return { kind: "refused", reason: `no crew member ${change.ownerId}` };
         ownerName = o.name;
       }

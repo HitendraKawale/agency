@@ -9,9 +9,9 @@ export const metadata: Metadata = { title: "Sign in" };
 
 type Props = { searchParams: Promise<{ next?: string | string[]; error?: string | string[]; via?: string | string[] }> };
 
-// /sign-in: an email field and a button, for the crew and for clients, and GitHub for crew who linked it in Settings. The emailed link signs you in and goes
-// on to `next` (/admin unless proxy.ts sent you here from somewhere else); a client sent to /admin lands on /c,
-// since requireCrew sends them there.
+// /sign-in: how, for the crew and for clients: a code by email, a passkey, or GitHub for crew who linked it in Settings. It goes on to
+// `next` (/admin unless proxy.ts sent you here from somewhere else); a client sent to /admin lands on /c, since requireCrew
+// sends them there. `error` is from a link (a crew invite's) or GitHub that led back here.
 export default async function SignInPage({ searchParams }: Props) {
   const { next, error, via } = await searchParams;
   const to = safeNext(next);

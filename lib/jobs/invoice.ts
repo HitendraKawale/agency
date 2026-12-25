@@ -10,6 +10,7 @@ import { slugOf } from "@/lib/invoices/number";
 import InvoiceEmail, { invoiceSubject } from "./emails/invoice";
 import { sendLetter } from "./letter";
 import { JobFailed, type Job } from "./outbox";
+import { answersTo } from "./reply-to";
 
 /** Who an email about money goes to; null when there is no address at all. */
 export function recipients(billingEmail: string | null, contactEmail: string | null): { to: string; cc: string[] } | null {
@@ -25,16 +26,17 @@ export const runInvoice = Effect.fn("invoice")(function* (job: Job) {
   const id = Number(job.payload.invoiceId);
   if (!Number.isInteger(id)) return yield* new JobFailed({ message: "no invoiceId in the payload", retryable: false });
 
-  const [row] = yield* use((db) =>
-    db
+  const row = yield* use(async (db) => {
+    const [row] = await db
       .select({ facts: invoice.facts, pdf: invoice.pdf, projectId: invoice.projectId, from: crew.name, replyTo: crew.email, contactName: client.contactName, contactEmail: client.contactEmail, billingEmail: billing.email })
       .from(invoice)
       .innerJoin(crew, eq(crew.id, invoice.issuedBy))
       .innerJoin(project, eq(project.id, invoice.projectId))
       .innerJoin(client, eq(client.id, project.clientId))
       .leftJoin(billing, eq(billing.clientId, client.id))
-      .where(eq(invoice.id, id)),
-  ).pipe(Effect.mapError((e) => new JobFailed({ message: `database: ${String(e.cause)}`, retryable: true })));
+      .where(eq(invoice.id, id));
+    return row && { ...row, replyTo: await answersTo(db, row.replyTo) };
+  }).pipe(Effect.mapError((e) => new JobFailed({ message: `database: ${String(e.cause)}`, retryable: true })));
   const { number } = row?.facts ?? {};
   if (!row?.facts || !row.pdf || !number) return yield* new JobFailed({ message: `invoice ${id} isn't issued`, retryable: false });
   const { facts, pdf, projectId, from, replyTo, contactName, contactEmail, billingEmail } = row;

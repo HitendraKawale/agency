@@ -1,16 +1,17 @@
 // Settings, Crew: who is in it, when they last signed in, and the invites still out. Postgres when there is one; the
 // fixtures' crew and no invites otherwise.
-import { and, eq, max, sql } from "drizzle-orm";
+import { and, eq, isNull, max, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { githubApp } from "@/lib/auth/server";
+import { isAdmin, type Access } from "@/lib/crew/access";
 import { pendingInvites } from "@/lib/crew/invites";
 import { Db } from "@/lib/db/db";
-import { authAccount, authPasskey, authSession, authUser, crew } from "@/lib/db/schema";
+import { authAccount, authPasskey, authSession, authUser, crew, project } from "@/lib/db/schema";
 import { crew as fixtureCrew } from "@/lib/platform/fixtures/pipeline";
 import { istDate } from "@/lib/platform/format";
 import { hasDatabase, run } from "./runtime";
 
-export type Member = { id: string; name: string; initials: string; title: string | null; city: string | null; pass: string | null; email: string | null; /** null when they have no session: never, or signed out */ lastSeenIso: string | null; hasSignedIn: boolean };
+export type Member = { id: string; name: string; initials: string; title: string | null; city: string | null; pass: string | null; email: string | null; /** null when they have no session: never, or signed out */ lastSeenIso: string | null; hasSignedIn: boolean; /** open projects they have */ projects: number } & Access;
 export type Invite = { id: number; title: string | null; invitedBy: string; expiresIso: string; claimedName: string | null; claimedEmail: string | null };
 export type CrewSettings = { members: Member[]; invites: Invite[]; live: boolean };
 
@@ -38,21 +39,23 @@ export async function mySignIn(crewId: string): Promise<MySignIn | null> {
   );
 }
 
-export async function crewSettings(): Promise<CrewSettings> {
-  if (!hasDatabase()) return { members: fixtureCrew.map((c) => ({ ...c, title: null, city: null, pass: null, email: null, lastSeenIso: null, hasSignedIn: false })), invites: [], live: false };
+/** The crew as `me` may see it: everyone is listed for everyone, the invites only for an admin. */
+export async function crewSettings(me: Access): Promise<CrewSettings> {
+  if (!hasDatabase()) return { members: fixtureCrew.map((c) => ({ ...c, role: "admin" as const, can: [], projects: 0, title: null, city: null, pass: null, email: null, lastSeenIso: null, hasSignedIn: false })), invites: [], live: false };
   return run(
     Effect.gen(function* () {
       const { use } = yield* Db;
       return yield* use(async (db) => {
         const [members, invites] = await Promise.all([
           db
-            .select({ id: crew.id, name: crew.name, initials: crew.initials, title: crew.title, city: crew.city, pass: crew.pass, email: crew.email, seen: max(authSession.updatedAt), user: max(authUser.id) })
+            .select({ id: crew.id, name: crew.name, initials: crew.initials, title: crew.title, city: crew.city, pass: crew.pass, email: crew.email, role: crew.role, can: crew.can, projects: sql<number>`(select count(*)::int from ${project} where ${project.ownerId} = ${crew.id} and ${project.closedAt} is null)`, seen: max(authSession.updatedAt), user: max(authUser.id) })
             .from(crew)
             .leftJoin(authUser, eq(sql`lower(${authUser.email})`, sql`lower(${crew.email})`))
             .leftJoin(authSession, eq(authSession.userId, authUser.id))
+            .where(isNull(crew.removedAt))
             .groupBy(crew.id)
             .orderBy(crew.name),
-          pendingInvites(db),
+          isAdmin(me) ? pendingInvites(db) : [],
         ]);
         return {
           members: members.map(({ seen, user, ...m }) => ({ ...m, lastSeenIso: seen?.toISOString() ?? null, hasSignedIn: user !== null })),

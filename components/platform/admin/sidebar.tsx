@@ -37,6 +37,7 @@ import { useIconGesture } from "@/components/platform/glyphs/use-icon-gesture";
 import { Avatar, ProjectIcon } from "@/components/platform/primitives";
 import { Tip } from "@/components/platform/tooltip";
 import { useFold } from "./fold";
+import { useMay } from "../access";
 import { adminNav, isGroup, settingsNav, type NavEntry, type NavGroup } from "./nav";
 
 export type SidebarUser = { name: string; initials: string };
@@ -154,6 +155,7 @@ export function UserRow({ user, rail = false }: { user: SidebarUser; rail?: bool
  */
 export function NavList({ onNavigate, counts, rail = false }: { onNavigate?: () => void; counts?: NavCounts; rail?: boolean }) {
   const pathname = usePathname();
+  const mayPrice = useMay("money"); // the only thing a page takes so far
   const favorites = useFavorites();
   const pinned = favorites.find((f) => pathname === `/admin/clients/${f.id}`);
   // a client page sits under the Pipeline, unless it is pinned and its favorite is the current row
@@ -179,7 +181,7 @@ export function NavList({ onNavigate, counts, rail = false }: { onNavigate?: () 
   return (
     <>
       <ul>
-        {adminNav.map((item) =>
+        {adminNav.filter((item) => isGroup(item) || !item.takes || mayPrice).map((item) =>
           isGroup(item) ? (
             <Group
               key={item.id}

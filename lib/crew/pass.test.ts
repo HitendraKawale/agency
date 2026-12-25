@@ -8,6 +8,10 @@ describe("crew passes", () => {
     for (const s of passStyles) assert.equal(styleOf(s, "Aryan"), s);
     for (const bad of ["", "stack", "toString", null, 3]) assert.equal(isStyle(bad), false);
   });
+  it("gives whoever picked the old Heat card the one that replaced it", () => {
+    assert.equal(styleOf("heat", "Aryan"), "adam");
+    assert.equal(isStyle("heat"), false);
+  });
   it("gives a name with no choice the same card every time", () => assert.equal(styleOf(null, "Aryan"), styleOf("nonsense", "Aryan")));
 });
 

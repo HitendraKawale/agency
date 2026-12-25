@@ -7,6 +7,7 @@ import { Effect } from "effect";
 import { authOrigins } from "@/lib/auth/auth";
 import { Db } from "@/lib/db/db";
 import { client, crew, project, proposal, proposalVersion } from "@/lib/db/schema";
+import { answersTo } from "./reply-to";
 import ProposalEmail, { subjectOf } from "./emails/proposal";
 import { sendLetter } from "./letter";
 import { JobFailed, UNDO_MS, type Job } from "./outbox";
@@ -32,7 +33,7 @@ export const runProposal = Effect.fn("proposal")(function* (job: Job, now: Date)
       .where(and(eq(proposalVersion.projectId, row.v.projectId), gt(proposalVersion.version, row.v.version)))
       .orderBy(asc(proposalVersion.version))
       .limit(1);
-    return { ...row, next };
+    return { ...row, next, replyTo: await answersTo(db, row.replyTo) };
   }).pipe(Effect.mapError((e) => new JobFailed({ message: `database: ${String(e.cause)}`, retryable: true })));
   if (!row) return; // undone
   const { v, number, from, replyTo, to, contact, clientName, next } = row;

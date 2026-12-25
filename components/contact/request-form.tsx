@@ -6,7 +6,7 @@
 //
 // The stack is creatoroly's request form at our scale: the current line sharp, the one before it
 // above at 20% with a 5px blur, fading out upward and clipped before the title, moves on
-// cubic-bezier(.22,.8,.25,1) over 0.6s.
+// cubic-bezier(.22,.8,.25,1) over 0.6s. Those parts are in components/ui/lines.tsx, which signing in shares.
 //
 // Each question is written out before anything can be typed: the answer field and the buttons fade
 // in only when the line is complete, and focus moves into the field then. Questions marked `agent`
@@ -25,10 +25,11 @@
 // Send posts to /api/contact on our own server, which runs Vercel BotID and saves the request in Postgres
 // (app/api/contact/route.ts). Nothing of the check shows on the page.
 import Image from "next/image";
-import { ArrowBigUp, CornerDownLeft, type LucideIcon } from "lucide-react";
-import { useReducedMotion } from "motion/react";
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
+import { ArrowBigUp, CornerDownLeft } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/button";
+import { answerType, FADE, Key, place, reveal, WORD, Words } from "@/components/ui/lines";
+import { useStill } from "@/components/ui/use-still";
 import { contact, organisationFromEmail, type Answers, type ConciergeMoment, type Field, type Step } from "@/content/contact";
 import { conciergeLine, realtimeEnabled, sendRequest } from "@/lib/realtime/contact";
 import { cn } from "@/lib/utils";
@@ -38,10 +39,7 @@ const LAST = STEPS.length - 1;
 const FIELDS: readonly Field[] = ["name", "email", "company", "details"];
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const WAIT = 1500; // ms the Concierge has to start a line before the fixed one shows
-const WORD = 70; // ms per word as a line is written out
 const MAX_LINE = 140; // characters; anything longer from the model is cut off
-const EASE = "cubic-bezier(.22,.8,.25,1)";
-const NBSP = " ";
 
 /** Step `i`. Every caller passes one of STEPS' indexes, so a missing step is a bug, not a state. */
 function stepAt(i: number): Step {
@@ -84,43 +82,6 @@ function visitId() {
   }
 }
 
-// The homepage's "fade" (lib/motion/choreography.ts): from transparent, a 10px blur and 8px low,
-// sharpening into place over 1.1s on the site's one curve (--ease-expo).
-const EXPO = "cubic-bezier(.16,1,.3,1)";
-const FADE = `opacity 1.1s ${EXPO}, filter 1.1s ${EXPO}, translate 1.1s ${EXPO}`;
-
-/** Play the fade on an element as it mounts. A stable function, so React calls it on mount only. */
-function fadeIn(el: HTMLElement | null) {
-  if (!el || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  el.animate(
-    [
-      { opacity: 0, filter: "blur(10px)", translate: "0 8px" },
-      { opacity: 1, filter: "blur(0px)", translate: "0 0" },
-    ],
-    { duration: 1200, easing: EXPO, fill: "backwards" },
-  );
-}
-
-/** A line as word spans that each fade in as they arrive, like the homepage headline's words. */
-function Words({ text }: { text: string }) {
-  if (!text) return NBSP;
-  return text.split(" ").map((w, i) => (
-    // spaces stay as text between the spans, so the line wraps as plain text would
-    <Fragment key={i}>
-      {i > 0 && " "}
-      <span ref={fadeIn} className="inline-block">{w}</span>
-    </Fragment>
-  ));
-}
-
-function Key({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
-  return (
-    <kbd aria-label={label} className="inline-grid size-[26px] place-items-center rounded-[6px] bg-raised font-sans text-ink-1">
-      <Icon aria-hidden className="size-4" strokeWidth={2} />
-    </kbd>
-  );
-}
-
 export function RequestForm() {
   const [answers, setAnswers] = useState<Answers>({ name: "", email: "", company: "", details: "" });
   const [active, setActive] = useState(0);
@@ -136,7 +97,7 @@ export function RequestForm() {
   const [sentLine, setSentLine] = useState("");
   const [copied, setCopied] = useState(false);
   const [heights, setHeights] = useState<number[]>([]);
-  const reduced = useReducedMotion() ?? false;
+  const reduced = useStill();
 
   const steps = useRef<(HTMLDivElement | null)[]>([]);
   const fields = useRef<Partial<Record<Field, HTMLInputElement | HTMLTextAreaElement | null>>>({});
@@ -340,14 +301,6 @@ export function RequestForm() {
   /** heights are known only after the first layout; until then nothing below a line may show */
   const measured = h > 0;
   const showHint = ready && measured && hintFor === active;
-  const move = reduced ? "none" : `transform .6s ${EASE}, opacity .45s ease, filter .45s ease`;
-  /** how a field comes in once the line above it is written: the homepage fade */
-  const reveal = (on: boolean) => ({
-    opacity: on ? 1 : 0,
-    filter: on ? "none" : "blur(10px)",
-    translate: on ? "0 0" : "0 8px",
-    transition: reduced ? "none" : FADE,
-  });
 
   return (
     <main className="grid-12 min-h-[calc(100svh-22px)] content-start max-[760px]:min-h-[calc(100svh-16px)]">
@@ -376,7 +329,6 @@ export function RequestForm() {
           {STEPS.map((s, i) => {
             const d = i - active;
             const own = heights[i] ?? 0;
-            const y = d === 0 ? 0 : d === -1 ? -(own + 36) : d < -1 ? -(own + 76) : h + 94;
             const seen = d === 0 || d === -1;
             const line = shown[i] ?? "";
             const live = d === 0 && !!written[i];
@@ -390,14 +342,7 @@ export function RequestForm() {
                 aria-hidden={d !== 0}
                 onPointerDown={d === -1 ? (e) => (e.preventDefault(), go(i)) : undefined}
                 className={cn("absolute inset-x-0 top-0", d === -1 && "cursor-pointer")}
-                style={{
-                  transform: `translateY(${y}px)`,
-                  opacity: d === 0 ? 1 : d === -1 ? 0.2 : 0,
-                  filter: d === 0 ? "none" : `blur(${d === -1 ? 5 : 10}px)`,
-                  maskImage: d === -1 ? "linear-gradient(to top, #000 35%, transparent)" : undefined,
-                  visibility: seen ? "visible" : "hidden",
-                  transition: reduced ? "none" : `${move}, visibility 0s linear ${seen ? "0s" : ".45s"}`,
-                }}
+                style={place(d, own, h, reduced)}
               >
                 {s.kind === "ask" ? (
                   <>
@@ -408,7 +353,7 @@ export function RequestForm() {
                     >
                       <Words text={line} />
                     </label>
-                    <div style={reveal(!!written[i] && measured)}>
+                    <div style={reveal(!!written[i] && measured, reduced)}>
                       {s.long ? (
                         <textarea
                           id={`q-${s.field}`}
@@ -440,7 +385,7 @@ export function RequestForm() {
                           maxLength={120}
                           onChange={(e) => (setAnswers((a) => ({ ...a, [s.field]: e.target.value })), setMsg(null))}
                           onKeyDown={onKey(i)}
-                          className="mt-5 block h-[1.05em] w-full bg-transparent p-0 text-[clamp(40px,5.28vw,76px)] leading-[0.95] font-semibold tracking-[-0.04em] text-ink caret-ink outline-none placeholder:text-ink-4"
+                          className={cn("mt-5 block h-[1.05em] w-full bg-transparent p-0 outline-none placeholder:text-ink-4", answerType)}
                         />
                       )}
                     </div>

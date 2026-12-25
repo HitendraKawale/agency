@@ -8,6 +8,7 @@ import { Effect } from "effect";
 import { authOrigins } from "@/lib/auth/auth";
 import { Db } from "@/lib/db/db";
 import { client, crew, message, project, proposal, request } from "@/lib/db/schema";
+import { answersTo } from "./reply-to";
 import Reply, { SUBJECT } from "./emails/reply";
 import { sendLetter } from "./letter";
 import { JobFailed, type Job } from "./outbox";
@@ -35,7 +36,7 @@ export const runReply = Effect.fn("reply")(function* (job: Job) {
       .where(and(eq(message.projectId, row.projectId), isNotNull(message.clientName), lt(message.id, id)))
       .orderBy(desc(message.id))
       .limit(1);
-    return { ...row, asked };
+    return { ...row, asked, replyTo: await answersTo(db, row.replyTo) };
   }).pipe(Effect.mapError((e) => new JobFailed({ message: `database: ${String(e.cause)}`, retryable: true })));
   if (!row) return; // undone
   if (!row.replyTo) return yield* new JobFailed({ message: `${row.name} has no address for the answer to go to`, retryable: false });

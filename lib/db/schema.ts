@@ -7,6 +7,7 @@
 // adds the step after Accepted.
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, customType, date, index, integer, jsonb, pgTable, text, timestamp, unique, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { abilities, roles } from "@/lib/crew/access";
 import type { InvoiceLine, SheetFacts } from "@/lib/invoices/sheet";
 import type { PaymentMethod } from "@/lib/invoices/status";
 import type { Content } from "@/lib/proposals/content";
@@ -27,6 +28,12 @@ export const crew = pgTable("crew", {
   city: text(),
   /** the card they picked, "black" (lib/crew/pass.ts); null picks one from their name */
   pass: text(),
+  /** an admin may do everything and decides what each member may (lib/crew/access.ts) */
+  role: text({ enum: roles }).notNull().default("member"),
+  /** a member's abilities; an admin has them all, so theirs is not read */
+  can: text({ enum: abilities }).array().notNull().default(sql`'{projects}'::text[]`),
+  /** when an admin removed them. The row stays, since projects, replies and the audit name it; it has no email, so nobody signs in as it */
+  removedAt: at("removed_at"),
 });
 
 /**
@@ -47,6 +54,8 @@ export const crewInvite = pgTable(
     expiresAt: at("expires_at").notNull(),
     revokedAt: at("revoked_at"),
     /** the name and lowercase address given on the pass; they can be corrected until it is used */
+    /** the abilities whoever joins starts with */
+    can: text({ enum: abilities }).array().notNull().default(sql`'{projects}'::text[]`),
     claimedName: text(),
     claimedTitle: text(),
     claimedCity: text(),
@@ -416,8 +425,8 @@ export const outbox = pgTable(
 );
 
 /**
- * Who changed what, one row per edit from /admin: the crew member, the project (null for Settings), the action and the
- * fields before and after. Written in the same transaction as the change. `pnpm blank audit` reads it.
+ * Who changed what, one row per edit from /admin: the crew member, the project (null when it was about a person, who is
+ * then in `after.crewId`, or about our business details), the action and the fields before and after. Written in the same transaction as the change. `pnpm blank audit` reads it.
  */
 export const audit = pgTable(
   "audit",

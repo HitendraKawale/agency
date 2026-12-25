@@ -4,6 +4,7 @@ import { Menu } from "@base-ui/react/menu";
 import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, useTransition, type ReactNode } from "react";
 import { resendProposalAction, sendProposalAction, startDraftAction, undoSendAction } from "@/app/(platform)/admin/clients/[id]/actions";
+import { useMay } from "@/components/platform/access";
 import { Button, ButtonLink } from "@/components/platform/button";
 import { Choice } from "@/components/platform/choice";
 import { ClientHead } from "@/components/platform/client/client-head";
@@ -53,7 +54,8 @@ export function ProposalTab({ row, record, owner, todayIso, section }: Props) {
   // the note in the email outlives the form, so taking a version back keeps what was written
   const [note, setNote] = useState("");
   const [contact, setContact] = useState({ open: false, key: 0 });
-  const editContact = () => setContact((c) => ({ open: true, key: c.key + 1 }));
+  const mayEdit = useMay("projects");
+  const editContact = mayEdit ? () => setContact((c) => ({ open: true, key: c.key + 1 })) : undefined;
   const [starting, startWriting] = useTransition();
   const write = () =>
     startWriting(async () => {
@@ -96,7 +98,7 @@ export function ProposalTab({ row, record, owner, todayIso, section }: Props) {
   );
 }
 
-type Shared = Pick<Props, "row" | "owner" | "todayIso"> & { editContact: () => void };
+type Shared = Pick<Props, "row" | "owner" | "todayIso"> & { /** none for someone who may not change projects */ editContact: (() => void) | undefined };
 
 function Builder({
   row,
@@ -141,6 +143,9 @@ function Builder({
   const missing = problems(content, todayIso);
   const noEmail = !row.contact.email;
   const blocked = missing.length > 0 || noEmail || stopped;
+  // writing a proposal takes prices; sending it writes to the client too
+  const maySend = useMay("clients");
+  const canContact = editContact !== undefined;
 
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -164,16 +169,16 @@ function Builder({
     const group = row.name;
     const list: Command[] = [
       { id: "page-preview", group, label: `Preview version ${version}`, sub: `As ${who} will read it`, lead: { kind: "icon", name: "file" }, run: { kind: "page", id: "preview" } },
-      ...(blocked ? [] : [{ id: "page-send", group, label: `Send version ${version}`, sub: `To ${who}`, lead: { kind: "icon", name: "mail" }, run: { kind: "page", id: "send" } } satisfies Command]),
+      ...(blocked || !maySend ? [] : [{ id: "page-send", group, label: `Send version ${version}`, sub: `To ${who}`, lead: { kind: "icon", name: "mail" }, run: { kind: "page", id: "send" } } satisfies Command]),
       ...sections.map((s): Command => ({ id: `page-section-${s.id}`, group, label: s.label, sub: "Proposal section", lead: { kind: "icon", name: "file" }, run: { kind: "page", id: `section:${s.id}` } })),
-      { id: "page-contact", group, label: "Edit contact", lead: { kind: "icon", name: "user" }, run: { kind: "page", id: "contact" } },
+      ...(canContact ? [{ id: "page-contact", group, label: "Edit contact", lead: { kind: "icon", name: "user" }, run: { kind: "page", id: "contact" } } satisfies Command] : []),
     ];
     return { group, commands: list, hides: [`client-${row.id}`] };
-  }, [row.id, row.name, version, who, blocked]);
+  }, [row.id, row.name, version, who, blocked, maySend, canContact]);
   useRegisterPageCommands(commands, (id) => {
     if (id === "preview") preview();
     else if (id === "send") openSend();
-    else if (id === "contact") editContact();
+    else if (id === "contact") editContact?.();
     const to = sections.find((s) => id === `section:${s.id}`);
     if (to) go(to.id);
   });
@@ -193,7 +198,7 @@ function Builder({
           <Button onClick={preview} disabled={opening}>
             Preview
           </Button>
-          {blocked ? (
+          {!maySend ? null : blocked ? (
             <Menu.Root>
               <Menu.Trigger render={<Button tone="primary">{sendLabel}</Button>} />
               <Menu.Portal>
@@ -206,7 +211,7 @@ function Builder({
                           <span className="grow">{p.text}</span>
                         </Menu.Item>
                       ))}
-                      {noEmail && (
+                      {noEmail && editContact && (
                         <Menu.Item className="menu-item" onClick={editContact}>
                           <span className="grow">Add {who}&apos;s email</span>
                         </Menu.Item>
@@ -326,6 +331,7 @@ function Sent({ row, owner, todayIso, editContact, record, last, onWrite, starti
   // the email goes on the next minute's tick; look again until it has, or hasn't
   useRefresh(versions.some((v) => v.email === "sending"));
 
+  const mayResend = useMay("clients");
   const [resending, startResending] = useTransition();
   const resend = () =>
     startResending(async () => {
@@ -347,7 +353,7 @@ function Sent({ row, owner, todayIso, editContact, record, last, onWrite, starti
   }, [row.id, row.name, canWrite, next, shown.version]);
   useRegisterPageCommands(commands, (id) => {
     if (id === "write") onWrite?.();
-    else if (id === "contact") editContact();
+    else if (id === "contact") editContact?.();
   });
 
   const glyph: GlyphState = isSigned ? "accepted" : shown.version === last.version ? "proposal" : "closed";
@@ -416,7 +422,7 @@ function Sent({ row, owner, todayIso, editContact, record, last, onWrite, starti
             {shown.email === "failed" ? (
               <>
                 Not sent
-                {shown.version === last.version && (
+                {mayResend && shown.version === last.version && (
                   <button type="button" className="pf-prop-edit" onClick={resend} disabled={resending}>
                     Try again
                   </button>

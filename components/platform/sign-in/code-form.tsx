@@ -1,79 +1,116 @@
 "use client";
 
-import Link from "next/link";
-import { useState } from "react";
-import { Wordmark } from "@/components/platform/admin/sidebar";
-import { Button } from "@/components/platform/button";
-import { Field } from "@/components/platform/primitives";
-import { sendCode, type CodeAnswer } from "@/lib/auth/client";
+import { CornerDownLeft } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Key, Words } from "@/components/ui/lines";
+import { sendAppCode, type CodeAnswer } from "@/lib/auth/client";
+import { useArrival } from "./arrival";
+import { CodeField, DIGITS, digitsOf, useShake } from "./code-field";
+import { Room, siteButton, textButton, Way } from "./room";
 
-const problem: Record<Exclude<CodeAnswer, "in">, string> = {
-  wrong: "That code isn't right. Try the one showing now.",
-  over: "This sign-in ran out. Start again.",
+type Trouble = Exclude<CodeAnswer, "in"> | "offline";
+const problem: Record<Trouble, string> = {
+  wrong: "That one didn't work. Try the code showing now.",
+  over: "This sign-in ran out. Start again to get a new one.",
   limited: "Too many tries. Wait a few minutes, then start again.",
   failed: "It didn't go through. Try again.",
+  offline: "You're offline. Try again once you're connected.",
 };
 
-/** The code from the authenticator app, or a recovery code when the phone isn't there. */
+/** /sign-in/code: the six numbers from the authenticator app, or a recovery code when the phone isn't there. */
 export function CodeForm({ next }: { next: string }) {
   const [recovery, setRecovery] = useState(false);
   const [code, setCode] = useState("");
-  const [state, setState] = useState<"idle" | "checking" | CodeAnswer>("idle");
+  const [state, setState] = useState<"idle" | "checking" | Trouble>("idle");
+  const arrival = useArrival(next);
+  const { field, shake } = useShake();
+  const over = state === "over" || state === "limited";
+  const busy = state === "checking" || arrival.arriving;
 
-  const check = async (given: string) => {
-    if (state === "checking" || state === "in") return;
+  const check = async (given = code) => {
+    if (busy || !given.trim()) return;
+    if (!navigator.onLine) return setState("offline");
     setState("checking");
-    const answer = await sendCode(given, recovery);
+    const answer = await sendAppCode(given, recovery);
+    if (answer === "in") return void arrival.arrive();
     setState(answer);
-    // a full load, so every page is asked for again as the person now signed in
-    if (answer === "in") window.location.assign(next);
-    else setCode("");
+    if (answer === "failed") return; // the code may be fine: it stays, to be tried again
+    await shake();
+    setCode((c) => (c === given ? "" : c)); // unless the next one is being typed already
   };
   const typed = (v: string) => {
+    if (busy) return;
+    if (state !== "idle") setState("idle");
     if (recovery) return setCode(v);
-    const digits = v.replace(/\D/g, "").slice(0, 6);
+    const digits = digitsOf(v);
     setCode(digits);
-    if (digits.length === 6) void check(digits);
+    if (digits.length === DIGITS) void check(digits);
   };
-  const busy = state === "checking" || state === "in";
+  useEffect(() => {
+    const online = () => setState((s) => (s === "offline" ? "idle" : s));
+    addEventListener("online", online);
+    return () => removeEventListener("online", online);
+  }, []);
+
+  const swap = () => {
+    if (busy) return;
+    setRecovery(!recovery);
+    setCode("");
+    setState("idle");
+  };
+  const again = `/sign-in?next=${encodeURIComponent(next)}`;
+  const row = (form: string, ready: boolean, other: string) =>
+    over ? (
+      <Button href={again} label="Start again" className={siteButton} />
+    ) : (
+      <>
+        <Way type="submit" form={form} ready={ready} busy={busy && "Checking"} aria-disabled={busy || !code}>
+          Sign in
+        </Way>
+        <span className="flex items-center gap-5 max-[760px]:hidden">
+          <Key icon={CornerDownLeft} label="Return" />
+          or
+        </span>
+        <Way onClick={swap} aria-disabled={busy}>
+          {other}
+        </Way>
+        <a href={again} className={textButton}>
+          Back
+        </a>
+      </>
+    );
+  const shared = { readOnly: busy, wrong: state === "wrong", onType: typed, onSend: () => void check() };
 
   return (
-    <main className="pf-signin">
-      <div className="pf-signin-box">
-        <h1>
-          <Wordmark />
-        </h1>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void check(code);
-          }}
-        >
-          <Field key={recovery ? "recovery" : "app"} label={recovery ? "Recovery code" : "Code from your authenticator app"} name="code" inputMode={recovery ? "text" : "numeric"} autoComplete="one-time-code" autoFocus required value={code} onChange={typed} />
-          {state !== "idle" && !busy && <p role="alert">{problem[state]}</p>}
-          <div className="pf-signin-act">
-            {state === "over" || state === "limited" ? (
-              <Link href={`/sign-in?next=${encodeURIComponent(next)}`}>Start again</Link>
-            ) : (
-              <>
-                <Button tone="primary" type="submit" disabled={busy || !code}>
-                  {busy ? "Checking" : "Sign in"}
-                </Button>
-                <Button
-                  tone="ghost"
-                  onClick={() => {
-                    setRecovery(!recovery);
-                    setCode("");
-                    setState("idle");
-                  }}
-                >
-                  {recovery ? "Use the app" : "Use a recovery code"}
-                </Button>
-              </>
-            )}
-          </div>
-        </form>
-      </div>
-    </main>
+    <Room
+      at={arrival.here ? 2 : recovery ? 1 : 0}
+      note={arrival.here ? arrival.note : state === "idle" || busy ? null : recovery && state === "wrong" ? "That one didn't work. Each code works once, so try another." : problem[state as Trouble]}
+      going={arrival.going}
+      aside={arrival.aside}
+      lines={[
+        {
+          key: "app",
+          line: (
+            <label htmlFor="si-app-code" className="block">
+              <Words text="What does your authenticator app say?" />
+            </label>
+          ),
+          answer: <CodeField form="si-app" id="si-app-code" ref={recovery ? undefined : field} value={recovery ? "" : code} {...shared} />,
+          row: row("si-app", code.length === DIGITS, "Use a recovery code"),
+        },
+        {
+          key: "recovery",
+          line: (
+            <label htmlFor="si-recovery-code" className="block">
+              {recovery && <Words text="What's one of your recovery codes?" />}
+            </label>
+          ),
+          answer: <CodeField form="si-recovery" id="si-recovery-code" ref={recovery ? field : undefined} value={recovery ? code : ""} {...shared} inputMode="text" pattern={undefined} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="xxxxx-xxxxx" />,
+          row: row("si-recovery", code.trim() !== "", "Use the app"),
+        },
+        arrival.line,
+      ]}
+    />
   );
 }

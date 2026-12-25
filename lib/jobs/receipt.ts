@@ -12,6 +12,7 @@ import ReceiptEmail, { receiptSubject } from "./emails/receipt";
 import { invoicesUrl, recipients } from "./invoice";
 import { sendLetter } from "./letter";
 import { JobFailed, type Job } from "./outbox";
+import { answersTo } from "./reply-to";
 
 export const runReceipt = Effect.fn("receipt")(function* (job: Job) {
   const { use } = yield* Db;
@@ -31,7 +32,7 @@ export const runReceipt = Effect.fn("receipt")(function* (job: Job) {
     if (!row) return null;
     const invoices = await readInvoices(db, istDate(new Date()), row.projectId);
     const [[toBill], agreed] = await Promise.all([readToBill(db, invoices, row.projectId), readAgreed(db, row.projectId)]);
-    return { ...row, invoices, billables: toBill?.billables ?? [], fixed: agreed.get(row.projectId)?.plan === "fixed" };
+    return { ...row, replyTo: await answersTo(db, row.replyTo), invoices, billables: toBill?.billables ?? [], fixed: agreed.get(row.projectId)?.plan === "fixed" };
   }).pipe(Effect.mapError((e) => new JobFailed({ message: `database: ${String(e.cause)}`, retryable: true })));
   if (!row) return; // undone
   const { from, replyTo, contactName, contactEmail, billingEmail, projectId, invoices, billables, fixed } = row;

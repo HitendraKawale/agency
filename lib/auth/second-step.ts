@@ -1,7 +1,7 @@
 // The second step of signing in, for crew who turned on an authenticator app in Settings.
 //
 // Better Auth's own two-factor plugin only asks for a code after a password, username or phone sign-in. Ours are an emailed
-// link and GitHub, which it lets straight through, so this asks after those two: the session that was just made is
+// code, a link and GitHub, which it lets straight through, so this asks after those: the session that was just made is
 // deleted, and what the browser gets instead is the plugin's own challenge (a signed cookie that lasts ten minutes and
 // five tries) and a trip to CODE_PATH. The plugin's /two-factor/verify-totp and /verify-backup-code take it from there and
 // make the real session. There is never a half signed-in session for a page to forget to check.
@@ -12,7 +12,8 @@ import { generateRandomString } from "better-auth/crypto";
 import { CODE_PATH } from "./link";
 
 const CHALLENGE_SECONDS = 10 * 60;
-const SIGN_INS = ["/magic-link/verify", "/callback/:id"];
+const EMAIL_CODE = "/sign-in/email-otp";
+const SIGN_INS = ["/magic-link/verify", "/callback/:id", EMAIL_CODE];
 
 /** Where the sign-in was about to go: the redirect it answered with. */
 const goingTo = (returned: unknown): string | null => {
@@ -53,6 +54,9 @@ export const secondStep = () =>
             await ctx.context.internalAdapter.createVerificationValue({ identifier: `2fa-attempts-${challenge}`, value: "0", expiresAt });
             const cookie = ctx.context.createAuthCookie("two_factor", { maxAge: CHALLENGE_SECONDS });
             await ctx.setSignedCookie(cookie.name, challenge, ctx.context.secret, cookie.attributes);
+
+            // the page asked for this one itself, so it is told, not sent somewhere
+            if (ctx.path === EMAIL_CODE) return ctx.json({ appCode: true });
 
             const site = new URL(ctx.context.baseURL).origin;
             const next = new URL(goingTo(ctx.context.returned) ?? "/admin", site);

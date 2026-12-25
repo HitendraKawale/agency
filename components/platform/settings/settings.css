@@ -1,0 +1,339 @@
+/* Settings: You (profile.tsx, sign-in-settings.tsx) and Crew (people.tsx). Groups of rows sit on one raised tone with a gap
+   between groups; nothing is ruled off. */
+.pf-set {
+  width: 100%;
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 40px 32px 72px;
+}
+.pf-set h2 {
+  font-size: var(--text-xl);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: var(--tracking-display);
+  color: var(--color-ink);
+}
+.pf-set h2 span {
+  margin-left: 6px;
+  font-weight: var(--font-weight-normal);
+  color: var(--color-ink-3);
+}
+.pf-set-group {
+  margin-top: 14px;
+  background: var(--color-overlay);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+
+/* You: the card on the left as it will be, what it says on the right */
+.pf-you {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 32px 56px;
+  align-items: start;
+}
+.pf-you-card {
+  position: sticky;
+  top: 0;
+}
+.pf-you-pick {
+  margin-top: 16px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+.pf-you-pick label {
+  position: relative;
+  display: block;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: transform var(--m-press) var(--m-ease);
+}
+.pf-you-pick label:active {
+  transform: scale(0.97);
+}
+.pf-you-pick label:has(:checked) {
+  box-shadow: 0 0 0 3px var(--color-surface), 0 0 0 5px var(--color-ink);
+}
+.pf-you-pick label:has(:focus-visible) {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 7px;
+}
+.pf-you-pick input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  cursor: pointer;
+}
+.pf-you-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 14px;
+  margin-top: 18px;
+}
+.pf-you-form > :first-child,
+.pf-you-save {
+  grid-column: 1 / -1;
+}
+.pf-you-save {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+}
+.pf-you-save p {
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+.pf-you-in {
+  margin-top: 44px;
+}
+
+/* one way of signing in */
+.pf-way {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding: 12px 14px 12px 20px;
+}
+.pf-way > div {
+  flex: 1;
+  min-width: 0;
+}
+.pf-way strong {
+  display: block;
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+}
+.pf-way p {
+  margin-top: 3px;
+  font-size: var(--text-base);
+  line-height: 1.4;
+  color: var(--color-ink-3);
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
+/* Crew: a person is a row, and pressing it opens it where it is */
+.pf-crew {
+  max-width: 820px;
+}
+.pf-crew > section + section {
+  margin-top: 44px;
+}
+.pf-person-row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) auto 16px;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  padding: 10px 18px 10px 12px;
+  text-align: left;
+  color: var(--color-ink-1);
+  transition: background-color var(--m-press) var(--m-ease);
+}
+.pf-person-row canvas {
+  border-radius: 4px;
+}
+@media (hover: hover) {
+  button.pf-person-row:hover {
+    background: var(--color-raised);
+  }
+}
+.pf-person-row:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: -2px;
+  border-radius: var(--radius-lg);
+}
+.pf-person-row strong {
+  display: block;
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+.pf-person-row small {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pf-person-role {
+  font-size: var(--text-base);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink-2);
+}
+.pf-person-role[data-role="admin"] {
+  color: var(--color-ink);
+}
+.pf-person-turn {
+  display: inline-flex;
+  color: var(--color-ink-3);
+  transition: transform 280ms var(--m-spring-surface);
+}
+.pf-person[data-open="true"] .pf-person-turn {
+  transform: rotate(180deg);
+}
+.pf-person-more {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition:
+    grid-template-rows 280ms var(--m-spring-surface),
+    visibility 0s 280ms;
+}
+.pf-person[data-open="true"] .pf-person-more {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows 280ms var(--m-spring-surface);
+}
+.pf-person-more > div {
+  overflow: hidden;
+  min-height: 0;
+}
+.pf-person-body {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  gap: 28px;
+  padding: 10px 20px 24px 12px;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition:
+    opacity 160ms var(--m-ease),
+    transform 280ms var(--m-spring-surface);
+}
+.pf-person[data-open="true"] .pf-person-body {
+  opacity: 1;
+  transform: none;
+}
+.pf-roles {
+  display: flex;
+  gap: 4px;
+  margin-left: -10px;
+  isolation: isolate; /* the pill sits below its tabs, not below the group */
+}
+.pf-roles .pf-tab-pill {
+  background: var(--color-raised-hover);
+}
+.pf-can {
+  margin-top: 14px;
+  display: grid;
+  gap: 4px;
+}
+.pf-can label,
+.pf-can > div {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 48px;
+}
+.pf-can strong {
+  display: block;
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+}
+.pf-can p {
+  margin-top: 2px;
+  font-size: var(--text-base);
+  line-height: 1.4;
+  color: var(--color-ink-3);
+}
+.pf-can > div > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.pf-person-all {
+  margin-top: 14px;
+  font-size: var(--text-md);
+  line-height: 1.45;
+  color: var(--color-ink-2);
+}
+.pf-person-acts {
+  margin: 18px 0 0 -10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.pf-invited {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 10px 14px 10px 20px;
+}
+.pf-invited > div {
+  flex: 1;
+  min-width: 0;
+}
+.pf-invited strong {
+  font-size: var(--text-md);
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+}
+.pf-invited p {
+  margin-top: 3px;
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+  overflow-wrap: anywhere;
+}
+/* in the invite */
+.pf-invite .pf-can {
+  margin-top: 18px;
+}
+.pf-invite .pf-can p {
+  margin-top: 2px;
+  font-size: var(--text-base);
+  color: var(--color-ink-3);
+}
+
+@media (max-width: 899px) {
+  .pf-set {
+    padding: 24px 16px 56px;
+  }
+  .pf-you {
+    grid-template-columns: 1fr;
+  }
+  .pf-you-card {
+    position: static;
+    max-width: 260px;
+  }
+  .pf-person-body {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding-left: 18px;
+  }
+  .pf-person-body > :first-child {
+    max-width: 150px;
+  }
+  .pf-person-row {
+    gap: 12px;
+  }
+}
+@media (max-width: 480px) {
+  .pf-you-form {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pf-person-more,
+  .pf-person[data-open="true"] .pf-person-more,
+  .pf-person-turn {
+    transition-duration: 0s;
+    transition-delay: 0s;
+  }
+  .pf-person-body {
+    transform: none;
+    transition: opacity 160ms linear;
+  }
+}
+
+/* Business: one form, as wide as it reads well */
+.pf-set-business {
+  max-width: 720px;
+}

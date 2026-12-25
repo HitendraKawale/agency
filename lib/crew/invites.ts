@@ -9,6 +9,7 @@ import { and, desc, eq, gt, isNotNull, isNull, like, or, sql } from "drizzle-orm
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "@/lib/db/db";
 import { crew, crewInvite } from "@/lib/db/schema";
+import { usual, type Ability } from "@/lib/crew/access";
 import { isStyle } from "@/lib/crew/pass";
 import { initials, slug } from "@/lib/requests/save";
 
@@ -32,13 +33,13 @@ const tidy = (s: string, max: number) =>
     .trim();
 
 /** An invite that can still be used: not used, not revoked, not run out, and its sender is still in the crew. */
-const isOpen = (now: Date) => and(isNull(crewInvite.usedAt), isNull(crewInvite.revokedAt), gt(crewInvite.expiresAt, now), isNotNull(crew.email));
+const isOpen = (now: Date) => and(isNull(crewInvite.usedAt), isNull(crewInvite.revokedAt), gt(crewInvite.expiresAt, now), isNotNull(crew.email), eq(crew.role, "admin"));
 
 /** Make an invite as `by`. The token is returned this once; it can't be read back. */
-export async function createInvite(db: Database, by: string, title: string, now = new Date()): Promise<{ token: string; expiresAt: Date }> {
+export async function createInvite(db: Database, by: string, title: string, can: readonly Ability[] = usual, now = new Date()): Promise<{ token: string; expiresAt: Date }> {
   const token = randomBytes(24).toString("base64url");
   const expiresAt = new Date(now.getTime() + INVITE_DAYS * 86_400_000);
-  await db.insert(crewInvite).values({ tokenHash: hash(token), title: tidy(title, TITLE_MAX) || null, invitedBy: by, createdAt: now, expiresAt });
+  await db.insert(crewInvite).values({ tokenHash: hash(token), title: tidy(title, TITLE_MAX) || null, invitedBy: by, can: [...can], createdAt: now, expiresAt });
   return { token, expiresAt };
 }
 
@@ -116,7 +117,7 @@ export async function acceptClaim(db: Database, email: string, now = new Date())
     // one at a time, so two people with one first name can't both be given the same id
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('crew-id'))`);
     const [invite] = await tx
-      .select({ id: crewInvite.id, name: crewInvite.claimedName, title: crewInvite.claimedTitle, city: crewInvite.claimedCity, pass: crewInvite.claimedPass })
+      .select({ id: crewInvite.id, name: crewInvite.claimedName, title: crewInvite.claimedTitle, city: crewInvite.claimedCity, pass: crewInvite.claimedPass, can: crewInvite.can })
       .from(crewInvite)
       .innerJoin(crew, eq(crew.id, crewInvite.invitedBy))
       .where(claimFor(address, now))
@@ -130,7 +131,7 @@ export async function acceptClaim(db: Database, email: string, now = new Date())
     const taken = new Set((await tx.select({ id: crew.id }).from(crew).where(or(eq(crew.id, base), like(crew.id, `${base}-%`)))).map((r) => r.id));
     let id = base;
     for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
-    await tx.insert(crew).values({ id, name: invite.name, initials: initials(invite.name), email: address, title: invite.title, city: invite.city, pass: invite.pass });
+    await tx.insert(crew).values({ id, name: invite.name, initials: initials(invite.name), email: address, title: invite.title, city: invite.city, pass: invite.pass, role: "member", can: invite.can });
     await tx.update(crewInvite).set({ usedAt: now, crewId: id }).where(eq(crewInvite.id, invite.id));
     // any other invite they had filled in closes too: left open, it would let them back in after being removed
     await tx

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { Amount } from "@/components/platform/amount";
+import { useMay } from "@/components/platform/access";
 import { Button } from "@/components/platform/button";
 import { shareAction } from "@/components/platform/client-share";
 import { ContactForm } from "@/components/platform/contact-form";
@@ -75,6 +76,9 @@ const actionLabel = { pause: "Pause", close: "Close", reopen: "Reopen" } as cons
  * project, for links from the Inbox. `me` is the signed-in crew member's id.
  */
 export function PipelineView({ data: served, view, initialPeek, initialNew = false, me }: { data: PipelineData; view: ViewId; initialPeek?: string; initialNew?: boolean; me: string }) {
+  const mayEdit = useMay("projects");
+  const mayShare = useMay("clients");
+  const mayPrice = useMay("money");
   const router = useRouter();
   const [display, updateDisplay, resetDisplay] = useDisplay();
   const favorites = useFavorites();
@@ -118,7 +122,7 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
   const edit = useCallback(
     (on: readonly PipelineRow[], change: ProjectChange) => {
       const edits = on.filter((r) => r.rev !== undefined).map((row) => ({ row, change }));
-      if (!data.live || edits.length === 0) return;
+      if (!data.live || !(change.kind === "share" || change.kind === "unshare" ? mayShare : mayEdit) || edits.length === 0) return;
       const undo = edits.flatMap(({ row }) => {
         const back = undoOf(row, change);
         return back ? [{ row, change: back }] : [];
@@ -126,7 +130,7 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
       const about = edits.length === 1 ? edits[0]?.row.name : `${edits.length} projects`;
       apply(edits, () => toast(said(change, data.crew), { about, undo: undo.length ? () => apply(undo) : undefined }));
     },
-    [data.live, data.crew, apply],
+    [data.live, data.crew, apply, mayEdit, mayShare],
   );
 
   // what the others changed arrives while you look
@@ -136,11 +140,11 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
   const [ownerPicker, setOwnerPicker] = useState<{ on: PipelineRow[]; anchor: Element | null } | null>(null);
   const openOwnerPicker = useCallback(
     (anchor?: Element | null) => {
-      if (!data.live || targets.length === 0) return;
+      if (!data.live || !mayEdit || targets.length === 0) return;
       const at = anchor ?? scroller.current?.querySelector(`[data-row-id="${CSS.escape(targets[0]?.id ?? "")}"] .lrr`) ?? null;
       setOwnerPicker({ on: targets, anchor: at });
     },
-    [data.live, targets],
+    [data.live, targets, mayEdit],
   );
   const takeIt = useCallback(() => edit(targets, { kind: "owner", ownerId: me }), [edit, targets, me]);
   const switchBall = useCallback(() => {
@@ -149,7 +153,7 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
   }, [edit, targets]);
 
   // New request (C), and the contact of the project it was opened on; both are forms over the page
-  const [adding, setAdding] = useState(initialNew && data.live);
+  const [adding, setAdding] = useState(initialNew && data.live && mayEdit);
   const openNew = (open: boolean) => {
     setAdding(open);
     // so a reload after closing it doesn't open it again
@@ -217,7 +221,7 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
   }, []);
 
   const on = !displayOpen && ownerPicker === null;
-  const canEdit = on && data.live;
+  const canEdit = on && data.live && mayEdit;
   useKey("i", takeIt, [takeIt], canEdit);
   useKey(
     "a",
@@ -242,16 +246,16 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
 
   // Cmd K: New request, and the same edits for the selection or the focused project
   const pageCommands = useMemo(() => {
-    if (!data.live) return null;
+    if (!data.live || !(mayEdit || mayShare)) return null;
     const add: Command = { id: "page-new", group: "Pipeline", label: "New request", keywords: "client lead call referral", lead: { kind: "icon", name: "plus" }, keys: ["C"], run: { kind: "page", id: "new" } };
     const hides = ["new-request"];
-    if (targets.length === 0) return { group: "Pipeline", commands: [add], hides };
+    if (targets.length === 0) return mayEdit ? { group: "Pipeline", commands: [add], hides } : null;
     const group = targets.length > 1 ? `${targets.length} projects` : (targets[0]?.name ?? "");
     const first = targets[0];
     const commands: Command[] = [];
-    if (targets.some((r) => r.ownerId !== me)) commands.push({ id: "page-take", group, label: "Take it", lead: { kind: "icon", name: "user" }, keys: ["I"], run: { kind: "page", id: "take" } });
-    commands.push({ id: "page-owner", group, label: "Set owner", lead: { kind: "icon", name: "user" }, keys: ["A"], run: { kind: "page", id: "owner" } });
-    if (first)
+    if (mayEdit && targets.some((r) => r.ownerId !== me)) commands.push({ id: "page-take", group, label: "Take it", lead: { kind: "icon", name: "user" }, keys: ["I"], run: { kind: "page", id: "take" } });
+    if (mayEdit) commands.push({ id: "page-owner", group, label: "Set owner", lead: { kind: "icon", name: "user" }, keys: ["A"], run: { kind: "page", id: "owner" } });
+    if (first && mayEdit)
       commands.push({
         id: "page-ball",
         group,
@@ -260,13 +264,13 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
         keys: ["B"],
         run: { kind: "page", id: "ball" },
       });
-    const allowed = first ? stepActions(first.step) : [];
+    const allowed = first && mayEdit ? stepActions(first.step) : [];
     for (const a of allowed) commands.push({ id: `page-${a}`, group, label: actionLabel[a], lead: { kind: "glyph", state: a === "pause" ? "paused" : a === "close" ? "closed" : "request" }, run: { kind: "page", id: a } });
-    const share = first ? shareAction(first) : null;
+    const share = first && mayShare ? shareAction(first) : null;
     if (share) commands.push({ id: `page-${share.kind}`, group, label: share.label, lead: { kind: "icon", name: "user" }, run: { kind: "page", id: share.kind } });
-    if (targets.length === 1) commands.push({ id: "page-contact", group, label: "Edit contact", lead: { kind: "icon", name: "mail" }, run: { kind: "page", id: "contact" } });
-    return { group, commands: [...commands, add], hides };
-  }, [data.live, targets, me]);
+    if (mayEdit && targets.length === 1) commands.push({ id: "page-contact", group, label: "Edit contact", lead: { kind: "icon", name: "mail" }, run: { kind: "page", id: "contact" } });
+    return { group, commands: mayEdit ? [...commands, add] : commands, hides };
+  }, [data.live, targets, me, mayEdit, mayShare]);
   useRegisterPageCommands(pageCommands, (id) => {
     if (id === "new") setAdding(true);
     else if (id === "contact" && targets[0]) editContactOf(targets[0]);
@@ -363,7 +367,9 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
   const peekProps = (row: PipelineRow) => ({
     row,
     me,
-    editable: data.live && row.rev !== undefined,
+    editable: data.live && row.rev !== undefined && mayEdit,
+    sharable: data.live && row.rev !== undefined && mayShare,
+    priced: mayPrice,
     onEdit: (change: ProjectChange) => edit([row], change),
     onSetOwner: (anchor: Element) => setOwnerPicker({ on: [row], anchor }),
     onEditContact: () => editContactOf(row),
@@ -397,7 +403,7 @@ export function PipelineView({ data: served, view, initialPeek, initialNew = fal
             onReset={resetDisplay}
             openedByKey={openedByKey}
           />
-          {data.live && (
+          {data.live && mayEdit && (
             <Button tone="primary" hint="C" onClick={() => setAdding(true)} aria-keyshortcuts="C" aria-label="New request" data-head-action>
               New<span className="pf-wide"> request</span>
             </Button>

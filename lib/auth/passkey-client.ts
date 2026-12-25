@@ -1,5 +1,6 @@
 // Passkeys in the browser: signing in with one on /sign-in, and making one in Settings.
 import { browserSupportsWebAuthn, browserSupportsWebAuthnAutofill, startAuthentication, startRegistration, WebAuthnError, type PublicKeyCredentialCreationOptionsJSON, type PublicKeyCredentialRequestOptionsJSON } from "@simplewebauthn/browser";
+import { useSyncExternalStore } from "react";
 import type { PasskeyStart } from "./security";
 
 const json = (method: string, body: unknown) => ({ method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -43,3 +44,7 @@ export async function addPasskey(code?: string): Promise<PasskeyAdded> {
     return dismissed(e) ? "cancelled" : "failed";
   }
 }
+
+const never = () => () => {};
+/** Whether this browser can use passkeys. The server's page says yes, as nearly all can. */
+export const usePasskeys = () => useSyncExternalStore(never, browserSupportsWebAuthn, () => true);

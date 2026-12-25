@@ -3,11 +3,12 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { after, before, describe, test } from "node:test";
-import { count, eq } from "drizzle-orm";
+import { count, eq, like, notLike } from "drizzle-orm";
 import { makeAuth, type Auth } from "@/lib/auth/auth";
+import { UNUSED_CODE_PATHS } from "@/lib/auth/email-code";
 import { clearApp, confirmApp, startApp, stopApp } from "@/lib/auth/security";
 import type { Database } from "@/lib/db/db";
-import { authAccount, authRateLimit, authSession, authTwoFactor, authUser, crew } from "@/lib/db/schema";
+import { authAccount, authRateLimit, authSession, authTwoFactor, authUser, authVerification, crew } from "@/lib/db/schema";
 import { startHarness } from "./harness";
 
 const BASE = "http://localhost:3000";
@@ -41,6 +42,8 @@ describe("GitHub and the authenticator app", () => {
   let db: Database;
   let auth: Auth;
   let link = "";
+  /** the codes emailed so far */
+  const codes: { to: string; given: string }[] = [];
   let secret: Uint8Array = new Uint8Array();
   let recovery: string[] = [];
   /** who is signed in at "GitHub" */
@@ -69,7 +72,7 @@ describe("GitHub and the authenticator app", () => {
     db = await h.db();
     await db.update(crew).set({ email: "aryan@blank.test" }).where(eq(crew.id, "aryan"));
     await db.update(crew).set({ email: "mayank@blank.test" }).where(eq(crew.id, "mayank"));
-    auth = makeAuth({ db, secret: "a-test-secret-that-is-long-enough-123", baseURL: BASE, log: () => {}, github: { clientId: "id", clientSecret: "shh" }, sendLink: async (_, url) => void (link = url) });
+    auth = makeAuth({ db, secret: "a-test-secret-that-is-long-enough-123", baseURL: BASE, log: () => {}, github: { clientId: "id", clientSecret: "shh" }, sendLink: async (_, url) => void (link = url), sendCode: async (to, given) => void codes.push({ to, given }) });
     globalThis.fetch = async (input, init) => {
       const url = String(input instanceof Request ? input.url : input);
       if (url.startsWith("https://github.com/login/oauth/access_token")) return Response.json({ access_token: "gh-token", token_type: "bearer", scope: "read:user,user:email" });
@@ -157,6 +160,96 @@ describe("GitHub and the authenticator app", () => {
     await auth.api.signInMagicLink({ body: { email: "aryan@blank.test", callbackURL: "/admin" }, headers: new Headers() });
     const res = await auth.handler(new Request(link));
     for (const c of res.headers.getSetCookie()) assert.equal(await auth.api.getSession({ headers: new Headers({ cookie: c.split(";")[0] ?? "" }) }), null, c.split("=")[0]);
+  });
+
+  /* ---- the code by email ---- */
+
+  const askCode = async (b: Browser, email: string, type = "sign-in") => {
+    codes.length = 0;
+    return b.go("/api/auth/email-otp/send-verification-otp", { email, type });
+  };
+  const giveCode = (b: Browser, email: string, otp: string | undefined, query = "") => b.go(`/api/auth/sign-in/email-otp${query}`, { email, otp });
+  const not = (code: string | undefined) => ((Number(code) + 1) % 1_000_000).toString().padStart(6, "0");
+
+  test("an emailed code signs that address in, once", async () => {
+    await calm();
+    const b = new Browser(auth);
+    assert.equal((await askCode(b, " Mayank@Blank.test".trim())).status, 200);
+    assert.deepEqual([codes.length, codes[0]?.to, /^\d{6}$/.test(codes[0]?.given ?? "")], [1, "mayank@blank.test", true]);
+    const kept = JSON.stringify(await db.select().from(authVerification));
+    assert.ok(!kept.includes(codes[0]?.given ?? "?"), "the code itself is not in the database");
+    assert.equal((await giveCode(b, "mayank@blank.test", codes[0]?.given)).status, 200);
+    assert.equal(await b.who(), "mayank@blank.test");
+    const second = new Browser(auth);
+    assert.equal((await giveCode(second, "mayank@blank.test", codes[0]?.given)).status, 400);
+    assert.equal(await second.who(), null);
+  });
+
+  test("a stranger is told the same and sent nothing", async () => {
+    await calm();
+    const b = new Browser(auth);
+    const crewAnswer = await askCode(b, "mayank@blank.test");
+    const strangers = await askCode(b, "stranger@else.test");
+    assert.deepEqual([strangers.status, await strangers.text()], [crewAnswer.status, await crewAnswer.text()]);
+    assert.equal(codes.length, 0);
+    const wrong = await giveCode(b, "stranger@else.test", "123456");
+    assert.deepEqual([wrong.status, await b.who()], [400, null]);
+  });
+
+  test("three wrong tries and the code is dead, though it was the right one", async () => {
+    await calm();
+    const b = new Browser(auth);
+    await askCode(b, "mayank@blank.test");
+    const right = codes[0]?.given;
+    for (let i = 0; i < 3; i++) {
+      await calm();
+      assert.equal((await giveCode(b, "mayank@blank.test", not(right))).status, 400);
+    }
+    await calm();
+    assert.notEqual((await giveCode(b, "mayank@blank.test", right)).status, 200);
+    assert.equal(await b.who(), null);
+  });
+
+  test("codes for one address run out, wherever they are asked for from, and nobody else's do", async () => {
+    await calm();
+    const perIp = () => db.delete(authRateLimit).where(notLike(authRateLimit.key, "email-code:%"));
+    for (const email of ["mayank@blank.test", "stranger@else.test"]) {
+      for (let i = 0; i < 7; i++) {
+        await perIp();
+        assert.equal((await askCode(new Browser(auth), i % 2 ? email.toUpperCase() : email)).status, 200, `${email} ${i}`);
+      }
+      await perIp();
+      const res = await askCode(new Browser(auth), email);
+      assert.deepEqual([res.status, ((await res.json()) as { code?: string }).code, codes.length], [429, "TOO_MANY_CODES", 0]);
+    }
+    await perIp();
+    assert.equal((await askCode(new Browser(auth), "aryan@blank.test")).status, 200);
+    await db.update(authRateLimit).set({ lastRequest: Date.now() - 61 * 60 * 1000 }).where(like(authRateLimit.key, "email-code:%"));
+    await perIp();
+    assert.equal((await askCode(new Browser(auth), "mayank@blank.test")).status, 200, "an hour later");
+  });
+
+  test("someone with the app is asked for its code after the emailed one, with no session in between", async () => {
+    await calm();
+    const b = new Browser(auth);
+    await askCode(b, "aryan@blank.test");
+    const res = await giveCode(b, "aryan@blank.test", codes[0]?.given);
+    assert.deepEqual([res.status, await res.json()], [200, { appCode: true }]);
+    assert.equal(await b.who(), null);
+    for (const c of res.headers.getSetCookie()) assert.equal(await auth.api.getSession({ headers: new Headers({ cookie: c.split(";")[0] ?? "" }) }), null, c.split("=")[0]);
+    assert.equal((await b.go("/api/auth/two-factor/verify-totp", { code: codeNow() })).status, 200);
+    assert.equal(await b.who(), "aryan@blank.test");
+  });
+
+  test("the code is for signing in and nothing else", async () => {
+    await calm();
+    const b = new Browser(auth);
+    for (const type of ["email-verification", "forget-password", "change-email"]) assert.equal((await askCode(b, "mayank@blank.test", type)).status, 400, type);
+    assert.equal(codes.length, 0);
+    for (const path of UNUSED_CODE_PATHS) {
+      await calm();
+      assert.equal((await b.go(`/api/auth${path}`, { email: "mayank@blank.test", otp: "123456", type: "sign-in", password: "x", newEmail: "y@else.test" })).status, 404, path);
+    }
   });
 
   test("a recovery code works once", async () => {

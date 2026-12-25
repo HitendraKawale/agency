@@ -3,6 +3,7 @@
 import { Menu } from "@base-ui/react/menu";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
+import { useMay } from "@/components/platform/access";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
 import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
 import { ClientViewProp, ContactValue, shareAction, shareLabel } from "@/components/platform/client-share";
@@ -42,6 +43,8 @@ type Props = {
   me: Crew | undefined;
   /** what the Money tab can invoice, and who pays; null on the fixtures */
   bill: { toBill: ProjectToBill; billing: Billing } | null;
+  /** whether "View as client" has a page to open */
+  theirPage: boolean;
   tab: ClientTab;
   todayIso: string;
   /** on Postgres: sharing with the client is saved (the Pipeline's edit, lib/projects/edit.ts); the fixtures are read-only */
@@ -54,11 +57,14 @@ type Props = {
  * activity; the properties column carries the latest update and the timeline. On Postgres the More menu and
  * Cmd K share the project with its client in /c, shown at once and rolled back with a toast if refused.
  */
-export function ClientView({ row: served, overview, owner, me, bill, tab, todayIso, live }: Props) {
+export function ClientView({ row: served, overview, owner, me, bill, theirPage, tab, todayIso, live }: Props) {
   // the row with a share change on its way to the server already applied
   const [row, applyChange] = useOptimistic(served, (r, change: ProjectChange) => applyToRow(r, change, todayIso));
   const [, startTransition] = useTransition();
-  const share = live ? shareAction(row) : null;
+  const mayEdit = useMay("projects");
+  const mayShare = useMay("clients");
+  const mayPrice = useMay("money");
+  const share = live && mayShare ? shareAction(row) : null;
   const shareKind = share?.kind;
   const edit = (change: ProjectChange) => {
     const rev = served.rev;
@@ -191,7 +197,7 @@ export function ClientView({ row: served, overview, owner, me, bill, tab, todayI
       commands.push({ id: "page-payer", group, label: "Who pays", sub: "The name, address and email on their invoices", lead: { kind: "icon", name: "user" }, run: { kind: "page", id: "payer" } });
     }
     if (shareKind) commands.push({ id: `page-${shareKind}`, group, label: shareLabel[shareKind], lead: { kind: "icon", name: "user" }, run: { kind: "page", id: shareKind } });
-    if (live) commands.push({ id: "page-contact", group, label: "Edit contact", lead: { kind: "icon", name: "mail" }, run: { kind: "page", id: "contact" } });
+    if (live && mayEdit) commands.push({ id: "page-contact", group, label: "Edit contact", lead: { kind: "icon", name: "mail" }, run: { kind: "page", id: "contact" } });
     commands.push({
       id: "page-favorite",
       group,
@@ -201,7 +207,7 @@ export function ClientView({ row: served, overview, owner, me, bill, tab, todayI
       run: { kind: "page", id: "favorite" },
     });
     return { group, commands, hides: [`client-${row.id}`, ...(canBill ? ["new-invoice"] : []), ...(overdue ? [`invoice-${overdue.id}`] : [])] };
-  }, [row.id, row.name, draft.health, phase, waitingKey, agent.approveLabel, agent.waiting?.reviewer, overdue, overdueTotal, overdueDays, favorite, canBill, shareKind, live]);
+  }, [row.id, row.name, draft.health, phase, waitingKey, agent.approveLabel, agent.waiting?.reviewer, overdue, overdueTotal, overdueDays, favorite, canBill, shareKind, live, mayEdit]);
   useRegisterPageCommands(pageCommands, (id) => {
     if (id === "post-update") write();
     else if (id === "approve" && waitingKey) agent.approve(waitingKey);
@@ -226,12 +232,12 @@ export function ClientView({ row: served, overview, owner, me, bill, tab, todayI
                       <span className="grow">{share.label}</span>
                     </Menu.Item>
                   )}
-                  {live && (
+                  {live && mayEdit && (
                     <Menu.Item className="menu-item" onClick={editContact}>
                       <span className="grow">Edit contact</span>
                     </Menu.Item>
                   )}
-                  {live && (
+                  {live && theirPage && (
                     <Menu.LinkItem className="menu-item" href={`/c/${row.id}`}>
                       <span className="grow">View as client</span>
                     </Menu.LinkItem>
@@ -335,7 +341,7 @@ export function ClientView({ row: served, overview, owner, me, bill, tab, todayI
             {stepLabel[row.step]}
           </PropRow>
           {(overview.proposal ?? row.proposal?.label) && <PropRow label="Proposal">{overview.proposal ?? row.proposal?.label}</PropRow>}
-          <PropRow label="Value">
+          {mayPrice && <PropRow label="Value">
             {row.valuePaise === null ? (
               <span className="dim">None yet</span>
             ) : (
@@ -344,7 +350,7 @@ export function ClientView({ row: served, overview, owner, me, bill, tab, todayI
                 <span className="dim">{live ? gstWord : "+ GST"}</span>
               </>
             )}
-          </PropRow>
+          </PropRow>}
           {overview.paid && (
             <PropRow label="Paid">
               <span className="mono">{formatRupees(overview.paid.paidPaise)}</span>
@@ -365,7 +371,7 @@ export function ClientView({ row: served, overview, owner, me, bill, tab, todayI
             )}
           </PropRow>
           <PropRow label="Contact">
-            <ContactValue row={row} onEdit={live ? editContact : undefined} />
+            <ContactValue row={row} onEdit={live && mayEdit ? editContact : undefined} />
           </PropRow>
           <ClientViewProp row={row} />
         </div>
@@ -432,7 +438,7 @@ function WaitingColumn({ heading, items }: { heading: string; items: WaitingItem
       ) : (
         <div className="pf-cards">
           {items.map((it) => (
-            <WaitingCard key={it.id} tone="crew" glyph={it.glyph} title={it.title} body={it.body} action={<Action action={it.action} />} />
+            <WaitingCard key={it.id} tone="crew" glyph={it.glyph} title={it.title} body={it.body} action={it.action && <Action action={it.action} />} />
           ))}
         </div>
       )}

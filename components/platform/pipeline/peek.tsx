@@ -19,6 +19,10 @@ type Props = {
   me: string;
   /** on Postgres: the owner, whose move, pause, close, reopen and sharing with the client can be changed here */
   editable: boolean;
+  /** may open it to its client, or close it again */
+  sharable: boolean;
+  /** may see what it is worth */
+  priced: boolean;
   onEdit: (change: ProjectChange) => void;
   /** open Set owner beside `anchor` (the Owner row) */
   onSetOwner: (anchor: Element) => void;
@@ -38,7 +42,7 @@ type Props = {
  * The peek (Space): one project's properties, activity and its one primary action, beside the list. It
  * follows the keyboard cursor while it is open, so J and K read down the pipeline without leaving it.
  */
-export function Peek({ row, me, editable, onEdit, onSetOwner, onEditContact, owner, todayIso, position, favorite, favoriteFlash, onToggleFavorite, onClose }: Props) {
+export function Peek({ row, me, editable, sharable, priced, onEdit, onSetOwner, onEditContact, owner, todayIso, position, favorite, favoriteFlash, onToggleFavorite, onClose }: Props) {
   const validUntil = row.proposal?.validUntilIso;
   const untilDays = validUntil ? daysBetween(todayIso, validUntil) : null;
   const share = shareAction(row);
@@ -72,11 +76,15 @@ export function Peek({ row, me, editable, onEdit, onSetOwner, onEditContact, own
                         <span className="grow">{a === "pause" ? "Pause" : a === "close" ? "Close" : "Reopen"}</span>
                       </Menu.Item>
                     ))}
-                    {share && (
-                      <Menu.Item className="menu-item" onClick={() => onEdit({ kind: share.kind })}>
-                        <span className="grow">{share.label}</span>
-                      </Menu.Item>
-                    )}
+                  </>
+                )}
+                {sharable && share && (
+                  <Menu.Item className="menu-item" onClick={() => onEdit({ kind: share.kind })}>
+                    <span className="grow">{share.label}</span>
+                  </Menu.Item>
+                )}
+                {row.rev !== undefined && (priced || !row.proposal) && (
+                  <>
                     <Menu.LinkItem className="menu-item" href={`/c/${row.id}`}>
                       <span className="grow">View as client</span>
                     </Menu.LinkItem>
@@ -106,16 +114,16 @@ export function Peek({ row, me, editable, onEdit, onSetOwner, onEditContact, own
 
       <div className="pf-peek-props">
         {row.proposal && <PropRow label="Proposal">{row.proposal.label}</PropRow>}
-        <PropRow label="Value">
+        {priced && <PropRow label="Value">
           {row.valuePaise === null ? (
             <span className="dim">None yet</span>
           ) : (
             <>
               <span className="mono">{formatRupees(row.valuePaise)}</span>
-              <span className="dim">{editable ? gstWord : "+ GST"}</span>
+              <span className="dim">{row.rev !== undefined ? gstWord : "+ GST"}</span>
             </>
           )}
-        </PropRow>
+        </PropRow>}
         {validUntil && untilDays !== null && (
           <PropRow label="Valid until">
             {shortDate(validUntil)}

@@ -29,7 +29,7 @@ const passkeyProblem: Record<Exclude<PasskeyAdded, "added" | "cancelled" | "code
   stale: "You signed in a while ago. Sign out, sign in again, then add it.",
 };
 
-/** How you sign in: the emailed link, GitHub once it is linked, a passkey, and a code from an authenticator app on top of the first two. */
+/** How you sign in: the emailed code, GitHub once it is linked, a passkey, and a code from an authenticator app on top of the first two. */
 export function SignInSettings({ mine, github }: { mine: MySignIn; /** how a trip to GitHub to link it ended */ github: "linked" | "failed" | null }) {
   const router = useRouter();
   const [busy, start] = useTransition();
@@ -69,7 +69,7 @@ export function SignInSettings({ mine, github }: { mine: MySignIn; /** how a tri
 
   return (
     <>
-      <Row title="Email" about={`A link sent to ${mine.email}`} />
+      <Row title="Email" about={`A code sent to ${mine.email}`} />
       <Row title="GitHub" about={!mine.githubReady ? "Not set up for BLANK yet" : mine.github ? "Linked. It signs you in without the email" : github === "failed" ? "It didn't link. That account may belong to someone else here" : "Not linked"}>
         {mine.github ? (
           <Button tone="ghost" onClick={unlink} disabled={busy}>
@@ -119,10 +119,11 @@ export function SignInSettings({ mine, github }: { mine: MySignIn; /** how a tri
 
 function Row({ title, about, children }: { title: string; about: string; children?: ReactNode }) {
   return (
-    <div className="lr pf-way" data-pf="ListRow">
-      <span className="lrt">{title}</span>
-      <span className="lrsub">{about}</span>
-      <span className="lrsp" />
+    <div className="pf-way">
+      <div>
+        <strong>{title}</strong>
+        <p>{about}</p>
+      </div>
       {children}
     </div>
   );

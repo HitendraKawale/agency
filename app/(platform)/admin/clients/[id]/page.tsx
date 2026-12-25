@@ -7,6 +7,7 @@ import { clientFixture } from "@/lib/platform/fixtures/client";
 import { moneySummary, storedMoney } from "@/lib/platform/money";
 import { waitingOn } from "@/lib/platform/waiting";
 import { currentCrew, requireCrew } from "@/lib/auth/server";
+import { may, withoutMoney } from "@/lib/crew/access";
 import { sections } from "@/lib/proposals/content";
 import { loadProposal } from "@/lib/proposals/load";
 import { inboxData } from "@/lib/server/inbox";
@@ -39,21 +40,26 @@ export default async function Client({ params, searchParams }: Props) {
   const found = await load(id, typeof today === "string" ? today : undefined);
   if (!found) notFound();
   const { row, data } = found;
-  const tab = parseClientTab(tabParam);
+  const priced = may(me, "money");
+  // the Proposal and Money tabs are prices from end to end
+  const asked = parseClientTab(tabParam);
+  const tab = !priced && (asked === "proposal" || asked === "money") ? "overview" : asked;
   const owner = data.crew.find((c) => c.id === row.ownerId);
   if (data.live && tab === "proposal") {
     const record = await run(loadProposal(row.id));
     return <ProposalTab row={row} record={record} owner={owner} todayIso={data.todayIso} section={sections.find((s) => s.id === section)?.id ?? "intro"} />;
   }
-  const drawn = clientFixture(row, data.todayIso);
+  const whole = clientFixture(row, data.todayIso);
+  const drawn = priced ? whole : { ...withoutMoney(whole), money: undefined, estimate: undefined, paid: undefined };
   // the fixtures' cards and money are drawn; a stored project's come from its Inbox item, whose move it is and its invoices
-  const [inbox, books] = data.live ? await Promise.all([inboxData(), projectBooks(row.id)]) : [null, null];
+  const [inbox, stored] = data.live ? await Promise.all([inboxData(), projectBooks(row.id)]) : [null, null];
+  const books = priced ? stored : null;
   const money = books && storedMoney(books.invoices, books.toBill.billables);
   const totals = money?.invoices.length ? moneySummary(money, data.todayIso) : null;
   const overview = data.live
     ? {
         ...drawn,
-        ...waitingOn(row, inbox?.items.find((i) => i.id === row.id), books?.invoices ?? [], data.todayIso),
+        ...waitingOn(row, inbox?.items.find((i) => i.id === row.id), books?.invoices ?? [], data.todayIso, priced),
         money: money ?? undefined,
         paid: totals ? { paidPaise: totals.paidPaise, totalPaise: totals.totalPaise } : undefined,
       }
@@ -65,6 +71,8 @@ export default async function Client({ params, searchParams }: Props) {
       owner={owner}
       me={data.crew.find((c) => c.id === me.id)}
       bill={books && { toBill: books.toBill, billing: books.billing }}
+      // their page is built around the proposal and the invoices, so without prices there is none to show (lib/server/portal.ts)
+      theirPage={priced || (!row.proposal && !stored?.invoices.length)}
       tab={tab}
       todayIso={data.todayIso}
       live={data.live}

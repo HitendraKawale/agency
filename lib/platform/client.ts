@@ -34,7 +34,8 @@ export type WaitingItem = {
   title: string;
   /** what happens because of it: the amount, the date it moves */
   body: string;
-  action: WaitingAction;
+  /** none for someone who may not go where it leads */
+  action?: WaitingAction;
 };
 
 /** `who` marks a milestone that depends on the client ("yours"), or one that is done. */

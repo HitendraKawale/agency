@@ -1,8 +1,8 @@
-// Sign-in for the crew and for clients: Better Auth with a link sent by email, and GitHub or a passkey for crew who
-// added one in Settings. Crew can also ask themselves for a code from an authenticator app (second-step.ts). The link works once,
-// for 15 minutes, and leaves a 30-day session cookie. Only an address on a `crew` row, or a client's contact
+// Sign-in for the crew and for clients: Better Auth with a six-digit code sent by email (email-code.ts), and GitHub or a passkey
+// for crew who added one in Settings. Crew can also ask themselves for a code from an authenticator app (second-step.ts). A crew invite
+// is finished with an emailed link instead, which `blank sign-in-link` makes too. Both leave a 30-day session cookie. Only an address on a `crew` row, or a client's contact
 // address while one of their projects is shared (lib/db/portal.ts), or an address on an open crew invite
-// (lib/crew/invites.ts), gets a link or an account; anyone else sees
+// (lib/crew/invites.ts), gets an email or an account; anyone else sees
 // the same "check your email" and nothing is sent, so the form doesn't tell a stranger who is crew or a client.
 // `makeAuth` is the whole setup and takes its database and mail sender, so the server (lib/auth/server.ts) and
 // the database tests each build one on their own.
@@ -12,11 +12,12 @@ import { betterAuth } from "better-auth/minimal";
 import { nextCookies } from "better-auth/next-js";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { twoFactor } from "better-auth/plugins/two-factor";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { acceptClaim, openClaim } from "@/lib/crew/invites";
 import type { Database } from "@/lib/db/db";
 import { sharedWith } from "@/lib/db/portal";
 import { authAccount, authPasskey, authRateLimit, authSession, authTwoFactor, authUser, authVerification, crew } from "@/lib/db/schema";
+import { codeLimit, emailCode, UNUSED_CODE_PATHS } from "./email-code";
 import { JOIN_PATH, LINK_MINUTES } from "./link";
 import { secondStep } from "./second-step";
 
@@ -29,7 +30,7 @@ export async function crewByEmail(db: Database, email: string): Promise<CrewMemb
   const [row] = await db
     .select()
     .from(crew)
-    .where(sql`lower(${crew.email}) = ${email.trim().toLowerCase()}`)
+    .where(and(sql`lower(${crew.email}) = ${email.trim().toLowerCase()}`, isNull(crew.removedAt)))
     .limit(1);
   return row;
 }
@@ -58,6 +59,8 @@ export type AuthDeps = {
   db: Database;
   /** Send `url` to `email`. Only called for an address that may sign in (`whoIs`) or is `joining` the crew on an invite. */
   sendLink: (email: string, url: string, joining: boolean) => Promise<void>;
+  /** Send the code to sign in with. Only called for an address that may sign in. */
+  sendCode: (email: string, code: string) => Promise<void>;
   secret: string;
   /** where the links point: www.blankinterfaces.com, a preview's branch URL, the portless URL locally */
   baseURL: string;
@@ -69,7 +72,7 @@ export type AuthDeps = {
   log?: (line: string) => void;
 };
 
-export function makeAuth({ db, sendLink, secret, baseURL, github, trustedOrigins = [], log = console.info }: AuthDeps) {
+export function makeAuth({ db, sendLink, sendCode, secret, baseURL, github, trustedOrigins = [], log = console.info }: AuthDeps) {
   return betterAuth({
     appName: "Blank",
     secret,
@@ -85,7 +88,7 @@ export function makeAuth({ db, sendLink, secret, baseURL, github, trustedOrigins
     socialProviders: github ? { github: { ...github, disableSignUp: true } } : {},
     account: { encryptOAuthTokens: true, accountLinking: { enabled: true, disableImplicitLinking: true, allowDifferentEmails: true, trustedProviders: ["github"] } },
     // these change how someone signs in, so they are server actions that check who is asking (admin/settings/security.ts)
-    disabledPaths: ["/link-social", "/unlink-account", "/get-access-token", "/refresh-token", "/passkey/generate-register-options", "/passkey/verify-registration", "/passkey/list-user-passkeys", "/passkey/delete-passkey", "/passkey/update-passkey", "/two-factor/enable", "/two-factor/disable", "/two-factor/get-totp-uri", "/two-factor/generate-backup-codes", "/two-factor/send-otp", "/two-factor/verify-otp"],
+    disabledPaths: ["/link-social", "/unlink-account", "/get-access-token", "/refresh-token", "/passkey/generate-register-options", "/passkey/verify-registration", "/passkey/list-user-passkeys", "/passkey/delete-passkey", "/passkey/update-passkey", "/two-factor/enable", "/two-factor/disable", "/two-factor/get-totp-uri", "/two-factor/generate-backup-codes", "/two-factor/send-otp", "/two-factor/verify-otp", ...UNUSED_CODE_PATHS],
     // a function instance's memory isn't shared, so the counts live in Postgres
     rateLimit: { storage: "database" },
     advanced: { ipAddress: { ipAddressHeaders: ["x-real-ip", "x-forwarded-for"] } },
@@ -107,7 +110,7 @@ export function makeAuth({ db, sendLink, secret, baseURL, github, trustedOrigins
           // join page: anyone holding an invite can write any address on it, and a client signing in to /c must not
           // become crew because someone wrote theirs.
           before: async (session, ctx) => {
-            if (ctx?.query?.callbackURL !== JOIN_PATH) return;
+            if (ctx?.path !== "/magic-link/verify" || ctx.query?.callbackURL !== JOIN_PATH) return;
             const [user] = await db.select({ email: authUser.email }).from(authUser).where(eq(authUser.id, session.userId));
             if (user) await acceptClaim(db, user.email);
           },
@@ -131,6 +134,12 @@ export function makeAuth({ db, sendLink, secret, baseURL, github, trustedOrigins
           }
         },
       }),
+      codeLimit(db),
+      emailCode(async (email, code) => {
+        const who = await whoIs(db, email);
+        if (who) await sendCode(email, code);
+        log(who ? `sign-in: code sent to ${email} (${who.kind})` : `sign-in: an address at ${email.split("@")[1] ?? "?"} is not crew or a client with a shared project, nothing sent`);
+      }, secret),
       twoFactor({ issuer: "BLANK", allowPasswordless: true }),
       // A passkey signs in without the code from an authenticator app, because it is two steps itself: the device, and the
       // face, fingerprint or PIN that `userVerification` makes it ask for. It is kept for the whole domain, so moving off

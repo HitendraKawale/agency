@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { editContactAction } from "@/app/(platform)/admin/pipeline/actions";
+import { useMay } from "@/components/platform/access";
 import { FormDialog } from "@/components/platform/form-dialog";
 import { Field } from "@/components/platform/primitives";
 import { firstName } from "@/lib/platform/format";
@@ -12,6 +13,10 @@ import type { PipelineRow } from "@/lib/platform/pipeline";
  * each time it opens, so it starts from the contact as it is now.
  */
 export function ContactForm({ row, open, onOpenChange }: { row: PipelineRow; open: boolean; onOpenChange: (open: boolean) => void }) {
+  // the address is the client's sign-in, so not everyone who edits projects may change it (mayMoveSignIn, lib/crew/access.ts)
+  const writes = useMay("clients");
+  const prices = useMay("money");
+  const mayMove = writes && prices;
   const [from] = useState({ name: row.contact.name, role: row.contact.role ?? "", email: row.contact.email ?? "" });
   const [to, setTo] = useState(from);
   const [error, setError] = useState<string | null>(null);
@@ -21,9 +26,10 @@ export function ContactForm({ row, open, onOpenChange }: { row: PipelineRow; ope
       <Field label="Name" inputMode="text" required maxLength={80} autoComplete="off" value={to.name} onChange={(name) => set({ name })} />
       <Field label="Role" unit="Optional" inputMode="text" maxLength={80} autoComplete="off" value={to.role} onChange={(role) => set({ role })} />
       <div className="pf-form-wide">
-        <Field label="Email" type="email" inputMode="email" required={row.clientShared} unit={row.clientShared ? undefined : "Optional"} maxLength={120} autoComplete="off" value={to.email} onChange={(email) => set({ email })} />
+        <Field label="Email" type="email" inputMode="email" required={row.clientShared} unit={row.clientShared ? undefined : "Optional"} maxLength={120} autoComplete="off" disabled={!mayMove} value={to.email} onChange={(email) => set({ email })} />
       </div>
-      {row.clientShared && <p className="pf-form-note">{firstName(from.name)} signs in with this address. If you change it, the old one stops working.</p>}
+      {!mayMove && <p className="pf-form-note">Clients sign in with this address, so an admin has to change it.</p>}
+      {mayMove && row.clientShared && <p className="pf-form-note">{firstName(from.name)} signs in with this address. If you change it, the old one stops working.</p>}
     </FormDialog>
   );
 }

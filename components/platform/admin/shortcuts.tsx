@@ -2,9 +2,11 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import { useEffect, useRef, useState } from "react";
+import { useMay } from "@/components/platform/access";
 import { IconButton } from "@/components/platform/button";
 import { pfPortal } from "@/components/platform/fonts";
 import { Kbd, SectionLabel } from "@/components/platform/primitives";
+import type { Ability } from "@/lib/crew/access";
 import { isTyping } from "./go-keys";
 import { allNav } from "./nav";
 
@@ -71,9 +73,13 @@ const columns: { title: string; keys: [string, ...string[]][] }[][] = [
   ],
 ];
 
+/** Keys that do nothing for someone who may not do what they do. */
+const takes: Partial<Record<string, Ability>> = { "New request": "projects", "Take it": "projects", "Set owner": "projects", "Switch whose move it is": "projects", Reply: "clients", Send: "clients", Invoices: "money", "New invoice": "money", "Record a payment": "money", "Edit a draft": "money" };
+
 /** Every key, by where it works (?). Mounted once, in the /admin layout. */
 export function Shortcuts() {
   const [open, setOpen] = useState(false);
+  const mine: Record<Ability, boolean> = { projects: useMay("projects"), clients: useMay("clients"), money: useMay("money") };
   const popup = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -102,7 +108,7 @@ export function Shortcuts() {
                     <section key={g.title}>
                       <SectionLabel>{g.title}</SectionLabel>
                       <dl>
-                        {g.keys.map(([what, ...keys]) => (
+                        {g.keys.filter(([what]) => mine[takes[what] ?? "projects"] || !takes[what]).map(([what, ...keys]) => (
                           <div key={what}>
                             <dt>{what}</dt>
                             <dd>

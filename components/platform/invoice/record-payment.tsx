@@ -1,5 +1,6 @@
 "use client";
 
+import { useMay } from "@/components/platform/access";
 import { useState } from "react";
 import { recordPaymentAction, removePaymentAction } from "@/app/(platform)/admin/invoices/actions";
 import { AmountField, DateField } from "@/components/platform/amount-field";
@@ -27,7 +28,9 @@ export function RecordPayment({ invoice, todayIso, later, open, onOpenChange }: 
   const [receivedOn, setDay] = useState<string | null>(todayIso);
   const [method, setMethod] = useState<PaymentMethod>("NEFT");
   const [reference, setReference] = useState("");
-  const [receipt, setReceipt] = useState(true);
+  // it goes to the client, so it takes being allowed to write to them
+  const maySend = useMay("clients");
+  const [receipt, setReceipt] = useState(maySend);
   const [error, setError] = useState<string | null>(null);
   const settles = (receivedPaise ?? 0) + (tdsPaise ?? 0);
   const leftPaise = owedPaise - settles;
@@ -85,7 +88,7 @@ export function RecordPayment({ invoice, todayIso, later, open, onOpenChange }: 
           {leftPaise > 0 && <span className="dim">{formatRupees(leftPaise)} left</span>}
         </PropRow>
         <PropRow label="Receipt">
-          <Toggle on={receipt} onChange={setReceipt} label="Email them a receipt" />
+          {maySend && <Toggle on={receipt} onChange={setReceipt} label="Email them a receipt" />}
           <span className="dim">{receipt ? "Emailed to them" : "Not sent"}</span>
         </PropRow>
       </div>

@@ -1,76 +1,116 @@
-// The front of a crew card, whichever one it is, drawn on a canvas. The 3D badge draws it as it moves; `drawStill` is the same card
-// at rest, for Settings, the picker and wherever there is no badge.
+// The front of a crew card, whichever one it is: a picture (black.ts, car.ts, adam.ts), drawn by the graphics card, with the
+// words printed over it. The 3D badge draws the picture itself, every frame (badge.ts). `drawStill` is the same card at rest,
+// for Settings, the picker and wherever there is no badge.
 import { PASS, type PassStyle } from "@/lib/crew/pass";
-import { drawBlack, warmBlack } from "./black";
-import { drawCar, loadCar, type CarAssets } from "./car";
-import { drawHeat, STILL } from "./heat";
+import { adamArt, adamWords } from "./adam";
+import { blackArt, blackWords } from "./black";
+import { carArt, carWords } from "./car";
+import { kit, type Art } from "./gl";
 
-export type Front = {
-  style: PassStyle;
+export type Words = {
   name: string;
   title: string;
   city: string;
   /** stands dimly where the name will go */
   unnamed: string;
+};
+export type Front = Words & {
+  style: PassStyle;
   /** how alive the card is, 0 to 1 */
   fill: number;
-  /** seconds, always going up */
-  time: number;
-  /** how far the badge has turned from facing you: the light on the black card moves with it */
-  tilt?: number;
 };
 
 /** Every card is drawn at this size. */
 export const FRONT = { width: PASS.width * 4, height: PASS.height * 4 } as const;
 
 const at = (file: string) => `/platform/pass/${file}.webp`;
-let car: CarAssets | null = null;
-let carLoading: Promise<void> | undefined;
-let lacquer: HTMLImageElement | null = null;
-let lacquerLoading: Promise<void> | undefined;
+const loaded = new Map<string, Promise<HTMLImageElement>>();
+function picture(file: string) {
+  let p = loaded.get(file);
+  if (!p) {
+    p = (async () => {
+      const i = new Image();
+      i.src = at(file);
+      await i.decode();
+      return i;
+    })();
+    p.catch(() => loaded.delete(file));
+    loaded.set(file, p);
+  }
+  return p;
+}
+/** Each card settled without its words, before its name and with it: a finished card at rest is only a picture. */
+const stills: Record<PassStyle, readonly [string, string]> = { black: ["black", "black"], car: ["car-dark", "car-hot"], adam: ["adam-cold", "adam-hot"] };
+export const stillOf = (style: PassStyle, fill: number) => picture(stills[style][fill >= 0.5 ? 1 : 0]);
 
-/** The page's Geist, as a canvas wants it. */
-const family = () => getComputedStyle(document.documentElement).getPropertyValue("--font-geist") || "sans-serif";
-
-/** Fetch what a card needs before it is drawn. `live` also works out the black card's relief, which takes a moment. */
-export async function readyFront(style: PassStyle, live: boolean): Promise<void> {
-  const f = family();
-  await Promise.all([
-    ...[500, 600, 900].map((w) => document.fonts.load(`${w} 40px ${f}`).catch(() => null)),
-    style === "car" ? (carLoading ??= loadCar({ car: at("car"), dark: at("car-dark"), hot: at("car-hot") }).then((a) => void (car = a), () => void (carLoading = undefined))) : null,
-    style === "black"
-      ? (lacquerLoading ??= (async () => {
-          const image = new Image();
-          image.src = at("black");
-          await image.decode();
-          lacquer = image;
-        })().catch(() => void (lacquerLoading = undefined)))
-      : null,
-  ]);
-  if (style === "black" && live) warmBlack();
+/** The picture of a card in a WebGL2 context, or null where it can't be made. `after` as in gl.ts. */
+export async function makeArt(gl: WebGL2RenderingContext, style: PassStyle, after?: () => void): Promise<Art | null> {
+  const k = kit(gl, after);
+  try {
+    const art = await (style === "black" ? blackArt(k) : style === "car" ? carArt(k, at("car")) : adamArt(k, at("adam")));
+    if (!art) k.dispose();
+    return art;
+  } catch {
+    k.dispose();
+    return null;
+  }
 }
 
-/** Draw the front, as big as FRONT. True while it would like to be drawn again. */
-export function drawFront(canvas: HTMLCanvasElement, d: Front, still = false): boolean {
-  const c = canvas.getContext("2d");
-  if (!c) return false;
-  const font = family();
-  if (d.style === "heat") return drawHeat(c, still ? { ...d, time: STILL } : d, { family: font, still });
-  if (d.style === "black") return drawBlack(canvas, { ...d, font, still, picture: lacquer ?? undefined });
-  if (car) return drawCar(c, car, still ? { ...d, time: 0 } : d, font) && !still;
-  c.setTransform(1, 0, 0, 1, 0, 0);
-  c.fillStyle = PASS.ground;
-  c.fillRect(0, 0, canvas.width, canvas.height);
-  return false;
+/** The page's Geist, as a canvas wants it. */
+export const family = () => getComputedStyle(document.documentElement).getPropertyValue("--font-geist") || "sans-serif";
+export const readyWords = () => Promise.all([500, 600].map((w) => document.fonts.load(`${w} 40px ${family()}`).catch(() => null)));
+
+const words = { black: blackWords, car: carWords, adam: adamWords };
+/** The words alone, on nothing, over the whole of a canvas as big as FRONT. */
+export function drawWords(c: CanvasRenderingContext2D, style: PassStyle, d: Words) {
+  c.setTransform(FRONT.width / PASS.width, 0, 0, FRONT.height / PASS.height, 0, 0);
+  words[style](c, d, family());
+  c.globalAlpha = 1;
+}
+
+/* ---- at rest ---- */
+
+/** One spare context for every still on the page that isn't finished yet, made when the first one asks. */
+let spare: { canvas: HTMLCanvasElement; gl: WebGL2RenderingContext | null; arts: Map<PassStyle, Promise<Art | null>> } | undefined;
+/** How to draw a card's picture there, or null. The canvas is shared, so draw and copy it in one go. */
+async function developer(style: PassStyle): Promise<((fill: number) => HTMLCanvasElement) | null> {
+  if (!spare) {
+    const canvas = Object.assign(document.createElement("canvas"), FRONT);
+    spare = { canvas, gl: canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false }), arts: new Map() };
+    canvas.addEventListener("webglcontextlost", () => void (spare = undefined));
+  }
+  const { canvas, gl, arts } = spare;
+  if (!gl) return null;
+  const made = arts.get(style) ?? makeArt(gl, style);
+  arts.set(style, made);
+  const art = await made;
+  if (!art || gl.isContextLost()) return null;
+  return (fill) => {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, FRONT.width, FRONT.height);
+    art.draw({ fill, time: 0, tilt: 0, still: true }, FRONT.width, FRONT.height);
+    return canvas;
+  };
 }
 
 let bench: HTMLCanvasElement | undefined;
-/** Draw a card at rest into a canvas of any size. They all go through one full-sized canvas, so a page of them stays cheap. */
-export function drawStill(into: HTMLCanvasElement, d: Omit<Front, "time" | "tilt">) {
+/** Draw a card at rest into a canvas of any size, unless `stale` says it is no longer wanted by the time it can be. */
+export async function drawStill(into: HTMLCanvasElement, d: Front, stale: () => boolean) {
+  await readyWords();
+  const develop = d.fill < 1 ? await developer(d.style) : null;
+  const still = develop ? null : await stillOf(d.style, d.fill).catch(() => null);
   const c = into.getContext("2d");
-  if (!c) return;
+  if (stale() || !c) return;
   bench ??= Object.assign(document.createElement("canvas"), FRONT);
-  drawFront(bench, { ...d, time: 0 }, true);
+  const b = bench.getContext("2d");
+  if (!b) return;
+  b.setTransform(1, 0, 0, 1, 0, 0);
+  // the Adam card is printed in black, so with no picture at all it still needs something light behind it
+  b.fillStyle = d.style === "adam" ? "#8fb6e6" : PASS.ground;
+  b.fillRect(0, 0, FRONT.width, FRONT.height);
+  const under = develop?.(d.fill) ?? still;
+  if (under) b.drawImage(under, 0, 0, FRONT.width, FRONT.height);
+  drawWords(b, d.style, d);
   c.imageSmoothingQuality = "high";
   c.drawImage(bench, 0, 0, into.width, into.height);
 }

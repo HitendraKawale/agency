@@ -4,10 +4,17 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { currentViewer, requireViewer, type Viewer } from "@/lib/auth/server";
 import { loadPortalProject, type PortalProject } from "@/lib/db/portal";
+import { may } from "@/lib/crew/access";
+import { projectBooks } from "./invoices";
 import { hasDatabase, run } from "./runtime";
 
 /** Project `id` as `viewer` may see it, or null. */
-const stored = cache((id: string, viewer: Viewer) => run(loadPortalProject(id, viewer.kind === "crew" ? { kind: "crew" } : { kind: "client", email: viewer.email })));
+const stored = cache(async (id: string, viewer: Viewer): Promise<PortalProject | null> => {
+  const project = await run(loadPortalProject(id, viewer.kind === "crew" ? { kind: "crew" } : { kind: "client", email: viewer.email }));
+  // the client's page is built around their proposal and invoices: without them, it would tell the crew something false, so it isn't shown
+  if (!project || viewer.kind === "client" || may(viewer, "money")) return project;
+  return project.proposal || project.draft || (await projectBooks(id))?.invoices.length ? null : project;
+});
 
 /** The project and who is looking; signed out goes to /sign-in and comes back to `path`, and one that isn't theirs is not found. */
 export async function openProject(id: string, path = ""): Promise<{ project: PortalProject; viewer: Viewer }> {

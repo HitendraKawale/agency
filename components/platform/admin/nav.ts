@@ -1,7 +1,8 @@
 import type { IconName } from "@/components/platform/icon";
+import type { Ability } from "@/lib/crew/access";
 
 /** A page. `icon` is the Doop icon the command menu shows; the sidebar draws its own animated glyph (sidebar.tsx). */
-export type NavEntry = { slug: string; label: string; icon: IconName; /** the letter after G */ key: string };
+export type NavEntry = { slug: string; label: string; icon: IconName; /** the letter after G */ key: string; /** what someone must be able to do for it to show */ takes?: Ability };
 /** A row in the sidebar that folds its pages under it. `id` keeps its open state. */
 export type NavGroup = { id: string; label: string; items: NavEntry[] };
 export type NavItem = NavEntry | NavGroup;
@@ -16,7 +17,7 @@ export const isGroup = (i: NavItem): i is NavGroup => "items" in i;
 export const adminNav: NavItem[] = [
   { slug: "inbox", label: "Inbox", icon: "inbox", key: "i" },
   { slug: "pipeline", label: "Pipeline", icon: "pipeline", key: "p" },
-  { slug: "invoices", label: "Invoices", icon: "invoice", key: "v" },
+  { slug: "invoices", label: "Invoices", icon: "invoice", key: "v", takes: "money" },
   { slug: "referrals", label: "Referrals", icon: "referral", key: "r" },
   {
     id: "outreach",

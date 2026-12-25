@@ -78,6 +78,13 @@
       "when": 1798157869414,
       "tag": "0010_invoices",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798179904457,
+      "tag": "0011_crew_access",
+      "breakpoints": true
     }
   ]
 }

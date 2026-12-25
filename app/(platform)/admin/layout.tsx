@@ -1,3 +1,4 @@
+import { AccessProvider } from "@/components/platform/access";
 import { GoKeys } from "@/components/platform/admin/go-keys";
 import { Shortcuts } from "@/components/platform/admin/shortcuts";
 import { Toaster } from "@/components/platform/toast";
@@ -11,6 +12,7 @@ import { Sidebar } from "@/components/platform/admin/sidebar";
 import { TooltipGroup } from "@/components/platform/tooltip";
 import { buildInbox } from "@/lib/platform/inbox";
 import { requireCrew } from "@/lib/auth/server";
+import { may } from "@/lib/crew/access";
 import { inboxData } from "@/lib/server/inbox";
 import { invoicesData } from "@/lib/server/invoices";
 import { pipelineData } from "@/lib/server/pipeline";
@@ -19,7 +21,8 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
   // the pages check too: a layout doesn't run again when you move between pages
   const me = await requireCrew();
   const user = { name: me.name, initials: me.initials };
-  const [inbox, pipeline, { invoices }] = await Promise.all([inboxData(), pipelineData(), invoicesData()]);
+  // someone who may not see prices is sent none of the invoices
+  const [inbox, pipeline, { invoices }] = await Promise.all([inboxData(), pipelineData(), may(me, "money") ? invoicesData() : { invoices: [] }]);
   const counts = {
     // what is in my Inbox: mine plus what nobody has, spam left out
     inbox: buildInbox(inbox.items, "mine", me.id).reduce((n, g) => n + g.items.length, 0),
@@ -28,6 +31,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
   // folded or not is each person's choice, kept in a cookie so a folded sidebar is folded from the first paint
   const rail = (await cookies()).get(RAIL_COOKIE)?.value === "rail";
   return (
+    <AccessProvider role={me.role} can={me.can}>
     <TooltipGroup>
       <FoldProvider rail={rail}>
         <Sidebar user={user} counts={counts} />
@@ -40,7 +44,8 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
       <GoKeys />
       <Shortcuts />
       <Toaster />
-      <CommandMenu globals={globalCommands(pipeline, invoices)} />
+      <CommandMenu globals={globalCommands(pipeline, invoices, me)} />
     </TooltipGroup>
+    </AccessProvider>
   );
 }

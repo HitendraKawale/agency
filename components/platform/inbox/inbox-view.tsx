@@ -4,6 +4,7 @@ import { Menu } from "@base-ui/react/menu";
 import { startTransition, useEffect, useMemo, useOptimistic, useReducer, useRef, useState, useTransition, type ReactNode } from "react";
 import { noteAction, replyAction, retryReplyAction, spamAction, undoReplyAction } from "@/app/(platform)/admin/inbox/actions";
 import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
+import { useMay } from "@/components/platform/access";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
 import { pfPortal } from "@/components/platform/fonts";
 import { Avatar, Kbd, StateNotice } from "@/components/platform/primitives";
@@ -54,6 +55,8 @@ type Basis = "price" | "fix";
  * server (lib/platform/fake-server.ts) confirms them.
  */
 export function InboxView({ data: served, view, me, initialItem }: { data: InboxData; view: View; me: string; /** from ?item=, the item whose thread is open on arrival */ initialItem?: string }) {
+  const mayReply = useMay("clients");
+  const mayTake = useMay("projects");
   const [local, commitLocal] = useReducer(applyToInbox, served);
   const [data, applyNow] = useOptimistic(served.live ? served : local, applyToInbox);
   const { items, crew } = data;
@@ -63,7 +66,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   const phone = useIsPhone();
   // on a phone the list slides back in, but only when you come back to it, never on arrival
   const [returned, setReturned] = useState(false);
-  const [mode, setMode] = useState<Mode>("reply");
+  const [mode, setMode] = useState<Mode>(mayReply ? "reply" : "note");
   // a reply and a crew note are two drafts: a note half-written must never turn up in the box that goes to the client
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [basisMenu, setBasisMenu] = useState<Basis | null>(null);
@@ -99,7 +102,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
     const at = order.findIndex((i) => i.id === focused.id);
     const next = order[Math.min(order.length - 1, Math.max(0, at + delta))];
     if (next) setFocusId(next.id);
-    setMode("reply");
+    setMode(mayReply ? "reply" : "note");
   };
 
   const reading = useRef<HTMLDivElement>(null);
@@ -134,7 +137,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
     });
 
   const write = (m: Mode) => {
-    if (!canWrite) return;
+    if (!canWrite || (m === "reply" && !mayReply)) return;
     setThreadOpen(true);
     setMode(m);
     bump(m === "reply" ? "R" : "N");
@@ -191,7 +194,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   };
 
   const take = () => {
-    if (!focused || focused.ownerId !== null || focused.spam) return;
+    if (!mayTake || !focused || focused.ownerId !== null || focused.spam) return;
     bump("I");
     setFocusId(focused.id);
     const { stored } = focused;
@@ -203,7 +206,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   };
 
   const setSpam = (item: InboxItem, spam: boolean) => {
-    if (!canSpam(item)) return;
+    if (!mayReply || !canSpam(item)) return;
     const requestId = item.stored?.requestId;
     // the item leaves this view, so the cursor goes to the one after it
     const at = order.findIndex((i) => i.id === item.id);
@@ -227,7 +230,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   const on = basisMenu === null;
   useInboxKey("j, down", () => move(1), [order, focused], on);
   useInboxKey("k, up", () => move(-1), [order, focused], on);
-  useInboxKey("r", () => write("reply"), [focused, canWrite], on);
+  useInboxKey("r", () => write("reply"), [focused, canWrite], on && mayReply);
   useInboxKey("n", () => write("note"), [focused, canWrite], on);
   useInboxKey("p", () => openBasis("price"), [canBasis], on);
   useInboxKey("f", () => openBasis("fix"), [canBasis], on);
@@ -250,9 +253,9 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   const senderName = focused?.sender?.name ?? "";
   const to = firstName(senderName);
   const isSpam = focused?.spam ?? false;
-  const unclaimed = focused?.ownerId === null;
-  const spammable = focused ? canSpam(focused) : false;
-  const pageCommands = useMemo(() => (title === null ? null : itemCommands(title, senderName, isSpam, unclaimed, spammable)), [title, senderName, isSpam, unclaimed, spammable]);
+  const unclaimed = mayTake && focused?.ownerId === null;
+  const spammable = mayReply && focused ? canSpam(focused) : false;
+  const pageCommands = useMemo(() => (title === null ? null : itemCommands(title, senderName, isSpam, unclaimed, spammable, mayReply)), [title, senderName, isSpam, unclaimed, spammable, mayReply]);
   useRegisterPageCommands(pageCommands, (id) => {
     if (id === "reply" || id === "note") write(id);
     else if (id === "take") take();
@@ -306,7 +309,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
                     meta={rowMeta(i, data.nowIso)}
                     onPick={() => {
                       setFocusId(i.id);
-                      setMode("reply");
+                      setMode(mayReply ? "reply" : "note");
                       setThreadOpen(true);
                     }}
                   />
@@ -328,20 +331,20 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
             <span className="l">{thread.label}</span>
             <span className="pf-grow" />
             {focused.spam ? (
-              <Button onClick={() => setSpam(focused, false)}>Not spam</Button>
-            ) : focused.ownerId === null ? (
+              mayReply && <Button onClick={() => setSpam(focused, false)}>Not spam</Button>
+            ) : focused.ownerId === null && mayTake ? (
               <Button onClick={take} hint="I" flash={flash.I}>
                 Take it
               </Button>
             ) : (
               <span className="k">
                 {owner && <Avatar initials={owner.initials} />}
-                {focused.ownerId === me ? "Yours" : `${owner?.name ?? "Crew"}'s`}
+                {focused.ownerId === me ? "Yours" : focused.ownerId === null ? "Nobody has it" : `${owner?.name ?? "Crew"}'s`}
                 {replyIn && ` · reply in ${replyIn}`}
                 {focused.answered && " · answered"}
               </span>
             )}
-            {!focused.spam && focused.kind !== "event" && canSpam(focused) && (
+            {mayReply && !focused.spam && focused.kind !== "event" && canSpam(focused) && (
               <Menu.Root>
                 <Menu.Trigger render={<IconButton icon="more" label="More" />} />
                 <Menu.Portal>
@@ -371,7 +374,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
                   nowIso={data.nowIso}
                   verdict={messageId !== undefined && focused.stored ? `Not sent to ${focused.stored.email}` : undefined}
                   action={
-                    messageId !== undefined && (
+                    messageId !== undefined && mayReply && (
                       <Button onClick={() => resend(messageId)} disabled={saving}>
                         Try again
                       </Button>
@@ -390,10 +393,12 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
                         <BasisMenu kind="fix" lines={thread.basis} open={basisMenu === "fix"} onOpenChange={(o) => setBasisMenu(o ? "fix" : null)} onPick={(l) => applyBasis("fix", l)} flash={flash.F} />
                       </>
                     )}
-                    <button type="button" className="k" onClick={() => write("reply")}>
-                      <Kbd k="R" flash={flash.R} />
-                      Reply
-                    </button>
+                    {mayReply && (
+                      <button type="button" className="k" onClick={() => write("reply")}>
+                        <Kbd k="R" flash={flash.R} />
+                        Reply
+                      </button>
+                    )}
                     <button type="button" className="k" onClick={() => write("note")}>
                       <Kbd k="N" flash={flash.N} />
                       Crew note
@@ -418,7 +423,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
                 active={mode}
                 onChange={setMode}
                 tabs={[
-                  { id: "reply", label: `Reply to ${to}` },
+                  ...(mayReply ? [{ id: "reply" as const, label: `Reply to ${to}` }] : []),
                   { id: "note", label: "Crew note" },
                 ]}
               />
@@ -443,10 +448,11 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
 /** Only a request can be spam: not a project we added by hand, nor a client writing from /c. */
 const canSpam = (item: InboxItem) => item.spam || !item.stored || (item.stored.requestId !== null && item.kind === "request");
 
-function itemCommands(group: string, sender: string, spam: boolean, unclaimed: boolean, spammable: boolean): PageCommands {
+function itemCommands(group: string, sender: string, spam: boolean, unclaimed: boolean, spammable: boolean, mayReply: boolean): PageCommands {
   const command = (id: string, label: string, lead: CommandLead, keys?: string[]): Command => ({ id: `page-${id}`, group, label, lead, keys, run: { kind: "page", id } });
+  if (spam && !mayReply) return { group, hides: [], commands: [] };
   if (spam) return { group, hides: [], commands: [command("spam", "Not spam", { kind: "icon", name: "inbox" })] };
-  const commands = [command("reply", `Reply to ${firstName(sender)}`, { kind: "icon", name: "mail" }, ["R"]), command("note", "Crew note", { kind: "icon", name: "file" }, ["N"])];
+  const commands = [...(mayReply ? [command("reply", `Reply to ${firstName(sender)}`, { kind: "icon", name: "mail" }, ["R"])] : []), command("note", "Crew note", { kind: "icon", name: "file" }, ["N"])];
   if (unclaimed) commands.push(command("take", "Take it", { kind: "icon", name: "user" }, ["I"]));
   if (spammable) commands.push(command("spam", "Mark as spam", { kind: "icon", name: "close" }));
   return { group, hides: [], commands };

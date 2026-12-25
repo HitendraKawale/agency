@@ -57,6 +57,8 @@ const HELP = `blank <command> [options]
                         set the address a crew member signs in with ("-" clears it and locks them out)
   crew reset-codes <id>
                         take the authenticator app off a crew member who lost their phone and recovery codes
+  crew role <id> admin|member
+                        for when no admin can sign in; otherwise it is in Settings
   crew reset-passkeys <id>
                         remove a crew member's passkeys and sign them out everywhere, for a lost or stolen device
   share <project> on|off --as <crew-id>
@@ -235,7 +237,7 @@ async function main() {
               .filter((k) => JSON.stringify(r.before[k]) !== JSON.stringify(r.after[k]))
               .map((k) => `${k} ${JSON.stringify(r.before[k])} -> ${JSON.stringify(r.after[k])}`)
               .join(", ");
-          return rows.map((r) => `#${r.id}  ${when(r.at)}  ${r.crew.padEnd(9)} ${r.project ?? "-"}  ${r.action}: ${changed(r)}`).join("\n");
+          return rows.map((r) => `#${r.id}  ${when(r.at)}  ${r.crew.padEnd(9)} ${r.project ?? (r.after.crewId ? `person ${String(r.after.crewId)}` : "-")}  ${r.action}: ${changed(r)}`).join("\n");
         });
       }
 
@@ -245,9 +247,16 @@ async function main() {
           if (!id || !address) fail("crew email <id> <address>: an id from `blank crew`, and an address or - to clear it");
           const email = address === "-" ? null : address.trim().toLowerCase();
           if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(`${address} isn't an email address`);
-          const [row] = await db.update(crew).set({ email }).where(eq(crew.id, id)).returning({ id: crew.id });
+          const [row] = await db.update(crew).set({ email }).where(and(eq(crew.id, id), isNull(crew.removedAt))).returning({ id: crew.id });
           if (!row) fail(`no crew member ${id} (blank crew lists them)`);
           return console.log(email ? `${id} signs in with ${email}.` : `${id} has no address now and can't sign in.`);
+        }
+        if (sub === "role") {
+          const [, , id, role] = args;
+          if (!id || (role !== "admin" && role !== "member")) fail("crew role <id> admin|member: an id from `blank crew`");
+          const [row] = await db.update(crew).set({ role }).where(and(eq(crew.id, id), isNull(crew.removedAt))).returning({ id: crew.id });
+          if (!row) fail(`no crew member ${id} (blank crew lists them)`);
+          return console.log(`${id} is ${role === "admin" ? "an admin" : "a member"} now.`);
         }
         if (sub === "reset-passkeys") {
           const [, , id] = args;
@@ -263,9 +272,9 @@ async function main() {
           await clearApp(db, row.user);
           return console.log(row.on ? `${id} signs in without a code now, until they turn it on again.` : `${id} had no authenticator app on.`);
         }
-        if (sub) fail(`unknown: crew ${sub}`);
+        if (sub && !sub.startsWith("--")) fail(`unknown: crew ${sub}`);
         const rows = await db.select().from(crew).orderBy(asc(crew.id));
-        return print(rows, () => rows.map((c) => `${c.id.padEnd(10)} ${c.initials}  ${c.name.padEnd(10)} ${c.email ?? "no address, can't sign in"}`).join("\n"));
+        return print(rows, () => rows.map((c) => `${c.id.padEnd(10)} ${c.initials}  ${c.name.padEnd(10)} ${(c.removedAt ? "removed" : c.role).padEnd(8)} ${c.email ?? "no address, can't sign in"}`).join("\n"));
       }
 
       case "share": {
@@ -286,7 +295,7 @@ async function main() {
         const who = await whoIs(db, email);
         if (!who) fail(`${email} isn't on the crew or a client with a shared project (blank crew, blank share)`);
         let link: string | undefined;
-        const auth = makeAuth({ db, secret, ...authOrigins(), log: () => {}, sendLink: async (_to, url) => void (link = url) });
+        const auth = makeAuth({ db, secret, ...authOrigins(), log: () => {}, sendCode: async () => {}, sendLink: async (_to, url) => void (link = url) });
         await auth.api.signInMagicLink({ body: { email, callbackURL: who.kind === "crew" ? "/admin" : "/c" }, headers: new Headers() });
         if (!link) fail(`no link came back for ${email}`);
         return console.log(link);

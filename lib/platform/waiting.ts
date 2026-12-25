@@ -12,9 +12,9 @@ import { isOpen, type PipelineRow } from "./pipeline";
 
 type Sides = Pick<ClientOverview, "onClient" | "onUs">;
 
-/** `item` is the project's Inbox item, if it has one: `inboxData()` leaves out paused and closed projects. */
-export function waitingOn(row: PipelineRow, item: InboxItem | undefined, invoices: readonly InvoiceRecord[], todayIso: string): Sides {
-  const { onUs, onClient } = nextMove(row, item);
+/** `priced` is whether whoever looks may see prices; without them `invoices` is empty too. `item` is the project's Inbox item, if it has one: `inboxData()` leaves out paused and closed projects. */
+export function waitingOn(row: PipelineRow, item: InboxItem | undefined, invoices: readonly InvoiceRecord[], todayIso: string, priced = true): Sides {
+  const { onUs, onClient } = nextMove(row, item, priced);
   const unpaid = invoices.filter((i) => isUnpaid(i.state));
   return { onUs: [...onUs, ...invoices.flatMap(toSend)], onClient: [...onClient, ...unpaid.map((i) => toPay(i, todayIso))] };
 }
@@ -33,10 +33,10 @@ function toPay(i: InvoiceRecord, todayIso: string): WaitingItem {
   return { id: `pay-${i.id}`, glyph: stateGlyph[i.state], title: `Invoice ${nameOf(i)}`, body: `${formatRupees(owed(i))}, ${when}.`, action: openInvoice(i) };
 }
 
-function nextMove(row: PipelineRow, item: InboxItem | undefined): Sides {
+function nextMove(row: PipelineRow, item: InboxItem | undefined, priced: boolean): Sides {
   if (item && !item.answered && !item.spam) return { onUs: [toAnswer(item, row)], onClient: [] };
   if (!isOpen(row.step)) return { onUs: [], onClient: [] };
-  return row.ball === "us" ? { onUs: [ourMove(row)], onClient: [] } : { onUs: [], onClient: [theirMove(row)] };
+  return row.ball === "us" ? { onUs: [ourMove(row, priced)], onClient: [] } : { onUs: [], onClient: [theirMove(row, priced)] };
 }
 
 function toAnswer(item: InboxItem, row: PipelineRow): WaitingItem {
@@ -46,9 +46,14 @@ function toAnswer(item: InboxItem, row: PipelineRow): WaitingItem {
   return { ...card, glyph: item.asks ? "waiting" : "request", title: `${name}'s ${item.asks ? "message" : "request"}`, body: item.line };
 }
 
-const openProposal = (row: PipelineRow, label = "Open proposal") => ({ label, href: `/admin/clients/${row.id}?tab=proposal` });
+/** The Proposal tab is all prices, so there is no way to it for someone who may not see them. */
+const proposalLink =
+  (priced: boolean) =>
+  (row: PipelineRow, label = "Open proposal") =>
+    priced ? { label, href: `/admin/clients/${row.id}?tab=proposal` } : undefined;
 
-function ourMove(row: PipelineRow): WaitingItem {
+function ourMove(row: PipelineRow, priced: boolean): WaitingItem {
+  const openProposal = proposalLink(priced);
   const label = row.proposal?.label;
   if (row.step === "accepted") return { id: row.id, glyph: "accepted", title: "First phase", body: `${label}. Work can start.`, action: openProposal(row) };
   if (row.step !== "request") return { id: row.id, glyph: "proposal", title: "Proposal", body: `${label}. Marked as needing us.`, action: openProposal(row) };
@@ -57,7 +62,8 @@ function ourMove(row: PipelineRow): WaitingItem {
     : { id: row.id, glyph: "draft", title: "Proposal", body: "Nothing written yet.", action: openProposal(row, "Write proposal") };
 }
 
-function theirMove(row: PipelineRow): WaitingItem {
+function theirMove(row: PipelineRow, priced: boolean): WaitingItem {
+  const openProposal = proposalLink(priced);
   const name = firstName(row.contact.name);
   const until = row.proposal?.validUntilIso;
   if (!until) {

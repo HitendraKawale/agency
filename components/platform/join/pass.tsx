@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { burnt, PASS, type PassStyle } from "@/lib/crew/pass";
 import { cn } from "@/lib/utils";
-import { drawStill, readyFront } from "./cards/front";
+import { drawStill } from "./cards/front";
 
 export type PassDetails = {
   name: string;
@@ -24,9 +24,7 @@ export function PassFace({ className, name, title, city, style, unnamed = "Your 
   const fill = lifeOf({ name, style, whole });
   useEffect(() => {
     let gone = false;
-    void readyFront(style, false).then(() => {
-      if (!gone && canvas.current) drawStill(canvas.current, { style, name, title: title ?? "", city: city ?? "", unnamed, fill });
-    });
+    if (canvas.current) void drawStill(canvas.current, { style, name, title: title ?? "", city: city ?? "", unnamed, fill }, () => gone);
     return () => {
       gone = true;
     };

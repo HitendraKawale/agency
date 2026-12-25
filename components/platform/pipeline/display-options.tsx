@@ -4,6 +4,7 @@ import { Popover } from "@base-ui/react/popover";
 import type { ReactNode, RefObject } from "react";
 import { pfPortal } from "@/components/platform/fonts";
 import { Icon, type IconName } from "@/components/platform/icon";
+import { useMay } from "@/components/platform/access";
 import { Button, IconButton } from "@/components/platform/button";
 import { Choice } from "@/components/platform/choice";
 import { ToggleChip } from "@/components/platform/primitives";
@@ -35,6 +36,7 @@ type Props = {
  * The same control sits on every list. Each person's choices are kept for them.
  */
 export function DisplayOptions({ display, open, onOpenChange, onChange, onReset, openedByKey }: Props) {
+  const priced = useMay("money");
   return (
     <Popover.Root open={open} onOpenChange={onOpenChange}>
       <Popover.Trigger render={<IconButton icon="display" label="Display options" keys={["Shift", "V"]} pressed={open} />} />
@@ -64,7 +66,7 @@ export function DisplayOptions({ display, open, onOpenChange, onChange, onReset,
               <Choice
                 value={display.ordering}
                 label={orderingLabel[display.ordering]}
-                options={orderings.map((o) => ({ value: o, label: orderingLabel[o] }))}
+                options={orderings.filter((o) => priced || o !== "value").map((o) => ({ value: o, label: orderingLabel[o] }))}
                 onChange={(v) => onChange({ ordering: v as Ordering })}
               />
             </MenuRow>
@@ -77,7 +79,7 @@ export function DisplayOptions({ display, open, onOpenChange, onChange, onReset,
 
             <p className="lbl">Properties</p>
             <div className="chips">
-              {properties.map((p) => (
+              {properties.filter((p) => priced || p !== "value").map((p) => (
                 <ToggleChip key={p} on={display.properties[p]} onToggle={() => onChange((d) => ({ ...d, properties: { ...d.properties, [p]: !d.properties[p] } }))}>
                   {propertyLabel[p]}
                 </ToggleChip>

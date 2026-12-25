@@ -6,7 +6,7 @@
 // The proposal comes with its versions as sent; the draft only when the crew is looking, for their preview. A
 // version or a reply shows to the client once it can no longer be undone. Crew notes are another table, which
 // nothing here reads.
-import { and, asc, desc, eq, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { UNDO_MS } from "@/lib/jobs/outbox";
 import { istDate } from "@/lib/platform/format";
@@ -81,7 +81,7 @@ export const loadPortalProject = Effect.fn("loadPortalProject")(function* (id: s
       .select({ p: project, contactName: client.contactName, contactEmail: client.contactEmail, clientName: client.name, ownerName: crew.name })
       .from(project)
       .innerJoin(client, eq(client.id, project.clientId))
-      .leftJoin(crew, eq(crew.id, project.ownerId))
+      .leftJoin(crew, and(eq(crew.id, project.ownerId), isNull(crew.removedAt)))
       .where(eq(project.id, id));
     if (!row) return null;
     const { p } = row;

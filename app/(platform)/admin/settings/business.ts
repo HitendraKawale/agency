@@ -3,11 +3,11 @@
 // Saves what our invoices say about us (lib/invoices/write.ts): Settings, Business.
 import { Effect, Schema } from "effect";
 import { revalidatePath } from "next/cache";
-import { requireCrew } from "@/lib/auth/server";
+import { allowed } from "@/lib/auth/server";
 import { BusinessDetails } from "@/lib/invoices/details";
 import { saveBusiness } from "@/lib/invoices/write";
 import { hasDatabase, run } from "@/lib/server/runtime";
-import { notSaved, saved, type Saved } from "@/lib/server/saved";
+import { NOT_YOURS, notSaved, saved, type Saved } from "@/lib/server/saved";
 
 const Business = Schema.Struct({
   rev: Schema.Number.check(Schema.isInt()),
@@ -17,7 +17,9 @@ const Business = Schema.Struct({
 });
 
 export async function saveBusinessAction(input: unknown): Promise<Saved> {
-  const by = await requireCrew();
+  // it holds the bank account every invoice asks to be paid into, so it is an admin's
+  const by = await allowed("people");
+  if (!by) return notSaved(NOT_YOURS);
   const decoded = Schema.decodeUnknownExit(Business)(input);
   if (!hasDatabase() || decoded._tag === "Failure") return notSaved();
   const result = await run(saved(saveBusiness({ ...decoded.value, by }).pipe(Effect.as({})), { then: "Check it and save again." }));

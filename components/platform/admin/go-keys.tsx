@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { useMay } from "../access";
 import { allNav } from "./nav";
 
 const WINDOW_MS = 1000;
@@ -25,6 +26,7 @@ export const isTyping = (t: EventTarget | null) =>
  */
 export function GoKeys() {
   const router = useRouter();
+  const mayPrice = useMay("money"); // the only thing a page takes so far
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target) || document.querySelector("[data-pf-modal]")) return;
@@ -32,7 +34,7 @@ export function GoKeys() {
       if (armedAt && Date.now() - armedAt < WINDOW_MS) {
         armedAt = 0;
         consumed.add(e);
-        const hit = allNav.find((n) => n.key === k);
+        const hit = allNav.find((n) => n.key === k && (!n.takes || mayPrice));
         if (hit) {
           e.preventDefault();
           router.push(`/admin/${hit.slug}`);
@@ -43,6 +45,6 @@ export function GoKeys() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [router]);
+  }, [router, mayPrice]);
   return null;
 }

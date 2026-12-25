@@ -1,17 +1,19 @@
 import type { Metadata } from "next";
-import { SettingsView } from "@/components/platform/settings/settings-view";
+import { notFound, redirect } from "next/navigation";
+import { You } from "@/components/platform/settings/profile";
 import { requireCrew } from "@/lib/auth/server";
 import { crewSettings, mySignIn } from "@/lib/server/crew";
-import { businessData } from "@/lib/server/invoices";
 
 export const metadata: Metadata = { title: "Settings" };
 
 type Props = { searchParams: Promise<{ invite?: string; github?: string }> };
 
-// Settings (A18): who is in the crew and how someone joins, how you sign in, and the business our invoices are from
-// (#business). `?invite` opens the invite, for Cmd K.
+// Settings opens on you: your card and how you sign in. The crew is /admin/settings/crew, and what our invoices say /admin/settings/business.
 export default async function SettingsPage({ searchParams }: Props) {
   const [me, { invite, github }] = await Promise.all([requireCrew(), searchParams]);
-  const [settings, mine, business] = await Promise.all([crewSettings(), mySignIn(me.id), businessData()]);
-  return <SettingsView {...settings} mine={mine} business={business} github={github === "linked" || github === "failed" ? github : null} me={{ id: me.id, name: me.name }} inviting={invite !== undefined} nowIso={new Date().toISOString()} />;
+  if (invite !== undefined) redirect("/admin/settings/crew?invite");
+  const [{ members, live }, mine] = await Promise.all([crewSettings(me), mySignIn(me.id)]);
+  const mySelf = members.find((m) => m.id === me.id);
+  if (!mySelf) notFound();
+  return <You me={mySelf} live={live} mine={mine} github={github === "linked" || github === "failed" ? github : null} />;
 }

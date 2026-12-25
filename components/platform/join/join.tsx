@@ -2,13 +2,14 @@
 
 import { motion, MotionConfig } from "motion/react";
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ChangeEvent, type ComponentProps, type FormEvent, type ReactNode, type Ref } from "react";
+import { useMemo, useRef, useState, type ChangeEvent, type ComponentProps, type FormEvent, type ReactNode, type Ref } from "react";
 import { claim } from "@/app/(platform)/join/[token]/actions";
 import { sendSignInLink } from "@/lib/auth/client";
 import { JOIN_PATH, LINK_MINUTES } from "@/lib/auth/link";
-import { passStyles, styleLabel, type PassStyle } from "@/lib/crew/pass";
-import { startBadge, type Badge, type BadgeFace } from "./badge";
+import { day, passBack, passStyles, styleLabel, type PassStyle } from "@/lib/crew/pass";
+import type { BadgeFace } from "./badge";
 import { PassFace } from "./pass";
+import { useBadge } from "./use-badge";
 
 type Invite = { title: string | null; invitedBy: string; expiresIso: string };
 type Problem = "name" | "email" | "crew" | "closed" | "limited" | "failed";
@@ -31,7 +32,6 @@ const problems: Record<Problem, ReactNode> = {
   failed: "It didn't send. Try again in a minute.",
 };
 
-const day = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "Asia/Kolkata" }).format(new Date(iso));
 const firstWord = (name: string) => name.trim().split(/\s+/)[0] ?? "";
 
 const statement = "text-[clamp(2.5rem,5vw,4.25rem)] leading-[0.94] font-semibold tracking-[-0.045em] text-balance text-ink-2";
@@ -45,51 +45,6 @@ function Room({ children }: { children: ReactNode }) {
       <main className="fixed inset-0 z-10 overflow-x-hidden overflow-y-auto bg-black font-sans text-ink">{children}</main>
     </MotionConfig>
   );
-}
-
-const calm = "(prefers-reduced-motion: reduce)";
-/** Whether motion is turned down. False on the server and while hydrating, so both draw the same page (Motion's own hook doesn't). */
-const useStill = () =>
-  useSyncExternalStore(
-    (changed) => {
-      const q = matchMedia(calm);
-      q.addEventListener("change", changed);
-      return () => q.removeEventListener("change", changed);
-    },
-    () => matchMedia(calm).matches,
-    () => false,
-  );
-
-/** Runs the 3D badge (badge.ts) on `canvas`, hanging in `slot`. `flat` when it can't: no WebGL, or motion turned down. */
-function useBadge(face: BadgeFace) {
-  const still = useStill();
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const slot = useRef<HTMLDivElement>(null);
-  const badge = useRef<Badge | null>(null);
-  const latest = useRef(face);
-  const [flat, setFlat] = useState(false);
-  useEffect(() => {
-    latest.current = face;
-    badge.current?.show(face);
-  }, [face]);
-  useEffect(() => {
-    if (still || !canvas.current || !slot.current) return;
-    let gone = false;
-    void startBadge(canvas.current, slot.current, latest.current.style)
-      .catch(() => null)
-      .then((b) => {
-        if (gone) return b?.destroy();
-        badge.current = b;
-        if (b) b.show(latest.current);
-        else setFlat(true);
-      });
-    return () => {
-      gone = true;
-      badge.current?.destroy();
-      badge.current = null;
-    };
-  }, [still]);
-  return { canvas, slot, badge, flat: flat || still };
 }
 
 /** The badge hangs on the left, over the whole height of the window so it can be swung; the words are on the right. */
@@ -291,7 +246,7 @@ export function Join({ token, invite }: { token: string; invite: Invite | null }
 
 /** /join/welcome: the badge, finished. */
 export function Welcome({ name, title, city, style, email, invitedBy, joinedIso }: { name: string; title: string | null; city: string | null; style: PassStyle; email: string; invitedBy: string | null; joinedIso: string }) {
-  const face = useMemo<BadgeFace>(() => ({ name, title, city, style, email, back: [...(invitedBy ? [`${invitedBy} invited you.`] : []), `On the crew since ${day(joinedIso)}.`] }), [name, title, city, style, email, invitedBy, joinedIso]);
+  const face = useMemo<BadgeFace>(() => ({ name, title, city, style, email, back: passBack(invitedBy, joinedIso) }), [name, title, city, style, email, invitedBy, joinedIso]);
   const { canvas, slot, flat } = useBadge(face);
   return (
     <Room>

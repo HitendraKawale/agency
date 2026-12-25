@@ -8,6 +8,8 @@ import type { EditRefused, StaleEdit } from "@/lib/projects/edit";
 export type Failed = { ok: false; message: string; stale?: true };
 export type Saved<A extends object = object> = ({ ok: true } & A) | Failed;
 
+/** For a crew member who may not do it; the pages leave these out, so it is seen only just after an admin changed something. */
+export const NOT_YOURS = "Only an admin can let you do that.";
 export const FAILED = "Didn't save. Try again.";
 export const notSaved = (message = FAILED): Failed => ({ ok: false, message });
 

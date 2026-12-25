@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { deleteInvoiceAction, issueInvoiceAction, removePaymentAction, resendInvoiceAction } from "@/app/(platform)/admin/invoices/actions";
+import { useMay } from "@/components/platform/access";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
 import { pfPortal } from "@/components/platform/fonts";
 import { FormDialog } from "@/components/platform/form-dialog";
@@ -78,6 +79,9 @@ export function InvoiceView({ invoice: i, others, billables, bills, activity, bi
   const [issuing, setIssuing] = useState(false);
   const canEdit = live && draft;
   const canPay = live && unpaid;
+  // issuing, a credit note and sending again all email the client
+  const maySend = useMay("clients");
+  const admin = useMay("people");
   const press = (which: Form) => (e: KeyboardEvent) => {
     // the key that opens the form must not land in it
     e.preventDefault();
@@ -91,13 +95,14 @@ export function InvoiceView({ invoice: i, others, billables, bills, activity, bi
     const page = (id: string, label: string, name: "invoice" | "file" | "user" | "check" | "close", keys?: string[]): Command => ({ id: `page-${id}`, group, label, lead: { kind: "icon", name }, keys, run: { kind: "page", id } });
     const list: Command[] = [];
     if (canPay) list.push(page("payment", "Record payment", "check", ["P"]));
-    if (canEdit) list.push(page("issue", "Issue invoice", "check"), page("edit", "Edit draft", "file", ["E"]));
+    if (canEdit && maySend) list.push(page("issue", "Issue invoice", "check"));
+    if (canEdit) list.push(page("edit", "Edit draft", "file", ["E"]));
     list.push({ id: "page-pdf", group, label: draft ? "Preview PDF" : "Download PDF", lead: { kind: "icon", name: "file" }, run: { kind: "open", href: pdfHref } });
     if (live && !credit) list.push(page("payer", "Who pays", "user"));
-    if (canPay) list.push(page("credit", "Credit note", "invoice"));
+    if (canPay && maySend) list.push(page("credit", "Credit note", "invoice"));
     if (canEdit) list.push(page("delete", "Delete draft", "close"));
     return { group, commands: list, hides: [`invoice-${i.id}`] };
-  }, [i.id, i.number, project.clientName, canPay, canEdit, draft, credit, live, pdfHref]);
+  }, [i.id, i.number, project.clientName, canPay, canEdit, maySend, draft, credit, live, pdfHref]);
   useRegisterPageCommands(commands, (id) => {
     if (id === "issue") setIssuing(true);
     else if (id === "edit" || id === "payer" || id === "payment" || id === "credit" || id === "delete") openForm(id);
@@ -105,9 +110,13 @@ export function InvoiceView({ invoice: i, others, billables, bills, activity, bi
 
   const fix = (m: Missing) =>
     m.where === "business" ? (
-      <ButtonLink tone="ghost" href="/admin/settings#business">
-        Settings
-      </ButtonLink>
+      admin ? (
+        <ButtonLink tone="ghost" href="/admin/settings/business">
+          Settings
+        </ButtonLink>
+      ) : (
+        <span className="dim">An admin can</span>
+      )
     ) : (
       <Button tone="ghost" onClick={() => openForm(m.where === "billing" ? "payer" : "edit")}>
         {m.where === "billing" ? "Who pays" : "Edit"}
@@ -150,7 +159,7 @@ export function InvoiceView({ invoice: i, others, billables, bills, activity, bi
                   <Menu.Popup className="pf-pop pop pop-menu">
                     {canEdit && <Item onClick={() => openForm("edit")}>Edit draft</Item>}
                     {!credit && <Item onClick={() => openForm("payer")}>Who pays</Item>}
-                    {canPay && <Item onClick={() => openForm("credit")}>Credit note</Item>}
+                    {canPay && maySend && <Item onClick={() => openForm("credit")}>Credit note</Item>}
                     <Menu.LinkItem className="menu-item" href={`/admin/clients/${project.id}?tab=money`}>
                       <span className="grow">Open client</span>
                     </Menu.LinkItem>
@@ -160,7 +169,7 @@ export function InvoiceView({ invoice: i, others, billables, bills, activity, bi
               </Menu.Portal>
             </Menu.Root>
           )}
-          {canEdit && <Issue invoice={i} seen={{ rev: i.rev, businessRev, billingRev: billing.rev, number: next.invoice }} ready={missing.length === 0} open={issuing} onOpenChange={setIssuing} />}
+          {canEdit && maySend && <Issue invoice={i} seen={{ rev: i.rev, businessRev, billingRev: billing.rev, number: next.invoice }} ready={missing.length === 0} open={issuing} onOpenChange={setIssuing} />}
           {canPay && (
             <Button tone="primary" hint="P" onClick={() => openForm("payment")} aria-keyshortcuts="P">
               Record payment
@@ -188,7 +197,7 @@ export function InvoiceView({ invoice: i, others, billables, bills, activity, bi
             </Link>
           </PropRow>
           <PropRow label={draft ? "Send to" : "Billed to"}>{facts.to.email || <span className="dim">No address yet</span>}</PropRow>
-          {!draft && <EmailRow state={i.email} resend={live ? { invoiceId: i.id } : undefined} />}
+          {!draft && <EmailRow state={i.email} resend={live && maySend ? { invoiceId: i.id } : undefined} />}
           {facts.to.poNumber && (
             <PropRow label="PO">
               <span className="mono">{facts.to.poNumber}</span>
@@ -270,7 +279,7 @@ export function InvoiceView({ invoice: i, others, billables, bills, activity, bi
           <section className="pf-side-section pf-side-rows">
             <h3 className="pf-h">Payments</h3>
             {i.payments.map((p) => (
-              <Payment key={p.id} payment={p} invoiceId={i.id} live={live} />
+              <Payment key={p.id} payment={p} invoiceId={i.id} live={live} maySend={maySend} />
             ))}
           </section>
         )}
@@ -406,7 +415,7 @@ function EmailRow({ state, resend: ask }: { state: EmailState | null; resend?: {
   );
 }
 
-function Payment({ payment: p, invoiceId, live }: { payment: PaymentRecord; invoiceId: number; live: boolean }) {
+function Payment({ payment: p, invoiceId, live, maySend }: { payment: PaymentRecord; invoiceId: number; live: boolean; maySend: boolean }) {
   const { resend, resending } = useResend({ invoiceId, paymentId: p.id });
   const [removing, start] = useTransition();
   const remove = () =>
@@ -430,7 +439,7 @@ function Payment({ payment: p, invoiceId, live }: { payment: PaymentRecord; invo
       <p className="dim">
         {facts}
         {p.receipt === "failed" ? ". The receipt didn't send." : p.receipt === "sending" ? ". Sending the receipt" : p.receipt === "sent" ? ". Receipt sent" : ""}
-        {p.receipt === "failed" && live && (
+        {p.receipt === "failed" && live && maySend && (
           <button type="button" className="pf-prop-edit" onClick={resend} disabled={resending}>
             Try again
           </button>

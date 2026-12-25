@@ -40,7 +40,7 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
       db.select({ id: proposalVersion.projectId }).from(outbox).innerJoin(proposalVersion, eq(outbox.key, sqlVersionKey)).where(isNotNull(outbox.deadAt)),
     ].map((ids) => inArray(project.id, ids));
     const [people, open, junk] = await Promise.all([
-      db.select({ id: crew.id, name: crew.name, initials: crew.initials }).from(crew).orderBy(asc(crew.name)),
+      db.select({ id: crew.id, name: crew.name, initials: crew.initials }).from(crew).where(isNull(crew.removedAt)).orderBy(asc(crew.name)),
       rows()
         .where(
           and(isNull(request.spamAt), isNull(project.closedAt), isNull(project.pausedAt), or(and(eq(project.ball, "us"), or(isNotNull(request.id), exists(wrote))), ...answeredLately)),
@@ -122,7 +122,7 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
       items.push({
         id: p.id,
         kind: asked ? "message" : "request",
-        ownerId: p.ownerId,
+        ownerId: people.some((x) => x.id === p.ownerId) ? p.ownerId : null,
         sender: { name, initials: initials(name) },
         title,
         line: summaryOf(waiting?.body ?? p.summary),

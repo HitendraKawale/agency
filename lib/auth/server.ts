@@ -5,36 +5,37 @@
 // locks them out on their next request.
 import { Effect } from "effect";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { plainTextSelectors, render } from "react-email";
+import { may, type Ability, type Access } from "@/lib/crew/access";
 import { Db } from "@/lib/db/db";
 import { Mailer, type MailFailed } from "@/lib/jobs/mail";
 import { crew as fixtureCrew, currentCrewId } from "@/lib/platform/fixtures/pipeline";
 import { initials } from "@/lib/requests/save";
 import { hasDatabase, run } from "@/lib/server/runtime";
 import { authOrigins, makeAuth, whoIs, type Auth } from "./auth";
-import SignIn, { JOIN_SUBJECT, SUBJECT } from "./emails/sign-in";
+import SignIn, { codeSubject, JOIN_SUBJECT, SUBJECT, type SignInEmail } from "./emails/sign-in";
 
 const FROM = "Blank <sign-in@blankinterfaces.com>";
 
-/** The email with its link, as HTML and plain text. */
-export async function renderSignIn(url: string, joining = false) {
-  const email = SignIn({ url, joining });
+/** The email with its code or its link, as HTML and plain text. */
+export async function renderSignIn(what: SignInEmail) {
+  const email = SignIn(what);
   const [html, text] = await Promise.all([render(email), render(email, { plainText: true, htmlToTextOptions: { selectors: plainTextSelectors } })]);
   return { html, text };
 }
 
 /**
- * Send the link through Resend. Without RESEND_API_KEY in development it prints the link to the server
+ * Send the code or the link through Resend. Without RESEND_API_KEY in development it prints it to the server
  * log instead, so a local sign-in needs no email.
  */
-export const sendSignInLink = (mailer: Mailer["Service"]) => (email: string, url: string, joining = false) =>
+const sendSignIn = (mailer: Mailer["Service"], email: string, what: SignInEmail) =>
   Effect.runPromise(
     Effect.gen(function* () {
-      if (!mailer.configured && process.env.NODE_ENV !== "production") return yield* Effect.log(`sign-in link for ${email}: ${url}`);
-      const { html, text } = yield* Effect.promise(() => renderSignIn(url, joining));
-      yield* mailer.send({ from: FROM, to: [email], subject: joining ? JOIN_SUBJECT : SUBJECT, html, text }, crypto.randomUUID());
+      if (!mailer.configured && process.env.NODE_ENV !== "production") return yield* Effect.log(what.code ? `sign-in code for ${email}: ${what.code}` : `sign-in link for ${email}: ${what.url}`);
+      const { html, text } = yield* Effect.promise(() => renderSignIn(what));
+      yield* mailer.send({ from: FROM, to: [email], subject: what.code ? codeSubject(what.code) : what.joining ? JOIN_SUBJECT : SUBJECT, html, text }, crypto.randomUUID());
     }).pipe(Effect.catchTag("MailFailed", (e: MailFailed) => Effect.die(new Error(e.message)))),
   );
 
@@ -54,11 +55,11 @@ export const getAuth = (): Promise<Auth> =>
       const mailer = yield* Mailer;
       const secret = process.env.BETTER_AUTH_SECRET;
       if (!secret) return yield* Effect.die(new Error("BETTER_AUTH_SECRET is not set"));
-      return makeAuth({ db: db.drizzle, sendLink: sendSignInLink(mailer), secret, github: githubApp(), ...authOrigins() });
+      return makeAuth({ db: db.drizzle, sendLink: (email, url, joining) => sendSignIn(mailer, email, { url, joining }), sendCode: (email, code) => sendSignIn(mailer, email, { code }), secret, github: githubApp(), ...authOrigins() });
     }),
   ));
 
-export type SignedIn = { id: string; name: string; initials: string };
+export type SignedIn = { id: string; name: string; initials: string } & Access;
 
 /** Who is signed in: a crew member, or a client and the projects shared with them (newest share first). */
 export type Viewer = ({ kind: "crew" } & SignedIn) | { kind: "client"; email: string; name: string; initials: string; projectIds: string[] };
@@ -72,7 +73,7 @@ export const currentViewer = cache(async (): Promise<Viewer | null> => {
   if (!hasDatabase()) {
     if (process.env.NODE_ENV === "production") return null;
     const me = fixtureCrew.find((c) => c.id === currentCrewId);
-    return me ? { kind: "crew", ...me } : null;
+    return me ? { kind: "crew", ...me, role: "admin", can: [] } : null;
   }
   const session = await (await getAuth()).api.getSession({ headers: requestHeaders });
   if (!session) return null;
@@ -83,7 +84,7 @@ export const currentViewer = cache(async (): Promise<Viewer | null> => {
       return yield* Effect.promise(async (): Promise<Viewer | null> => {
         const who = await whoIs(db.drizzle, email);
         if (!who) return null;
-        if (who.kind === "crew") return { kind: "crew", id: who.member.id, name: who.member.name, initials: who.member.initials };
+        if (who.kind === "crew") return { kind: "crew", id: who.member.id, name: who.member.name, initials: who.member.initials, role: who.member.role, can: who.member.can };
         return { kind: "client", email: email.toLowerCase(), name: who.name, initials: initials(who.name), projectIds: who.projectIds };
       });
     }),
@@ -93,7 +94,7 @@ export const currentViewer = cache(async (): Promise<Viewer | null> => {
 /** The crew member signed in on this request, or null (a client counts as null). */
 export async function currentCrew(): Promise<SignedIn | null> {
   const me = await currentViewer();
-  return me?.kind === "crew" ? { id: me.id, name: me.name, initials: me.initials } : null;
+  return me?.kind === "crew" ? me : null;
 }
 
 /** The signed-in crew member; a client goes to their own pages (/c), anyone else to /sign-in. */
@@ -101,7 +102,25 @@ export async function requireCrew(): Promise<SignedIn> {
   const me = await currentViewer();
   if (!me) redirect("/sign-in");
   if (me.kind === "client") redirect("/c");
-  return { id: me.id, name: me.name, initials: me.initials };
+  return me;
+}
+
+/** The signed-in crew member when they may do `what` (lib/crew/access.ts), or null. Every /admin write asks this first. */
+export async function allowed(what: Ability | "people"): Promise<SignedIn | null> {
+  const me = await requireCrew();
+  return may(me, what) ? me : null;
+}
+
+/** The same for what puts a price in front of a client, a proposal or an invoice: it takes both. */
+export async function allowedToSend(): Promise<SignedIn | null> {
+  return (await allowed("money")) ? allowed("clients") : null;
+}
+
+/** For a page or a file that is prices from end to end: not found for crew who may not see them. */
+export async function requirePrices(): Promise<SignedIn> {
+  const me = await requireCrew();
+  if (!may(me, "money")) notFound();
+  return me;
 }
 
 /** Whoever is signed in, crew or client, for /c; signed out goes to /sign-in and comes back to `next`. */

@@ -40,7 +40,7 @@ describe("client sign-in and /c", () => {
   before(async () => {
     h = await startHarness();
     db = await h.db();
-    auth = makeAuth({ db, secret: "a-test-secret-that-is-long-enough-123", baseURL: BASE, log: () => {}, sendLink: async (email, url) => void links.push({ email, url }) });
+    auth = makeAuth({ db, secret: "a-test-secret-that-is-long-enough-123", sendCode: async () => {}, baseURL: BASE, log: () => {}, sendLink: async (email, url) => void links.push({ email, url }) });
     saanvi = (await request("visit-portal-0001", meera, "Saanvi Textiles", "A B2B portal for our wholesale buyers")).projectId;
     other = (await request("visit-portal-0002", "someone@else.test", "Elsewhere", "A shop")).projectId;
   });

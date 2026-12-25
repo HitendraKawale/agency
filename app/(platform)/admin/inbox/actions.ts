@@ -4,10 +4,10 @@
 // project's owner. They answer with a result the page can act on, never a throw (lib/server/saved.ts).
 import { Effect, Schema } from "effect";
 import { revalidatePath } from "next/cache";
-import { requireCrew } from "@/lib/auth/server";
+import { allowed, requireCrew } from "@/lib/auth/server";
 import { addNote, replyToClient, retryReply, setSpam, undoReply } from "@/lib/inbox/write";
 import { hasDatabase, run } from "@/lib/server/runtime";
-import { notSaved, saved, type Saved } from "@/lib/server/saved";
+import { NOT_YOURS, notSaved, saved, type Saved } from "@/lib/server/saved";
 
 const fresh = <A>(result: A): A => {
   revalidatePath("/admin", "layout");
@@ -17,7 +17,8 @@ const fresh = <A>(result: A): A => {
 const Reply = Schema.Struct({ projectId: Schema.String, body: Schema.String, after: Schema.NullOr(Schema.Number) });
 
 export async function replyAction(input: unknown): Promise<Saved<{ messageId: number }>> {
-  const by = await requireCrew();
+  const by = await allowed("clients");
+  if (!by) return notSaved(NOT_YOURS);
   const decoded = Schema.decodeUnknownExit(Reply)(input);
   if (!hasDatabase() || decoded._tag === "Failure") return notSaved("Didn't send. Try again.");
   const reply = replyToClient({ ...decoded.value, by }).pipe(Effect.map(({ messageId }) => ({ messageId })));
@@ -27,7 +28,8 @@ export async function replyAction(input: unknown): Promise<Saved<{ messageId: nu
 const One = Schema.Struct({ messageId: Schema.Number });
 
 export async function undoReplyAction(input: unknown): Promise<Saved<{ body: string }>> {
-  const by = await requireCrew();
+  const by = await allowed("clients");
+  if (!by) return notSaved(NOT_YOURS);
   const decoded = Schema.decodeUnknownExit(One)(input);
   if (!hasDatabase() || decoded._tag === "Failure") return notSaved();
   const undo = undoReply({ ...decoded.value, by }).pipe(Effect.map(({ body }) => ({ body })));
@@ -35,7 +37,8 @@ export async function undoReplyAction(input: unknown): Promise<Saved<{ body: str
 }
 
 export async function retryReplyAction(input: unknown): Promise<Saved> {
-  const by = await requireCrew();
+  const by = await allowed("clients");
+  if (!by) return notSaved(NOT_YOURS);
   const decoded = Schema.decodeUnknownExit(One)(input);
   if (!hasDatabase() || decoded._tag === "Failure") return notSaved("Didn't send. Try again.");
   return fresh(await run(saved(retryReply({ ...decoded.value, by }).pipe(Effect.as({})), { refused: "Didn't send. Try again." })));
@@ -53,7 +56,8 @@ export async function noteAction(input: unknown): Promise<Saved> {
 const Spam = Schema.Struct({ requestId: Schema.Number, spam: Schema.Boolean });
 
 export async function spamAction(input: unknown): Promise<Saved> {
-  const by = await requireCrew();
+  const by = await allowed("clients");
+  if (!by) return notSaved(NOT_YOURS);
   const decoded = Schema.decodeUnknownExit(Spam)(input);
   if (!hasDatabase() || decoded._tag === "Failure") return notSaved();
   return fresh(await run(saved(setSpam({ ...decoded.value, by }).pipe(Effect.as({})))));
