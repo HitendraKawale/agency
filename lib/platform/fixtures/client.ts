@@ -3,13 +3,13 @@
 // already knows. Dates are offsets from today, like the Pipeline fixture, so "overdue 2 days" stays true.
 import { addDays, daysBetween, formatRupees, shortDate } from "@/lib/platform/format";
 import type { ClientOverview } from "@/lib/platform/client";
-import { issuer, lumenMoney } from "@/lib/platform/fixtures/invoices";
+import { slugOf } from "@/lib/invoices/number";
+import { lumenMoney } from "@/lib/platform/fixtures/invoices";
 import { inactivity, lifecycleFromStep } from "@/lib/platform/lifecycle";
 import { moneySummary } from "@/lib/platform/money";
 import { emptyScope, nonNegotiables, services, tailor, type ScopeItem } from "@/lib/platform/scope";
 
 import type { PipelineRow } from "@/lib/platform/pipeline";
-import { invoiceSlug } from "@/lib/platform/invoice";
 
 const byId = (list: readonly ScopeItem[], id: string): ScopeItem => {
   const item = list.find((i) => i.id === id);
@@ -23,7 +23,7 @@ function lumen(todayIso: string): ClientOverview {
   const invoiceDue = on(-2);
   const overdue = daysBetween(invoiceDue, todayIso);
   const money = lumenMoney(todayIso);
-  const summary = moneySummary(money, issuer, todayIso);
+  const summary = moneySummary(money, todayIso);
   return {
     headline: "Booking site and patient app",
     shortName: "Lumen",
@@ -186,7 +186,7 @@ function lumen(todayIso: string): ClientOverview {
           glyph: "overdue",
           title: "Invoice for phase 2",
           body: `${formatRupees(19_352_000)} including GST. It was due on ${day(-2)}.`,
-          action: { label: `Pay ${formatRupees(19_352_000)}`, href: `invoices/${invoiceSlug("INV-25-26/014")}`, external: true },
+          action: { label: `Pay ${formatRupees(19_352_000)}`, href: `invoices/${slugOf("INV-25-26/014")}`, external: true },
         },
         {
           id: "hindi",

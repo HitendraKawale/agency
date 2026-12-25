@@ -365,7 +365,7 @@ function Price({ p }: { p: ProposalPdf }) {
       )}
       <View wrap={false} style={[s.row, { marginTop: px(36) }]}>
         <Text style={[s.tx, s.sb, s.g, { width: px(278) }]}>How to pay</Text>
-        <Text style={[s.tx, s.main]}>UPI or NEFT. If you deduct TDS, pay the rest and we match it against Form 26AS.</Text>
+        <Text style={[s.tx, s.main]}>UPI or NEFT. If you deduct TDS, pay the rest and send us your TDS certificate.</Text>
       </View>
     </Sheet>
   );

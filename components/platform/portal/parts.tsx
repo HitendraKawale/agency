@@ -38,7 +38,8 @@ export function SubHeader({ back, href, client, title, children }: { back: strin
           {back}
         </Link>
       </header>
-      <p className="pf-c-client">{client}</p>
+      {/* a project without a name of its own has its client's */}
+      {client !== back && <p className="pf-c-client">{client}</p>}
       <h1 className="pf-c-title">{title}</h1>
       {children}
     </>

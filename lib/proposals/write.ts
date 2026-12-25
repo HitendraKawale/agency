@@ -6,7 +6,8 @@
 // project's contact, signed in with that address, and only while the project is shared and open.
 import { and, desc, eq, sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { acceptance, activity, audit, client, crew, message, project, proposal, proposalVersion } from "@/lib/db/schema";
+import { acceptance, activity, audit, billing, client, crew, message, project, proposal, proposalVersion } from "@/lib/db/schema";
+import { firstDraft } from "@/lib/invoices/draft";
 import { enqueue, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { addDays, firstName, formatRupees, istDate } from "@/lib/platform/format";
 import type { Editor } from "@/lib/projects/edit";
@@ -201,7 +202,10 @@ export const askAbout = Effect.fn("askAbout")(function* (input: { projectId: str
 export const SIGNATURE = /^M[\d.]+ [\d.]+(?: ?[ML][\d.]+ [\d.]+)+$/;
 export const MAX_SIGNATURE = 40_000;
 
-/** The client signs version `version` at the price they picked. It locks everything: no draft, no other version, no second signature. */
+/**
+ * The client signs version `version` at the price they picked. It locks everything: no draft, no other version, no second
+ * signature. Their first payment becomes a draft invoice, made out to the company they signed for, for the crew to issue.
+ */
 export const acceptProposal = Effect.fn("acceptProposal")(function* (input: {
   projectId: string;
   email: string;
@@ -245,6 +249,8 @@ export const acceptProposal = Effect.fn("acceptProposal")(function* (input: {
       text: `${firstName(signerName)} accepted version ${version}, ${formatRupees(pricePaise)}${plan === "monthly" ? " a month" : ""}`,
       at: now,
     });
+    await tx.insert(billing).values({ clientId: p.clientId, name: company, updatedAt: now }).onConflictDoNothing();
+    await firstDraft(tx, projectId, now);
     return { kind: "done" };
   });
 });

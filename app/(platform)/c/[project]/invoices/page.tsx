@@ -1,59 +1,63 @@
 import { notFound } from "next/navigation";
+import { ButtonLink } from "@/components/platform/button";
 import { SegmentGauge } from "@/components/platform/charts";
-import { InvoiceAddress, PortalAction } from "@/components/platform/portal/actions";
+import { CopyRow, InvoiceAddress } from "@/components/platform/portal/actions";
 import { LinkRow, SubHeader } from "@/components/platform/portal/parts";
 import { PropRow } from "@/components/platform/primitives";
 import { WaitingCard } from "@/components/platform/project";
 import { StatusGlyph } from "@/components/platform/status-glyph";
-import { issuer } from "@/lib/platform/fixtures/invoices";
-import { clientProject } from "@/lib/platform/fixtures/portal";
-import { formatRupees, shortDate } from "@/lib/platform/format";
-import { invoiceSlug, invoiceStatus, invoiceTotals, professionalTds } from "@/lib/platform/invoice";
-import { moneySummary, withTax } from "@/lib/platform/money";
+import { clientLabel, dateOf, payLine, stateGlyph } from "@/lib/invoices/list";
+import { slugOf } from "@/lib/invoices/number";
+import { isUnpaid } from "@/lib/invoices/status";
+import { totalsOf } from "@/lib/invoices/totals";
+import { formatRupees } from "@/lib/platform/format";
+import { portalFixtures } from "@/lib/platform/gate";
+import { clientBooks } from "@/lib/server/invoices";
+import { openProject } from "@/lib/server/portal";
 
 type Props = { params: Promise<{ project: string }>; searchParams: Promise<{ today?: string }> };
 
 export const metadata = { title: "Invoices" };
 
 /**
- * The client's Invoices page (C5): how much is paid, the invoice that is due with its Pay button (which opens the
- * PDF with the bank and UPI details), every invoice as a PDF, and where invoices are sent.
+ * The client's Invoices page (C5): how much is paid, what is due with the details a transfer needs, every invoice and
+ * credit note as a PDF, and where they are sent. Only what has been issued to them: a draft doesn't show, and the payment
+ * it bills is still to come.
  */
 export default async function Invoices({ params, searchParams }: Props) {
-  const [{ project }, { today }] = await Promise.all([params, searchParams]);
-  const found = clientProject(project, today);
-  if (!found?.overview.money) notFound();
-  const { row, overview, todayIso } = found;
-  const money = found.overview.money;
-  const q = today ? `?today=${today}` : "";
-  const pdf = (number: string) => `/c/${row.id}/invoices/${invoiceSlug(number)}${q}`;
-  const s = moneySummary(money, issuer, todayIso);
-  const unpaid = money.invoices.filter((i) => !i.paid);
-  const all = [...money.invoices].sort((a, b) => b.issuedIso.localeCompare(a.issuedIso));
-  const next = money.toInvoice[0];
+  const [{ project: id }, { today }] = await Promise.all([params, searchParams]);
+  const fixtures = portalFixtures(today);
+  const viewer = fixtures ? null : (await openProject(id, "/invoices")).viewer;
+  const books = await clientBooks(id, today);
+  if (!books) notFound();
+  const { invoices, toCome, project, billing } = books;
+  const q = today && fixtures ? `?today=${today}` : "";
+  const pdf = (number: string) => `/c/${id}/invoices/${slugOf(number)}${q}`;
+  const totals = totalsOf(invoices, toCome);
+  const unpaid = invoices.filter((i) => isUnpaid(i.state)).sort((a, b) => (a.dueIso ?? "").localeCompare(b.dueIso ?? ""));
 
   return (
     <main className="pf-c-page">
-      <SubHeader back={overview.headline} href={`/c/${row.id}${q}`} client={row.name} title="Invoices" />
+      <SubHeader back={project.name} href={`/c/${id}${q}`} client={project.clientName} title="Invoices" />
 
-      <div className="pf-c-gauge">
-        <SegmentGauge part={s.paidPaise} whole={s.totalPaise} label="paid" title={`${formatRupees(s.paidPaise)} paid of ${formatRupees(s.totalPaise)}`} />
-      </div>
+      {totals.totalPaise > 0 && (
+        <div className="pf-c-gauge">
+          <SegmentGauge part={totals.paidPaise} whole={totals.totalPaise} label="paid" title={`${formatRupees(totals.paidPaise)} paid of ${formatRupees(totals.totalPaise)}`} />
+        </div>
+      )}
       <div className="pf-c-figs pf-money-figs">
-        <PropRow label="Paid">
-          <span className="mono">{formatRupees(s.paidPaise)}</span>
-          <span className="dim">of {formatRupees(s.totalPaise)}</span>
-        </PropRow>
-        {next && (
-          <PropRow label="To come">
-            <span className="mono">{formatRupees(withTax(next.amountPaise, money.profile, issuer, next.whenIso))}</span>
-            <span className="dim">
-              {/* the client's word for go-live is launch */}
-              {next.when ? `${next.when.replace("go-live", "launch")}, ` : ""}
-              {shortDate(next.whenIso)}
-            </span>
+        {totals.totalPaise > 0 && (
+          <PropRow label="Paid">
+            <span className="mono">{formatRupees(totals.paidPaise)}</span>
+            <span className="dim">of {formatRupees(totals.totalPaise)}</span>
           </PropRow>
         )}
+        {toCome.map((b) => (
+          <PropRow key={b.paymentId} label="To come">
+            <span className="mono">{formatRupees(b.amountPaise)}</span>
+            <span className="dim">{b.label}</span>
+          </PropRow>
+        ))}
       </div>
 
       {unpaid.length > 0 && (
@@ -62,18 +66,24 @@ export default async function Invoices({ params, searchParams }: Props) {
             Due now <span>{unpaid.length}</span>
           </h2>
           <div className="pf-c-cards">
-            {unpaid.map((inv) => {
-              const t = invoiceTotals(inv, money.profile, issuer);
-              const overdue = invoiceStatus(inv, todayIso) === "overdue";
-              const tds = t.tds ? ` If you deduct TDS, it is ${formatRupees(t.tds.paise)}, ${professionalTds}% of the fee before GST.` : "";
+            {unpaid.map((i) => {
+              const { payTo } = i.facts;
+              const details = { Name: payTo.accountName, Account: payTo.account, IFSC: payTo.ifsc, UPI: payTo.upi, Reference: i.number ?? "" };
               return (
                 <WaitingCard
-                  key={inv.number}
+                  key={i.id}
                   tone="client"
-                  glyph={overdue ? "overdue" : "issued"}
-                  title={inv.phase ? `Invoice for phase ${inv.phase}` : `Invoice for ${inv.title}`}
-                  body={`${formatRupees(t.totalPaise)} including GST. ${overdue ? "It was due on" : "It is due on"} ${shortDate(inv.dueIso)}.${tds}`}
-                  action={<PortalAction label={`Pay ${formatRupees(t.totalPaise)}`} primary href={pdf(inv.number)} external />}
+                  glyph={stateGlyph[i.state]}
+                  title={clientLabel(i)}
+                  body={`${payLine(i)} Pay by bank transfer${payTo.upi ? " or UPI" : ""}, with the invoice number as the reference.`}
+                  action={
+                    <div className="pf-c-pay">
+                      <dl>{Object.entries(details).map(([label, value]) => value && <CopyRow key={label} label={label} value={value} />)}</dl>
+                      <ButtonLink size="md" tone="primary" href={pdf(i.number ?? "")} target="_blank" prefetch={false}>
+                        Open invoice
+                      </ButtonLink>
+                    </div>
+                  }
                 />
               );
             })}
@@ -83,31 +93,20 @@ export default async function Invoices({ params, searchParams }: Props) {
 
       <section className="pf-c-section pf-c-sub" aria-label="All invoices">
         <h2 className="pf-c-h">
-          All invoices <span>{all.length}</span>
+          All invoices {invoices.length > 0 && <span>{invoices.length}</span>}
         </h2>
+        {invoices.length === 0 && <p className="pf-c-text">Nothing invoiced yet. We email each one to you, and it shows here too.</p>}
         <nav className="pf-c-list">
-          {all.map((inv) => {
-            const status = invoiceStatus(inv, todayIso);
-            return (
-              <LinkRow
-                key={inv.number}
-                href={pdf(inv.number)}
-                external
-                lead={<StatusGlyph state={status} />}
-                label={inv.phase ? `Phase ${inv.phase}, ${inv.title}` : inv.title}
-                meta={inv.paid ? `Paid ${shortDate(inv.paid.onIso)}` : `Due ${shortDate(inv.dueIso)}`}
-              />
-            );
-          })}
+          {invoices.map((i) => (
+            <LinkRow key={i.id} href={pdf(i.number ?? "")} external lead={<StatusGlyph state={stateGlyph[i.state]} />} label={clientLabel(i)} meta={isUnpaid(i.state) ? `Due ${dateOf(i)}` : i.kind === "invoice" && i.state === "credited" ? "Credited" : dateOf(i)} />
+          ))}
         </nav>
       </section>
 
-      {money.profile.email && (
-        <section className="pf-c-section pf-c-sub" aria-label="Where invoices go">
-          <h2 className="pf-c-h">Where invoices go</h2>
-          <InvoiceAddress email={money.profile.email} bounced={Boolean(money.profile.emailBounced)} />
-        </section>
-      )}
+      <section className="pf-c-section pf-c-sub" aria-label="Where invoices go">
+        <h2 className="pf-c-h">Where invoices go</h2>
+        <InvoiceAddress projectId={id} email={billing.email} contactEmail={project.contactEmail} canChange={viewer?.kind === "client"} />
+      </section>
     </main>
   );
 }

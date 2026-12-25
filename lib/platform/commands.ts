@@ -1,7 +1,7 @@
 // The command menu (Cmd K, the Doop frame "A4 Command menu"). Every command has a group, a label, a dim second
 // fact, a lead and the keys that do the same thing. Global commands (go to a page, open a client, open an
-// invoice) are built on the server from the fixtures; the page you are on adds its own group on top, and runs
-// those itself. Search is plain: every word you type must appear in the label, the second fact or the
+// invoice) are built on the server (lib/platform/fixtures/commands.ts); the page you are on adds its own group on
+// top, and runs those itself. Search is plain: every word you type must appear in the label, the second fact or the
 // command's keywords, and labels that start with what you typed come first.
 import type { IconName } from "@/components/platform/icon";
 import type { GlyphState } from "@/components/platform/status-glyph";

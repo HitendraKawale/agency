@@ -1,9 +1,10 @@
 // "Your proposal is ready" (lib/jobs/proposal.ts sends it), drawn as the Doop frame "E2 Proposal sent": the note from
 // whoever sent it, the dates, the price and one button. Black on white like the other emails.
 import { Fragment } from "react";
-import { Body, Button, Column, Container, Head, Heading, Html, Img, Preview, Row, Section, Text } from "react-email";
+import { Body, Button, Container, Head, Heading, Html, Img, Preview, Section, Text } from "react-email";
 import { firstName, formatRupees, shortDate } from "@/lib/platform/format";
 import { paymentLabel, rangeLabel, span, total, type Content } from "@/lib/proposals/content";
+import { Fact, font, grey, small } from "./parts";
 
 export type ProposalEmailProps = {
   number: string;
@@ -18,27 +19,10 @@ export type ProposalEmailProps = {
   url: string;
 };
 
-const font = '-apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif';
-const grey = "#6b6b6b";
-const small = { margin: 0, fontSize: 14, lineHeight: "20px", color: grey } as const;
-
 export const subjectOf = ({ number, version, clientName }: Pick<ProposalEmailProps, "number" | "version" | "clientName">) =>
   version === 1 ? `Proposal ${number} for ${clientName}` : `Proposal ${number} for ${clientName}, version ${version}`;
 
 const withYear = (iso: string) => `${shortDate(iso)} ${iso.slice(0, 4)}`;
-
-/** One fact, its name on the left and its value on the right. */
-function Fact({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
-  const cell = { padding: "5px 0", fontSize: 15, lineHeight: "22px", verticalAlign: "top" } as const;
-  return (
-    <Row>
-      <Column style={{ ...cell, color: strong ? "#000000" : grey, fontWeight: strong ? 600 : 400 }}>{label}</Column>
-      <Column align="right" style={{ ...cell, fontWeight: strong ? 600 : 400 }}>
-        {value}
-      </Column>
-    </Row>
-  );
-}
 
 export default function ProposalEmail(p: ProposalEmailProps) {
   const { content: c } = p;
@@ -73,7 +57,7 @@ export default function ProposalEmail(p: ProposalEmailProps) {
             ))}
           </Section>
           <Section style={{ marginTop: 16 }}>
-            <Fact label="Price" value={price} strong />
+            <Fact label="Price" value={price} tone="total" />
             {c.monthly && <Fact label="Or by the month" value={`${formatRupees(c.monthly.pricePaise)} for ${c.monthly.days} days a month`} />}
             {c.validUntilIso && <Fact label="Valid until" value={withYear(c.validUntilIso)} />}
           </Section>

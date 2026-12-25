@@ -1,11 +1,14 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
 import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
 import { ClientViewProp, ContactValue, shareAction, shareLabel } from "@/components/platform/client-share";
 import { ContactForm } from "@/components/platform/contact-form";
+import { NewInvoice } from "@/components/platform/invoice/new-invoice";
+import { PayerForm } from "@/components/platform/invoice/payer-form";
 import { pfPortal } from "@/components/platform/fonts";
 import { ActivityItem, Avatar, Chip, Kbd, PropRow } from "@/components/platform/primitives";
 import { ClientHead } from "@/components/platform/client/client-head";
@@ -16,10 +19,11 @@ import { ScopeView } from "@/components/platform/scope-view";
 import { LifecycleStep, PhaseRow, UpdateComposer, WaitingCard } from "@/components/platform/project";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { health as healthWords, UpdatePost } from "@/components/platform/thread";
+import type { Billing, ProjectToBill } from "@/lib/invoices/load";
+import { owed } from "@/lib/invoices/status";
 import type { ClientOverview, ClientTab, ProjectUpdate, WaitingAction, WaitingItem } from "@/lib/platform/client";
 import { acknowledge } from "@/lib/platform/fake-server";
 import type { Command } from "@/lib/platform/commands";
-import { invoiceSlug, invoiceStatus, invoiceTotals, type Issuer } from "@/lib/platform/invoice";
 import { useRegisterPageCommands } from "@/lib/platform/page-commands";
 import { lifecyclePosition, lifecycleSteps } from "@/lib/platform/lifecycle";
 import { toggleFavorite, useFavorites } from "@/lib/platform/favorites";
@@ -36,7 +40,8 @@ type Props = {
   overview: ClientOverview;
   owner: Crew | undefined;
   me: Crew | undefined;
-  issuer: Issuer;
+  /** what the Money tab can invoice, and who pays; null on the fixtures */
+  bill: { toBill: ProjectToBill; billing: Billing } | null;
   tab: ClientTab;
   todayIso: string;
   /** on Postgres: sharing with the client is saved (the Pipeline's edit, lib/projects/edit.ts); the fixtures are read-only */
@@ -49,7 +54,7 @@ type Props = {
  * activity; the properties column carries the latest update and the timeline. On Postgres the More menu and
  * Cmd K share the project with its client in /c, shown at once and rolled back with a toast if refused.
  */
-export function ClientView({ row: served, overview, owner, me, issuer, tab, todayIso, live }: Props) {
+export function ClientView({ row: served, overview, owner, me, bill, tab, todayIso, live }: Props) {
   // the row with a share change on its way to the server already applied
   const [row, applyChange] = useOptimistic(served, (r, change: ProjectChange) => applyToRow(r, change, todayIso));
   const [, startTransition] = useTransition();
@@ -68,6 +73,11 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
   // the contact form, mounted anew each time so it starts from the contact as it is
   const [contact, setContact] = useState({ open: false, key: 0 });
   const editContact = () => setContact((c) => ({ open: true, key: c.key + 1 }));
+
+  const router = useRouter();
+  const [invoicing, setInvoicing] = useState(false);
+  const [payer, setPayer] = useState({ open: false, key: 0 });
+  const editPayer = () => setPayer((p) => ({ open: true, key: p.key + 1 }));
 
   const favorites = useFavorites();
   const favorite = favorites.some((f) => f.id === row.id);
@@ -138,9 +148,10 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
 
   // this page's group in the command menu (Cmd K), rebuilt only when what it says changes; its commands come
   // back as events and run here with the page's current state
-  const overdue = overview.money?.invoices.find((i) => invoiceStatus(i, todayIso) === "overdue");
-  const overdueTotal = overdue && overview.money ? invoiceTotals(overdue, overview.money.profile, issuer).totalPaise : 0;
-  const overdueDays = overdue ? daysBetween(overdue.dueIso, todayIso) : 0;
+  const overdue = overview.money?.invoices.find((i) => i.state === "overdue");
+  const overdueTotal = overdue ? owed(overdue) : 0;
+  const overdueDays = overdue?.dueIso ? daysBetween(overdue.dueIso, todayIso) : 0;
+  const canBill = bill !== null;
   const pageCommands = useMemo(() => {
     const group = row.name;
     const commands: Command[] = [
@@ -172,8 +183,12 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
         label: `Open invoice ${overdue.number}`,
         sub: `${formatRupees(overdueTotal)}, overdue ${overdueDays} ${overdueDays === 1 ? "day" : "days"}`,
         lead: { kind: "icon", name: "invoice" },
-        run: { kind: "open", href: `/admin/clients/${row.id}/invoices/${invoiceSlug(overdue.number)}?today=${todayIso}` },
+        run: { kind: "go", href: `/admin/invoices/${overdue.id}` },
       });
+    }
+    if (canBill) {
+      commands.push({ id: "page-invoice-new", group, label: "New invoice", lead: { kind: "icon", name: "invoice" }, run: { kind: "page", id: "invoice" } });
+      commands.push({ id: "page-payer", group, label: "Who pays", sub: "The name, address and email on their invoices", lead: { kind: "icon", name: "user" }, run: { kind: "page", id: "payer" } });
     }
     if (shareKind) commands.push({ id: `page-${shareKind}`, group, label: shareLabel[shareKind], lead: { kind: "icon", name: "user" }, run: { kind: "page", id: shareKind } });
     if (live) commands.push({ id: "page-contact", group, label: "Edit contact", lead: { kind: "icon", name: "mail" }, run: { kind: "page", id: "contact" } });
@@ -185,13 +200,15 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
       keys: ["F"],
       run: { kind: "page", id: "favorite" },
     });
-    return { group, commands, hides: [`client-${row.id}`, ...(overdue ? [`invoice-${overdue.number}`] : [])] };
-  }, [row.id, row.name, draft.health, phase, waitingKey, agent.approveLabel, agent.waiting?.reviewer, overdue, overdueTotal, overdueDays, favorite, todayIso, shareKind, live]);
+    return { group, commands, hides: [`client-${row.id}`, ...(canBill ? ["new-invoice"] : []), ...(overdue ? [`invoice-${overdue.id}`] : [])] };
+  }, [row.id, row.name, draft.health, phase, waitingKey, agent.approveLabel, agent.waiting?.reviewer, overdue, overdueTotal, overdueDays, favorite, canBill, shareKind, live]);
   useRegisterPageCommands(pageCommands, (id) => {
     if (id === "post-update") write();
     else if (id === "approve" && waitingKey) agent.approve(waitingKey);
     else if (id === "favorite") pin();
     else if (id === "contact") editContact();
+    else if (id === "invoice") setInvoicing(true);
+    else if (id === "payer") editPayer();
     else if (id === "share" || id === "unshare") edit({ kind: id });
   });
 
@@ -294,7 +311,18 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
           </div>
         ) : tab === "money" ? (
           <div className="pf-client-body">
-            <MoneyView rowId={row.id} overview={overview} issuer={issuer} todayIso={todayIso} />
+            <MoneyView
+              overview={overview}
+              todayIso={todayIso}
+              actions={
+                canBill && (
+                  <>
+                    <Button onClick={editPayer}>Who pays</Button>
+                    <Button onClick={() => setInvoicing(true)}>New invoice</Button>
+                  </>
+                )
+              }
+            />
           </div>
         ) : null}
       </section>
@@ -384,6 +412,10 @@ export function ClientView({ row: served, overview, owner, me, issuer, tab, toda
         )}
       </aside>
       </SidePanel>
+      {bill && <NewInvoice projects={[bill.toBill]} open={invoicing} onOpenChange={setInvoicing} onMade={(id) => router.push(`/admin/invoices/${id}`)} />}
+      {bill && payer.key > 0 && (
+        <PayerForm key={payer.key} projectId={row.id} clientName={row.name} contactEmail={row.contact.email ?? ""} billing={bill.billing} open={payer.open} onOpenChange={(open) => setPayer((p) => ({ ...p, open }))} />
+      )}
       {contact.key > 0 && <ContactForm key={contact.key} row={row} open={contact.open} onOpenChange={(open) => setContact((c) => ({ ...c, open }))} />}
     </div>
   );

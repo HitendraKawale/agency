@@ -4,12 +4,13 @@ import { ClientView } from "@/components/platform/client/client-view";
 import { ProposalTab } from "@/components/platform/proposal/proposal-tab";
 import { parseClientTab } from "@/lib/platform/client";
 import { clientFixture } from "@/lib/platform/fixtures/client";
-import { issuer } from "@/lib/platform/fixtures/invoices";
+import { moneySummary, storedMoney } from "@/lib/platform/money";
 import { waitingOn } from "@/lib/platform/waiting";
 import { currentCrew, requireCrew } from "@/lib/auth/server";
 import { sections } from "@/lib/proposals/content";
 import { loadProposal } from "@/lib/proposals/load";
 import { inboxData } from "@/lib/server/inbox";
+import { projectBooks } from "@/lib/server/invoices";
 import { pipelineData } from "@/lib/server/pipeline";
 import { run } from "@/lib/server/runtime";
 
@@ -45,15 +46,25 @@ export default async function Client({ params, searchParams }: Props) {
     return <ProposalTab row={row} record={record} owner={owner} todayIso={data.todayIso} section={sections.find((s) => s.id === section)?.id ?? "intro"} />;
   }
   const drawn = clientFixture(row, data.todayIso);
-  // the fixtures' cards are drawn; a stored project's come from its Inbox item and whose move it is
-  const overview = data.live ? { ...drawn, ...waitingOn(row, (await inboxData()).items.find((i) => i.id === row.id)) } : drawn;
+  // the fixtures' cards and money are drawn; a stored project's come from its Inbox item, whose move it is and its invoices
+  const [inbox, books] = data.live ? await Promise.all([inboxData(), projectBooks(row.id)]) : [null, null];
+  const money = books && storedMoney(books.invoices, books.toBill.billables);
+  const totals = money?.invoices.length ? moneySummary(money, data.todayIso) : null;
+  const overview = data.live
+    ? {
+        ...drawn,
+        ...waitingOn(row, inbox?.items.find((i) => i.id === row.id), books?.invoices ?? [], data.todayIso),
+        money: money ?? undefined,
+        paid: totals ? { paidPaise: totals.paidPaise, totalPaise: totals.totalPaise } : undefined,
+      }
+    : drawn;
   return (
     <ClientView
       row={row}
       overview={overview}
       owner={owner}
       me={data.crew.find((c) => c.id === me.id)}
-      issuer={issuer}
+      bill={books && { toBill: books.toBill, billing: books.billing }}
       tab={tab}
       todayIso={data.todayIso}
       live={data.live}

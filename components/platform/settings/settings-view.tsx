@@ -11,6 +11,8 @@ import { useKey } from "@/components/platform/use-key";
 import { styleOf } from "@/lib/crew/pass";
 import { agoLabel, daysBetween, istDate } from "@/lib/platform/format";
 import type { CrewSettings, Invite, Member, MySignIn } from "@/lib/server/crew";
+import type { BusinessData } from "@/lib/server/invoices";
+import { BusinessSettings } from "./business-settings";
 import { InviteDialog } from "./invite-dialog";
 import { SignInSettings } from "./sign-in-settings";
 
@@ -19,8 +21,8 @@ const runsOut = (i: Invite, nowIso: string) => {
   return days <= 0 ? "Runs out today" : days === 1 ? "Runs out tomorrow" : `Runs out in ${days} days`;
 };
 
-/** Settings. The crew, and the invites still out; C or the button invites someone. */
-export function SettingsView({ members, invites: served, live, me, mine, github, inviting, nowIso }: CrewSettings & { mine: MySignIn | null; github: "linked" | "failed" | null; me: { id: string; name: string }; inviting: boolean; nowIso: string }) {
+/** Settings: the crew and the invites still out, how you sign in, and what our invoices say. C or the button invites someone. */
+export function SettingsView({ members, invites: served, live, me, mine, github, business, inviting, nowIso }: CrewSettings & { mine: MySignIn | null; /** null without a database */ business: BusinessData | null; github: "linked" | "failed" | null; me: { id: string; name: string }; inviting: boolean; nowIso: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(inviting);
   const button = useRef<HTMLButtonElement>(null);
@@ -96,6 +98,12 @@ export function SettingsView({ members, invites: served, live, me, mine, github,
           <div role="group" aria-label="How you sign in">
             <GroupHead label="How you sign in" />
             <SignInSettings mine={mine} github={github} />
+          </div>
+        )}
+        {business && (
+          <div role="group" aria-label="Business" id="business">
+            <GroupHead label="Business" />
+            <BusinessSettings business={business} />
           </div>
         )}
       </div>

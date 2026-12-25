@@ -1,7 +1,6 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useMemo, useOptimistic, useReducer, useRef, useState, useTransition, type ReactNode } from "react";
 import { noteAction, replyAction, retryReplyAction, spamAction, undoReplyAction } from "@/app/(platform)/admin/inbox/actions";
 import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
@@ -11,6 +10,7 @@ import { Avatar, Kbd, StateNotice } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { SidePanel } from "@/components/platform/side-panel";
 import { useIsPhone, useKey } from "@/components/platform/use-key";
+import { useRefresh } from "@/components/platform/use-refresh";
 import { Cursor, useSwap } from "@/components/platform/cursor";
 import { LinkTabs, SwitchTabs } from "@/components/platform/view-tabs";
 import { Composer, EventLine, Message, UpdatePost } from "@/components/platform/thread";
@@ -54,7 +54,6 @@ type Basis = "price" | "fix";
  * server (lib/platform/fake-server.ts) confirms them.
  */
 export function InboxView({ data: served, view, me, initialItem }: { data: InboxData; view: View; me: string; /** from ?item=, the item whose thread is open on arrival */ initialItem?: string }) {
-  const router = useRouter();
   const [local, commitLocal] = useReducer(applyToInbox, served);
   const [data, applyNow] = useOptimistic(served.live ? served : local, applyToInbox);
   const { items, crew } = data;
@@ -117,14 +116,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   }, [thread?.id, entryCount, threadOpen]);
 
   // a reply's email goes on the next minute's tick; look again until it says sent, or not sent
-  const waiting = served.live && served.threads.some((t) => t.entries.some((e) => e.kind === "message" && e.state === "sending"));
-  useEffect(() => {
-    if (!waiting) return;
-    const timer = setInterval(() => {
-      if (document.visibilityState === "visible") router.refresh();
-    }, 20_000);
-    return () => clearInterval(timer);
-  }, [waiting, router]);
+  useRefresh(served.live && served.threads.some((t) => t.entries.some((e) => e.kind === "message" && e.state === "sending")));
 
   /** Show `change` now and save it. The fixtures only wait their pretend round trip and keep it on this page. */
   const commit = (change: InboxChange, save: () => Promise<Saved>, onRefused?: () => void) =>

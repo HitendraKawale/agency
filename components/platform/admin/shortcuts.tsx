@@ -51,6 +51,15 @@ const columns: { title: string; keys: [string, ...string[]][] }[][] = [
       ],
     },
     {
+      title: "On invoices",
+      keys: [
+        ["New invoice", "C"],
+        ["Open", "↵"],
+        ["Record a payment", "P"],
+        ["Edit a draft", "E"],
+      ],
+    },
+    {
       title: "On a client",
       keys: [
         ["Post update", "U"],

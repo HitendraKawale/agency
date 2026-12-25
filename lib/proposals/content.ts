@@ -127,12 +127,15 @@ export const proposalPdfHref = (projectId: string, version: number) => `/c/${pro
 /** What the client agrees to pay in all: the fixed price, or the least a monthly plan comes to. */
 export const planTotal = (c: Content, plan: Plan): number => (plan === "monthly" && c.monthly ? c.monthly.pricePaise * c.monthly.months : total(c));
 
-/** "40% to start" and "30% at design sign-off", in the client's words. */
-export const paymentLabel = (p: Payment): string => {
+/** When a payment falls, inside a sentence: "to start", "at design sign-off". */
+export const whenLabel = (p: Payment): string => {
   const when = p.when.trim();
   const lower = when.charAt(0).toLowerCase() + when.slice(1);
-  return `${p.share}% ${/^(to|on|at|after|before|when)\b/i.test(when) ? lower : `at ${lower}`}`;
+  return /^(to|on|at|after|before|when)\b/i.test(when) ? lower : `at ${lower}`;
 };
+
+/** "40% to start" and "30% at design sign-off", in the client's words. */
+export const paymentLabel = (p: Payment): string => `${p.share}% ${whenLabel(p)}`;
 
 /** Minutes to read it, at 200 words a minute. */
 export function readingMinutes(c: Content): number {

@@ -125,7 +125,7 @@ function Terms({ projectId, number, content: c, untilIso, plan, onPlan, onContin
             <PaymentRows content={c} />
           )}
         </div>
-        <p className="pf-read-note">UPI or NEFT. If you deduct TDS, pay the rest and we match it against Form 26AS.</p>
+        <p className="pf-read-note">UPI or NEFT. If you deduct TDS, pay the rest and send us your TDS certificate.</p>
       </section>
 
       <section className="pf-c-section pf-accept-next">

@@ -25,8 +25,9 @@ const nextConfig: NextConfig = {
   },
   // the PDFs read their fonts, and the proposal its cover, from disk when they are drawn, so they ship with the routes
   outputFileTracingIncludes: {
-    "/admin/clients/[id]/invoices/[invoice]": ["./lib/platform/pdf/fonts/**"],
-    "/c/[project]/invoices/[invoice]": ["./lib/platform/pdf/fonts/**"],
+    // issuing and crediting are server actions of the invoice's page, so they draw there
+    "/admin/invoices/[id]": ["./lib/platform/pdf/fonts/**"],
+    "/admin/invoices/[id]/pdf": ["./lib/platform/pdf/fonts/**"],
     "/c/[project]/proposal/pdf": ["./lib/platform/pdf/fonts/**", "./lib/platform/pdf/proposal-cover.jpg"],
   },
   turbopack: {
