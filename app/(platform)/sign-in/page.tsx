@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { SignInForm } from "@/components/platform/sign-in/sign-in-form";
 import { currentViewer, githubApp } from "@/lib/auth/server";
 import { hasDatabase } from "@/lib/server/runtime";
-import { safeNext } from "./next";
+import { safeNext } from "@/lib/auth/next";
 
 export const metadata: Metadata = { title: "Sign in" };
 

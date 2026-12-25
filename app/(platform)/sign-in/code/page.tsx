@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { CodeForm } from "@/components/platform/sign-in/code-form";
 import { currentViewer } from "@/lib/auth/server";
-import { safeNext } from "../next";
+import { safeNext } from "@/lib/auth/next";
 
 export const metadata: Metadata = { title: "Enter your code" };
 
