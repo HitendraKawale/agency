@@ -10,8 +10,9 @@
 // It answers what is typed: the heat lights up with the name, the back carries the email, it shakes at a mistake
 // and spins when the pass is done. It can be grabbed, swung and thrown; a tap turns it over.
 import type * as Three from "three";
-import { PASS, passStyles, type PassStyle } from "@/lib/crew/pass";
+import { PASS, passStyles, sceneStyles, type PassStyle } from "@/lib/crew/pass";
 import { wordmark } from "@/lib/mark/wordmark";
+import { backMark } from "./cards/back";
 import { drawWords, family, FRONT, makeArt, readyWords, stillOf } from "./cards/front";
 import type { Art } from "./cards/gl";
 import { lifeOf, type PassDetails } from "./pass";
@@ -120,6 +121,7 @@ const CUT = 172 / PASS.height; // how far above the hands, on the front, the bac
 const LACQUER = /* glsl */ `
   uniform sampler2D uArt, uWords; // the picture, and the print over it with its alpha multiplied in
   uniform float uBack;
+  uniform float uCut; // the back of the Adam card: its red print is cut out of the black, and shows the picture
   uniform vec4 uLeg;
   centroid varying vec3 vAt, vN, vX, vLocal;
   varying vec2 vUv;
@@ -132,7 +134,7 @@ const LACQUER = /* glsl */ `
     vec3 print = texture2D(uArt, vUv).rgb * (1. - ink.a) + ink.rgb;
     // the back is black. What is printed there in red is cut out of it, and shows the front's picture behind
     vec3 cut = texture2D(uArt, vec2(vUv.x, vUv.y - ${CUT.toFixed(4)})).rgb * (ink.r - ink.g);
-    print = mix(print, vec3(${GROUND}) * (1. - ink.a) + ink.ggg + cut, uBack);
+    print = mix(print, vec3(${GROUND}) * (1. - ink.a) + mix(ink.rgb, ink.ggg + cut, uCut), uBack);
     print = mix(print / 12.92, pow((print + .055) / 1.055, vec3(2.4)), step(.04045, print));
     vec3 look = looking(vAt);
     float facing = clamp(-dot(look, n), 0., 1.);
@@ -341,6 +343,7 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
         uArt: art,
         uWords: { value: words },
         uBack: { value: mirrored ? 1 : 0 },
+        uCut: { value: 0 },
         uLeg: { value: new THREE.Vector4(s * legX, legTop, s * legX * 0.55, CARD.h / 2 - SLOT.top - 0.01) },
       },
       vertexShader: VERTEX.replace("varying vec2 vUv;", "varying vec2 vUv;\ncentroid varying float vOut;").replace("vUv = uv;", "vUv = uv;\nvOut = normal.z;"),
@@ -586,8 +589,12 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
     hand = { id: e.pointerId, dx: mass.at.x - spot.x, dy: mass.at.y - spot.y, x: e.clientX, y: e.clientY, moved: false, twist: spot.x - mass.at.x };
     canvas.style.cursor = "grabbing";
   };
+  // a card whose picture is a scene looks where the pointer is on its face
+  const seek = (at: { x: number; y: number } | null) => picture?.point?.(at);
   const move = (e: PointerEvent) => {
     if (!aim(e)) return;
+    const face = ray.intersectObject(frontMesh, false)[0]?.uv;
+    seek(face ? { x: face.x * 2 - 1, y: face.y * 2 - 1 } : null);
     if (!hand) {
       canvas.style.cursor = over() ? "grab" : "";
       return;
@@ -602,6 +609,8 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
   };
   canvas.addEventListener("pointerdown", down);
   canvas.addEventListener("pointermove", move);
+  const leave = () => seek(null);
+  canvas.addEventListener("pointerleave", leave);
   canvas.addEventListener("pointerup", up);
   canvas.addEventListener("pointercancel", up);
 
@@ -763,6 +772,19 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
   let drawnAt = { ms: 0, tilt: 0 };
   let paintedAt = 0;
   let clock = 0; // the pictures' own time, in seconds. It stops when the page does, so they carry on from where they were
+  // which way is down on the card's face, as the card feels it: the world's gravity less the card's own acceleration, turned
+  // into the card's plane. A scene card's letters fall that way, so they slide when it swings and jump when it is shaken
+  const felt = { v: new THREE.Vector3(), was: new THREE.Vector3(), a: new THREE.Vector3(), g: new THREE.Vector3(), q: new THREE.Quaternion(), ms: -1 };
+  const downOnCard = (ms: number) => {
+    const dt = felt.ms < 0 ? 1 / 60 : Math.max(1, ms - felt.ms) / 1000;
+    felt.ms = ms;
+    felt.v.copy(mass.at).sub(mass.was).divideScalar(STEP);
+    felt.a.lerp(felt.g.copy(felt.v).sub(felt.was).divideScalar(dt), 0.35);
+    felt.was.copy(felt.v);
+    felt.g.set(0, GRAVITY, 0).sub(felt.a).applyQuaternion(felt.q.copy(body.quaternion).invert()).divideScalar(-GRAVITY);
+    const most = 3 / Math.max(3, Math.hypot(felt.g.x, felt.g.y));
+    return { x: felt.g.x * most, y: felt.g.y * most };
+  };
   /** Draw the front's picture again if it has moved. Before the badge itself, each frame, in the same context: nothing is copied. */
   const paint = (ms: number) => {
     clock += Math.min(0.05, Math.max(0, ms - paintedAt) / 1000);
@@ -776,7 +798,7 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
     fill += (goal - fill) * (1 - Math.exp(-Math.min(100, ms - drawnAt.ms) / 110));
     if (Math.abs(goal - fill) < 0.004) fill = goal;
     const into = shown.style === "black" ? large : living;
-    wants = expose(into, picture, { fill, time: clock, tilt, still: false });
+    wants = expose(into, picture, { fill, time: clock, tilt, still: false, down: downOnCard(ms) });
     art.value = into.texture;
     drawnAt = { ms, tilt };
   };
@@ -801,7 +823,7 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
     shown = f;
     wants = true;
     // a side is printed again only when what it says has changed
-    const [front$, back$] = [JSON.stringify([f.style, words]), JSON.stringify([f.style === "adam", f.email.trim(), f.back])];
+    const [front$, back$] = [JSON.stringify([f.style, words]), JSON.stringify([f.style, f.email.trim(), f.back])];
     const a = front.ctx;
     if (a && printed.front !== front$) {
       printed.front = front$;
@@ -816,13 +838,8 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
       b.setTransform(TEX, 0, 0, TEX, 0, 0);
       b.clearRect(0, 0, PASS.width, PASS.height);
       b.globalAlpha = 1;
-      // on the Adam card it is the other way round from the front: the colour is in the letters
-      b.fillStyle = f.style === "adam" ? "#f00" : "#fff";
-      b.save();
-      b.translate(18, 46);
-      b.scale(264 / wordmark.width, 264 / wordmark.width);
-      b.fill(new Path2D(wordmark.path), "evenodd");
-      b.restore();
+      (backMesh.material as Three.ShaderMaterial).uniforms.uCut!.value = f.style === "adam" ? 1 : 0;
+      backMark(b, f.style, TEX);
       b.fillStyle = "#fff";
       b.textAlign = "left";
       const mail = f.email.trim() || "Your email";
@@ -844,9 +861,10 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
   sized.observe(slot);
   layout();
   frame = requestAnimationFrame(tick);
-  // the other cards are made ready once this one has settled, one after another, so picking one costs nothing
+  // the other cards are made ready once this one has settled, one after another, so picking one costs nothing; a scene card
+  // is a whole scene to keep running, so it is made only when it is picked
   const later = setTimeout(async () => {
-    for (const s of passStyles) if (alive) await ready(s);
+    for (const s of passStyles) if (alive && !sceneStyles.includes(s)) await ready(s);
   }, 1800);
 
   return {
@@ -871,6 +889,7 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
       sized.disconnect();
       canvas.removeEventListener("pointerdown", down);
       canvas.removeEventListener("pointermove", move);
+      canvas.removeEventListener("pointerleave", leave);
       canvas.removeEventListener("pointerup", up);
       canvas.removeEventListener("pointercancel", up);
       scene.traverse((o) => {

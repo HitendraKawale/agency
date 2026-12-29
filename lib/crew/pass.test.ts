@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { isStyle, passStyles, styleOf } from "./pass";
+import { isStyle, passStyles, sceneStyles, styleOf } from "./pass";
 
 describe("crew passes", () => {
   it("keeps a card someone picked, and nothing else", () => {
@@ -13,6 +13,10 @@ describe("crew passes", () => {
     assert.equal(isStyle("heat"), false);
   });
   it("gives a name with no choice the same card every time", () => assert.equal(styleOf(null, "Aryan"), styleOf("nonsense", "Aryan")));
+  it("gives a name with no choice one of the cards there were before the scene cards, so a new card changes nobody's", () => {
+    for (const name of ["Aryan", "Hitendra Kawale", "Janvi", "Mayank", "Siddhi", "A", "zz"]) assert.ok(!sceneStyles.includes(styleOf(null, name)));
+    assert.ok(sceneStyles.every((s) => isStyle(s)));
+  });
 });
 
 describe("migrations", () => {

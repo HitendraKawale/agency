@@ -11,6 +11,12 @@ export type Moment = {
   tilt: number;
   /** settled at once: stills, which nothing will draw again */
   still: boolean;
+  /**
+   * Which way is down on the card's face, as the card feels it: the world's gravity less the card's own acceleration, in the
+   * card's plane (x across, y up), in units of gravity. (0, -1) while it hangs still; it swings when the card swings, and
+   * jolts when it is shaken. Only the badge knows it.
+   */
+  down?: { x: number; y: number };
 };
 export type Art = {
   /** Draw into the bound framebuffer, `w` by `h`. True while it would like to be drawn again. */
@@ -19,6 +25,8 @@ export type Art = {
   begin?: () => void;
   /** the name has changed by a letter */
   nudge?: () => void;
+  /** where the pointer is on the card, -1..1 across and up, or null once it has left */
+  point?: (at: { x: number; y: number } | null) => void;
   dispose: () => void;
 };
 export type Target = { t: WebGLTexture; f: WebGLFramebuffer; w: number; h: number };

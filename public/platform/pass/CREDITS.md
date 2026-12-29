@@ -14,3 +14,17 @@ silhouette, and the shading was smoothed. The Adam card recolours that, and move
 
 `car.webp`, `car-dark.webp` and `car-hot.webp` are renders of the car in `public/f1/model`, credited in the
 `CREDITS.md` there.
+
+## The scene cards: Rain, Sign and Bunker
+
+These cards run three of our lab scenes, ported in the BLANK registry (compronents) from basement.studio's lab experiments:
+Glyph Rain (34, "svg-rain"), Bunker Scene (32) and Neon Sign Scene (36). The Rain card's letters are cut from our own
+wordmark and have no other source.
+
+- `scenes/bunker.glb`: the bunker from basement.studio's lab experiment 32. The file states no licence.
+- `scenes/neon-sign.glb`: the room and lightbox from basement.studio's lab experiment 36. The file states no licence.
+- `scenes/potsdamer-platz-1k.hdr`: the "Potsdamer Platz" panorama as experiment 36 shipped it; Poly Haven publishes it as
+  CC0.
+
+In both models the original lettering is replaced by the BLANK wordmark when the scene loads. `rain-*.webp`, `sign-*.webp` and
+`bunker-*.webp` are stills of the scenes as the cards frame them, rendered by the cards' own scene code.
