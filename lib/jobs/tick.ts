@@ -1,7 +1,7 @@
 // One tick: enqueue what is due, then drain the outbox. `/api/jobs/tick` runs it when the realtime Worker's cron calls,
-// every 15 minutes, and `pnpm blank tick` runs it by hand. What someone presses doesn't wait for one: the request that
-// queued it runs `sendSoon` once it has answered (lib/server/runtime.ts). Between the two the database can go to sleep,
-// which it does after 5 minutes with nothing asked of it.
+// every 15 minutes, if a job is due or an hour has come (lib/jobs/sleep.ts), and `pnpm blank tick` runs it by hand. What
+// someone presses doesn't wait for one: the request that queued it runs `sendSoon` once it has answered
+// (lib/server/runtime.ts). Between the two the database can go to sleep, which it does after 5 minutes with nothing asked of it.
 import { Effect } from "effect";
 import { PER_TICK } from "@/lib/broadcasts/audience";
 import { nextBroadcast } from "@/lib/broadcasts/lane";

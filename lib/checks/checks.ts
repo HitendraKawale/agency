@@ -13,12 +13,15 @@ export const checkInfo: Record<Check, { name: string; what: string; timed: boole
 };
 export const isCheck = (name: string): name is Check => checks.some((c) => c === name);
 
-/** How far apart two runs of a check are, as the tick is. The cron is a little early or late, so a run may come that much sooner. */
-export const EVERY_MS = 15 * 60_000;
+/**
+ * How far apart two runs of a check are: an hour, when the tick wakes the database on the hour whatever is due
+ * (lib/jobs/sleep.ts). The cron is a little early or late, so a run may come that much sooner.
+ */
+export const EVERY_MS = 60 * 60_000;
 export const JITTER_MS = 60_000;
 export const KEEP_DAYS = 90;
-/** This long with no run at all means the tick stopped or the database refused the write: both leave nothing behind. */
-export const GAP_MS = 45 * 60_000;
+/** This long with no run at all, two runs missed, means the tick stopped or the database refused the write: both leave nothing behind. */
+export const GAP_MS = 3 * EVERY_MS;
 
 /** A run where a check changed between passing and failing, or its first or last. `n` counts that check's runs in order. */
 export type Turn = { name: string; ok: boolean; atIso: string; detail: string | null; n: number };
@@ -82,9 +85,9 @@ export function lastDays(days: readonly Day[], now: Date): Day[] {
   });
 }
 
-/** Half an hour of failures makes a day bad; less is a few bad minutes. */
+/** Two failures make a day bad, as two in a row make an incident; one alone is a bad hour. */
 export type DayTone = "none" | "ok" | "some" | "bad";
-export const toneOf = (d: Day): DayTone => (d.runs === 0 ? "none" : d.failed === 0 ? "ok" : d.failed * EVERY_MS >= 30 * 60_000 ? "bad" : "some");
+export const toneOf = (d: Day): DayTone => (d.runs === 0 ? "none" : d.failed === 0 ? "ok" : d.failed >= 2 ? "bad" : "some");
 export const dayLine = (d: Day) => `${shortDate(d.iso)}: ${d.runs === 0 ? "nothing measured" : d.silent ? `nothing recorded for ${spell(d.silent)}` : d.failed === 0 ? "worked" : `failed ${d.failed} of ${d.runs}`}`;
 
 /** Below this many runs a percentage says more than is known, so the count is given. */

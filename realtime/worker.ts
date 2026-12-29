@@ -83,8 +83,8 @@ export default class Realtime extends Cloudflare.Worker<Realtime>()(
     const tickSecret = yield* Config.String("TICK_SECRET").pipe(Config.withDefault(""));
 
     // on every quarter of an hour: tell the site to run what is due (lib/jobs/tick.ts there). It sends what someone
-    // presses by itself, so this is for what has a time of day, and for tries that failed. Any more often keeps the
-    // database awake all day (Neon sleeps after 5 idle minutes). The signature is `t=<ms>,v1=<HMAC-SHA256 of t>`,
+    // presses by itself, so this is for what has a time of day, and for tries that failed. Most of these the site answers
+    // without waking the database (lib/jobs/sleep.ts there), since Neon bills each minute it is awake. The signature is `t=<ms>,v1=<HMAC-SHA256 of t>`,
     // checked by lib/jobs/signature.ts. A failed tick is logged; the next one picks up whatever this one missed.
     yield* Cloudflare.Workers.cron("*/15 * * * *", (controller) =>
       Effect.gen(function* () {

@@ -1,6 +1,7 @@
 // The outbox: jobs that reach outside the database (an email, another service), stored as rows so they're
 // written in the same transaction as the change that caused them and survive a crash. The request that queued
-// a job stays to run it (`sendSoon`, lib/jobs/tick.ts); `/api/jobs/tick` drains whatever is left every 15 minutes.
+// a job stays to run it (`sendSoon`, lib/jobs/tick.ts); `/api/jobs/tick` drains whatever is left on the quarter hour
+// after it is due (lib/jobs/sleep.ts).
 //
 // A job is claimed for 5 minutes, so two drainers never run the same one, and a drainer that dies mid-job
 // leaves it for the next tick. A failure is due again after 1, 2, 4, 8 minutes (each give or take 20%), and goes on the
@@ -51,15 +52,18 @@ export const enqueue = (db: Writer, job: { kind: string; key: string; payload?: 
   return db.insert(outbox).values(job).onConflictDoNothing({ target: outbox.key });
 };
 
-/** The first moment after `since` that a pending job can run, a claimed one once its claim is up; null when there is none. */
-export const nextDue = Effect.fn("outbox.nextDue")(function* (since: Date) {
+/**
+ * The first moment after `since` that a pending job can run, a claimed one once its claim is up; null when there is none.
+ * Without `since`, a job that is already due counts too, as one left behind by a drain that ran out of time.
+ */
+export const nextDue = Effect.fn("outbox.nextDue")(function* (since?: Date) {
   const { use } = yield* Db;
   const at = sql`greatest(${outbox.runAfter}, ${outbox.lockedUntil})`;
   const [row] = yield* use((db) =>
     db
       .select({ ms: sql<number | null>`(extract(epoch from min(${at})) * 1000)::float8` })
       .from(outbox)
-      .where(and(isNull(outbox.doneAt), isNull(outbox.deadAt), sql`${at} > ${since}`)),
+      .where(and(isNull(outbox.doneAt), isNull(outbox.deadAt), since && sql`${at} > ${since}`)),
   );
   return row?.ms ?? null;
 });

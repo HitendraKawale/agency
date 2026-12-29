@@ -7,6 +7,7 @@ import { after } from "next/server";
 import { Db } from "@/lib/db/db";
 import { Mailer } from "@/lib/jobs/mail";
 import { timesQueued } from "@/lib/jobs/outbox";
+import { forgetRest } from "@/lib/jobs/sleep";
 
 export const AppLayer = Layer.mergeAll(Db.layer, Mailer.layer);
 export type AppServices = Layer.Success<typeof AppLayer>;
@@ -25,9 +26,14 @@ export const run = async <A, E>(effect: Effect.Effect<A, E, AppServices>, { stay
   }
 };
 
-/** Once this request has answered, send what is queued and what comes due in the next `forMs`. The tick finds whatever this misses, so it never fails the request. */
-export function staySending(forMs?: number): void {
+/**
+ * Once this request has answered, send what is queued and what comes due in the next `forMs`. The tick finds whatever this
+ * misses, so it never fails the request. First it takes away the tick's note (lib/jobs/sleep.ts), which doesn't know about
+ * the job, so the next tick asks the database; `tick` is the tick itself, whose note is new.
+ */
+export function staySending(forMs?: number, { tick = false }: { tick?: boolean } = {}): void {
   const send = async () => {
+    if (!tick) await forgetRest();
     // loaded here because it brings every email and PDF with it, which most pages never need
     const { sendSoon } = await import("@/lib/jobs/tick");
     await run(
