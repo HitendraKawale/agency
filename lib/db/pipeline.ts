@@ -14,6 +14,7 @@ import { loadFacts, type ProposalFacts } from "@/lib/proposals/load";
 import { readWork } from "@/lib/work/load";
 import { workOnRow } from "@/lib/work/plan";
 import { Db } from "./db";
+import { iconPath } from "@/lib/icons/store";
 import { activity, authSession, authUser, client, crew, project, request } from "./schema";
 
 type ProjectRow = typeof project.$inferSelect;
@@ -101,7 +102,8 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         dueIso: dueIso(p),
         activityIso: istDate(mine[0]?.at ?? p.createdAt),
         createdIso: istDate(p.createdAt),
-        favicon: null,
+        favicon: iconPath(p.icon),
+        iconSource: p.iconSource,
         contact: { name: c?.contactName ?? p.name, role: c?.contactRole ?? undefined, email: c?.contactEmail ?? undefined },
         activity: mine.slice(0, 20).map((a) => ({ id: a.id, initials: a.initials, text: a.text, whenIso: istDate(a.at), quote: a.quote ?? undefined })),
         rev: p.rev,

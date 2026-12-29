@@ -6,10 +6,14 @@
 // one request, while a different request from the same tab is still saved. Requests without a visit id
 // (imports, the CLI) pass their own key or none.
 import { createHash } from "node:crypto";
-import { desc, eq, like, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, like, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
+import { companyDomain } from "@/content/contact";
+import { isOn } from "@/lib/automations";
 import { Db } from "@/lib/db/db";
 import { activity, client, project, request } from "@/lib/db/schema";
+import { iconFetchOn } from "@/lib/icons/fetch";
+import { enqueue } from "@/lib/jobs/outbox";
 import { addDays, istDate } from "@/lib/platform/format";
 import { broughtBy } from "@/lib/referrals/link";
 import { VISIT, type ContactBody } from "./body";
@@ -80,7 +84,11 @@ const freeId = async (tx: Tx, table: typeof client | typeof project, base: strin
 
 /**
  * A new piece of work in the Pipeline at step Request, due the next day in India, under the client with that
- * email or a new one. /contact and New request (lib/requests/add.ts) both file through here.
+ * email or a new one. /contact and New request (lib/requests/add.ts) both file through here. `known` says the client
+ * was there already (lib/requests/choose.ts asks them which project it is for).
+ *
+ * Its icon: a known client's newest one, else the outbox job `icon:<project>` fetches one from the email's own domain
+ * (lib/jobs/icon.ts), unless that is Gmail or the like.
  */
 export async function fileProject(
   tx: Tx,
@@ -99,6 +107,14 @@ export async function fileProject(
   if (!known) await tx.insert(client).values({ id: clientId, name, contactName: work.name, contactEmail: work.email, createdAt: work.at });
 
   const projectId = await freeId(tx, project, clientId);
+  const [theirs] = known
+    ? await tx
+        .select({ icon: project.icon, iconSource: project.iconSource })
+        .from(project)
+        .where(and(eq(project.clientId, clientId), isNotNull(project.icon)))
+        .orderBy(desc(project.createdAt))
+        .limit(1)
+    : [];
   await tx.insert(project).values({
     id: projectId,
     clientId,
@@ -112,8 +128,12 @@ export async function fileProject(
     referrerId: work.source.referrerId,
     dueOn: addDays(istDate(work.at), 1),
     createdAt: work.at,
+    icon: theirs?.icon ?? null,
+    iconSource: theirs?.iconSource ?? null,
   });
-  return { projectId, clientId };
+  const domain = work.email ? companyDomain(work.email) : null;
+  if (!theirs && domain && iconFetchOn()) await enqueue(tx, { kind: "icon", key: `icon:${projectId}`, payload: { projectId, domain }, runAfter: work.at });
+  return { projectId, clientId, known: Boolean(known) };
 }
 
 /**
@@ -140,7 +160,7 @@ export const saveRequest = Effect.fn("saveRequest")(function* (
       }
 
       const by = await broughtBy(tx, options.referrerId, answers.email);
-      const { projectId } = await fileProject(tx, {
+      const { projectId, known } = await fileProject(tx, {
         name: answers.name,
         company: answers.company,
         email: answers.email,
@@ -170,6 +190,8 @@ export const saveRequest = Effect.fn("saveRequest")(function* (
         })
         .returning({ id: request.id, projectId: request.projectId });
       if (!saved) throw new Error("the request insert returned nothing");
+      // a client we know is asked which of their projects this is for, or what to call it (lib/jobs/choose.ts)
+      if (known && (await isOn(tx, "returning"))) await enqueue(tx, { kind: "choose", key: `choose:${saved.id}`, payload: { requestId: saved.id }, runAfter: at });
       return { ...saved, saved: true };
     }),
   );

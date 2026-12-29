@@ -47,7 +47,9 @@ export const runReply = Effect.fn("reply")(function* (job: Job) {
   const wrote = asked ? { details: asked.body, at: asked.at } : r && { details: r.details, at: r.at };
   const home = `${authOrigins().baseURL}/c/${row.projectId}`;
   const aboutWork = asked?.kind === "message";
-  const links = aboutWork ? { proposalUrl: null, messagesUrl: `${home}/messages` } : { proposalUrl: asked ? `${home}/proposal` : null };
-  const subject = aboutWork ? `Your message about ${asked.anchor ?? "the project"}` : asked && number ? `Your ${asked.kind === "changes" ? "changes to" : "question about"} proposal ${number}` : SUBJECT;
+  // a request they added to this project from the returning-client link reads as a request: no link into /c, which they may not have
+  const fromForm = asked?.kind === "request";
+  const links = aboutWork ? { proposalUrl: null, messagesUrl: `${home}/messages` } : { proposalUrl: asked && !fromForm ? `${home}/proposal` : null };
+  const subject = aboutWork ? `Your message about ${asked.anchor ?? "the project"}` : asked && !fromForm && number ? `Your ${asked.kind === "changes" ? "changes to" : "question about"} proposal ${number}` : SUBJECT;
   yield* sendLetter({ from: row.name, replyTo: row.replyTo, to, subject, body: Reply({ body: row.body, from: row.name, wrote, ...links }), key: job.key });
 });

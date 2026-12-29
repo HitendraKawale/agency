@@ -10,6 +10,8 @@ import { runApplicantReply } from "./applicant";
 import { runBroadcast, runBroadcastTest } from "./broadcast";
 import { runChange } from "./change";
 import { runChase, runNudge } from "./chase";
+import { runChoose } from "./choose";
+import { runIcon } from "./icon";
 import { runCosts } from "./costs";
 import { runDigest } from "./digest";
 import { enqueueDue } from "./due";
@@ -24,7 +26,7 @@ import { runReply } from "./reply";
 import { runApproval, runMissing, runUpdate, runUpdates } from "./work";
 
 /** Every kind of outbox job, and what runs it. */
-export const handlers = { digest: runDigest, reply: runReply, proposal: runProposal, invoice: runInvoice, receipt: runReceipt, payout: runPayout, "referral-share": runReferralShare, applicant: runApplicantReply, broadcast: runBroadcast, "broadcast-test": runBroadcastTest, update: runUpdate, updates: runUpdates, approval: runApproval, need: runMissing, change: runChange, chase: runChase, nudge: runNudge, "invoice-due": runReminder, "invoice-reminder": runReminder, costs: runCosts, handover: runHandover, quote: runQuote };
+export const handlers = { digest: runDigest, choose: runChoose, icon: runIcon, reply: runReply, proposal: runProposal, invoice: runInvoice, receipt: runReceipt, payout: runPayout, "referral-share": runReferralShare, applicant: runApplicantReply, broadcast: runBroadcast, "broadcast-test": runBroadcastTest, update: runUpdate, updates: runUpdates, approval: runApproval, need: runMissing, change: runChange, chase: runChase, nudge: runNudge, "invoice-due": runReminder, "invoice-reminder": runReminder, costs: runCosts, handover: runHandover, quote: runQuote };
 
 /** `checks` is there only when the database doesn't answer or refuses writes, which it can't store itself (lib/checks/run.ts). */
 export type TickResult = DrainResult & { checks?: string };

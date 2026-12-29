@@ -550,6 +550,63 @@
   padding: 6px;
   border-radius: var(--radius-md);
 }
+/* the project's icon in the Client page's breadcrumb, and what it opens (Doop R9) */
+.pf-icon-trigger {
+  display: inline-flex;
+  padding: 4px;
+  margin: -4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--m-hover, 120ms) linear;
+}
+.pf-icon-trigger:hover,
+.pf-icon-trigger[data-popup-open] {
+  background: var(--color-raised-hover);
+}
+.pf-icon-pop {
+  width: 340px;
+  padding: 16px;
+}
+.pf-icon-now {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.pf-icon-name {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--color-ink-1);
+}
+.pf-icon-from,
+.pf-icon-note {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--color-ink-3);
+}
+.pf-icon-fetch {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.pf-icon-fetch > .fd {
+  flex: 1;
+  min-width: 0;
+}
+.pf-icon-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.pf-icon-note {
+  margin-top: 12px;
+}
+.pf-icon-error {
+  color: var(--color-ink-1);
+}
 .pf .seg {
   display: flex;
   gap: 2px;
@@ -2509,6 +2566,40 @@ body:has(.pf-thread) .pf-toasts {
 }
 .pf-ask-then[data-error] {
   color: var(--color-ink-1);
+}
+/* R10: the client's project icon, and the sheet it opens */
+.pf-c-icon-trigger {
+  display: inline-flex;
+  padding: 6px;
+  margin: -6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  cursor: pointer;
+}
+.pf-c-icon-big .pi {
+  width: 56px;
+  height: 56px;
+  border-radius: 13px;
+}
+.pf-c-icon-title {
+  font-size: var(--text-lg);
+  line-height: 1.3;
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+.pf-c-icon-what {
+  margin-top: 4px;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-2);
+}
+.pf-c-icon-ways {
+  margin-top: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
 }
 
 /* C9: price and terms, then the signature */

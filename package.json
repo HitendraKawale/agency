@@ -48,6 +48,7 @@
     "react-dom": "19.2.4",
     "react-email": "6.11.17",
     "react-hotkeys-hook": "^5.4.0",
+    "sharp": "0.35.5",
     "sugar-high": "^2.7.0",
     "tailwind-merge": "^3.6.0",
     "three": "0.170.0",

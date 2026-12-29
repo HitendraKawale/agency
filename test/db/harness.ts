@@ -11,6 +11,8 @@ import { Mailer } from "@/lib/jobs/mail";
 export type Sent = { from: string; to: string[]; cc?: string[]; reply_to?: string; subject: string; text: string; attachments?: { filename: string; content: string }[]; headers?: Record<string, string>; idempotencyKey: string };
 
 export async function startHarness() {
+  // no test reaches a real site for a project's icon (lib/icons/fetch.ts); choose.test.ts turns it back on to see the job queued
+  process.env.BLANK_ICON_FETCH = "off";
   startLocal();
   const name = `test_${process.pid}_${Date.now()}`;
   createLocalDatabase(name);

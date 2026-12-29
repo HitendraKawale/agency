@@ -72,12 +72,23 @@ export const contact = {
 // mail providers, whose domain says nothing about the organisation
 const FREE_MAIL = /^(gmail|googlemail|yahoo|ymail|outlook|hotmail|live|msn|icloud|me|mac|aol|proton|protonmail|pm|gmx|zoho|yandex|mail|rediffmail|fastmail|hey|tutanota)$/;
 
+/** The label before the public suffix: acme.com, acme.co.uk, mail.acme.io. */
+const orgLabel = (host: string) => {
+  const parts = host.split(".");
+  return parts.length >= 3 && parts.at(-2)!.length <= 3 ? parts.at(-3) : parts.at(-2);
+};
+
+/** The organisation's own domain an email is at ("sam@mail.acme.co.uk" is "mail.acme.co.uk"), or null for Gmail and the like. Where a project's icon is fetched from first. */
+export function companyDomain(email: string): string | null {
+  const host = email.trim().toLowerCase().split("@")[1] ?? "";
+  const name = orgLabel(host);
+  return host.includes(".") && name && !FREE_MAIL.test(name) ? host : null;
+}
+
 /** The organisation an email's domain suggests ("sam@acme-labs.co.uk" is "Acme Labs"), or "". */
 export function organisationFromEmail(email: string): string {
   const host = email.trim().toLowerCase().split("@")[1] ?? "";
-  const parts = host.split(".");
-  // the label before the public suffix: acme.com, acme.co.uk, mail.acme.io
-  const name = parts.length >= 3 && parts.at(-2)!.length <= 3 ? parts.at(-3) : parts.at(-2);
+  const name = orgLabel(host);
   if (!name || FREE_MAIL.test(name)) return "";
   return name
     .split(/[-_]/)

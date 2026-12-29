@@ -9,7 +9,9 @@
 import { and, asc, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import type { Change } from "@/lib/changes/change";
+import { companyDomain } from "@/content/contact";
 import { isOn } from "@/lib/automations";
+import { iconPath } from "@/lib/icons/store";
 import { isSilent } from "@/lib/chase/wake";
 import type { Costs } from "@/lib/costs/costs";
 import { readCosts } from "@/lib/costs/load";
@@ -93,6 +95,9 @@ export type PortalProject = {
   sharedIso: string | null;
   /** what they sent from /contact, oldest first */
   requests: { name: string; details: string; atIso: string }[];
+  /** its icon's address, null for the neutral tile, and the domain the client can fetch one from (their email's own, not Gmail's) */
+  icon: string | null;
+  iconDomain: string | null;
 };
 
 /** Whether the client can do anything on it: it is open, or only paused until they answer. */
@@ -163,6 +168,8 @@ export const loadPortalProject = Effect.fn("loadPortalProject")(function* (id: s
       contactName: row.contactName,
       sharedIso: p.sharedAt ? istDate(p.sharedAt) : null,
       requests: sent.map((r) => ({ name: r.name, details: r.details, atIso: istDate(r.at) })),
+      icon: iconPath(p.icon),
+      iconDomain: row.contactEmail ? companyDomain(row.contactEmail) : null,
     };
   });
 });

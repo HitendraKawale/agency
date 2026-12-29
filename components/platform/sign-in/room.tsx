@@ -35,9 +35,11 @@ type RoomProps = {
   aside?: ReactNode;
   /** they are in, and the app is on its way */
   going: boolean;
-} & Omit<ComponentProps<"main">, "className" | "children">;
+  /** the corner title; the returning-client page (app/(platform)/request) says "Your request" */
+  title?: string;
+} & Omit<ComponentProps<"main">, "className" | "children" | "title">;
 
-export function Room({ lines, at, before = null, onBefore, note, aside, going, ...main }: RoomProps) {
+export function Room({ lines, at, before = null, onBefore, note, aside, going, title = "Sign in", ...main }: RoomProps) {
   const reduced = useStill();
   const room = useRef<HTMLElement>(null);
   const said = useRef<(HTMLDivElement | null)[]>([]);
@@ -75,7 +77,7 @@ export function Room({ lines, at, before = null, onBefore, note, aside, going, .
       {aside}
       <div className={cn("page pt-[22px] max-[760px]:pt-4", aside && "pointer-events-none relative")}>
         <div className="grid-12 min-h-[calc(100svh-22px)] content-start max-[760px]:min-h-[calc(100svh-16px)]">
-          <h1 className="s-title">Sign in</h1>
+          <h1 className="s-title">{title}</h1>
           <div className="relative col-[1/span_10] mt-[min(290px,34svh)] pb-10 [clip-path:inset(-170px_-100vw_-100vw_-100vw)] max-[760px]:col-[1/-1] max-[760px]:mt-[min(150px,34svh)] max-[760px]:[clip-path:inset(-110px_-100vw_-100vw_-100vw)]">
             {lines.map(({ key, line, answer, row, says, written = true }, i) => {
               const d = i === at ? 0 : i === before ? -1 : i < at ? -2 : 1;

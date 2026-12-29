@@ -45,6 +45,8 @@ const project = (proposal: Partial<PortalProposal> = {}, rest: Partial<PortalPro
     contactName: "Dr. Priya Shetty",
     sharedIso: "2026-09-11",
     requests: [],
+    icon: null,
+    iconDomain: null,
     ...rest,
   };
 };

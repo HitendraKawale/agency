@@ -81,6 +81,18 @@ export const client = pgTable(
   (t) => [index("client_contact_email").on(sql`lower(${t.contactEmail})`)],
 );
 
+/**
+ * A project's icon, kept by the SHA-256 of its PNG (lib/icons/store.ts): `png` is a 128px square,
+ * `mail` an 80px one with its corners already rounded, since Outlook ignores CSS corners. `/icons/<hash>.png` serves
+ * them; the hash is the address, so nobody can list our clients by guessing.
+ */
+export const icon = pgTable("icon", {
+  hash: text().primaryKey(),
+  png: bytea().notNull(),
+  mail: bytea().notNull(),
+  createdAt: at("created_at").notNull().defaultNow(),
+});
+
 /** One piece of work for a client, from the first request on: a Pipeline row. */
 export const project = pgTable(
   "project",
@@ -126,6 +138,10 @@ export const project = pgTable(
     heldAt: at("held_at"),
     /** whose link or word brought it; `referrer` keeps the name as it was given */
     referrerId: text().references((): AnyPgColumn => referrer.id),
+    /** its icon (`icon.hash`); null draws the neutral tile */
+    icon: text().references(() => icon.hash),
+    /** where the icon came from, as R9 says it: a domain ("lumenclinics.in"), or who uploaded it ("uploaded by Aryan") */
+    iconSource: text(),
   },
   (t) => [index("project_client").on(t.clientId), index("project_referrer").on(t.referrerId)],
 );
@@ -168,6 +184,8 @@ export const request = pgTable(
     mailedAt: at("mailed_at"),
     /** when the crew marked it spam: its project then leaves the Pipeline and the digest; null puts it back */
     spamAt: at("spam_at"),
+    /** when the client named the project it became, from the link a returning client is emailed (lib/requests/choose.ts); the link works once */
+    chosenAt: at("chosen_at"),
     projectId: text()
       .notNull()
       .references(() => project.id),
@@ -192,8 +210,11 @@ export const message = pgTable(
     crewId: text().references(() => crew.id),
     /** the client's contact as they were called when they wrote it; null on the crew's */
     clientName: text(),
-    /** what the client is after: about the proposal a question or changes, once work has started a message; null on the crew's */
-    kind: text({ enum: ["question", "changes", "message"] }),
+    /**
+     * what the client is after: about the proposal a question or changes, once work has started a message, or a /contact
+     * request they added to this project from the returning-client link (lib/requests/choose.ts); null on the crew's
+     */
+    kind: text({ enum: ["question", "changes", "message", "request"] }),
     /** what the client's message is about: a part of the proposal ("Dates"), a phase, an update */
     anchor: text(),
     body: text().notNull(),
@@ -929,7 +950,7 @@ export const checkRun = pgTable(
 
 /** What runs by itself and writes to clients. No row, or `on` false, and it doesn't: an admin turns each on in Settings (lib/automations). */
 export const automation = pgTable("automation", {
-  id: text({ enum: ["updates", "chase", "invoices", "costs"] }).primaryKey(),
+  id: text({ enum: ["updates", "chase", "invoices", "costs", "returning"] }).primaryKey(),
   on: boolean().notNull().default(false),
   by: text().references(() => crew.id),
   at: at("at").notNull().defaultNow(),

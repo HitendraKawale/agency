@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ButtonLink } from "@/components/platform/button";
 import { PortalAction } from "@/components/platform/portal/actions";
+import { IconSheet } from "@/components/platform/portal/icon-sheet";
 import { LinkRow, PortalHeader, UpdateCard } from "@/components/platform/portal/parts";
 import { Thread } from "@/components/platform/portal/proposal/moment";
 import { ApprovePhase, NeedSent } from "@/components/platform/portal/work/sheets";
@@ -107,8 +108,11 @@ function LiveProject({ project: p, viewer, invoices }: { project: PortalProject;
     <main className="pf-c-page">
       <PortalHeader initials={viewer.initials} name={viewer.name} />
       <div className="pf-c-intro">
-        {/* once it is signed the project has a title of its own, and the client's name goes above it */}
-        {work?.title && work.title !== p.name && <p className="pf-c-client">{p.name}</p>}
+        {/* its icon, which the client can change (R10); once it is signed the project has a title of its own, and its name goes beside the icon */}
+        <p className="pf-c-client">
+          <IconSheet projectId={p.id} src={p.icon} domain={p.iconDomain} editable={viewer.kind === "client"} />
+          {work?.title && work.title !== p.name ? p.name : p.clientName !== p.name ? p.clientName : null}
+        </p>
         <h1 className="pf-c-title">{work?.title || p.name}</h1>
         <p className="pf-c-status">
           <StatusGlyph state={status.glyph} />

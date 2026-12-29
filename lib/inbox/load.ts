@@ -139,7 +139,8 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
       const told = fresh && (settled || !waiting) && !unsent ? fresh : undefined;
       const answered = settled && !told;
       const name = waiting?.name ?? contactName;
-      const title = r?.company || r?.name || p.name;
+      // a project its client named from the returning-client link goes by that name
+      const title = r?.chosenAt ? p.name : r?.company || r?.name || p.name;
 
       const entries: ThreadEntry[] = [];
       if (r) entries.push({ kind: "message", id: `request-${r.id}`, author: { name: r.name, initials: initials(r.name) }, crew: false, atIso: r.at.toISOString(), body: r.details, state: "sent" });
@@ -150,7 +151,7 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
           // a withdrawn price or a no leaves the message free to be priced again
           const c = changes.find((x) => x.messageId === m.id && x.state !== "withdrawn" && x.state !== "declined");
           const verdict = c && { state: "priced" as const, verdict: `Change, ${c.title}. ${changeLine(c, who)}` };
-          entries.push({ ...from, author: { name: m.clientName ?? "", initials: initials(m.clientName ?? "") }, crew: false, state: "sent", ...verdict, anchor: m.kind === "changes" ? `Asks for changes${m.anchor ? `, ${m.anchor}` : ""}` : (m.anchor ?? undefined) });
+          entries.push({ ...from, author: { name: m.clientName ?? "", initials: initials(m.clientName ?? "") }, crew: false, state: "sent", ...verdict, anchor: m.kind === "changes" ? `Asks for changes${m.anchor ? `, ${m.anchor}` : ""}` : m.kind === "request" ? "From the contact form" : (m.anchor ?? undefined) });
         }
       }
       for (const v of sent) {

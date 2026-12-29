@@ -510,7 +510,7 @@ describe("what goes by itself", () => {
     assert.equal((await tick(ist("2027-03-01", "10:45:00"), who)).length, 1);
     await save(vercel.added, null, ist("2027-03-05"));
     assert.deepEqual(await tick(ist("2027-04-01", "10:45:00"), who), [], "no lines, no email");
-    assert.deepEqual((await h.run(Effect.promise(() => readAutomations(db)))).map((x) => [x.id, x.on]), [["updates", false], ["chase", false], ["invoices", false], ["costs", true]]);
+    assert.deepEqual((await h.run(Effect.promise(() => readAutomations(db)))).map((x) => [x.id, x.on]), [["returning", false], ["updates", false], ["chase", false], ["invoices", false], ["costs", true]]);
     assert.equal((await db.select().from(client).where(and(eq(client.contactEmail, who.email)))).length, 1);
   });
 

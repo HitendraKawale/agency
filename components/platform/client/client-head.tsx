@@ -4,7 +4,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { useMay } from "@/components/platform/access";
 import { Icon } from "@/components/platform/icon";
-import { ProjectIcon } from "@/components/platform/primitives";
+import { IconPicker } from "@/components/platform/icon-picker";
+import { companyDomain } from "@/content/contact";
 import { LinkTabs } from "@/components/platform/view-tabs";
 import { clientTabs, type ClientTab } from "@/lib/platform/client";
 import type { PipelineRow } from "@/lib/platform/pipeline";
@@ -21,7 +22,7 @@ export function ClientHead({ row, tab, children }: { row: PipelineRow; tab: Clie
         <Icon name="chevron" />
       </span>
       <h1 className="pf-client-name">
-        <ProjectIcon src={row.favicon} size="xs" />
+        <IconPicker projectId={row.id} name={row.name} src={row.favicon} source={row.iconSource ?? null} domain={row.contact.email ? companyDomain(row.contact.email) : null} live={row.iconSource !== undefined} />
         <span>{row.name}</span>
       </h1>
       <LinkTabs
