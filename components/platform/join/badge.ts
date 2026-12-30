@@ -13,11 +13,13 @@ import type * as Three from "three";
 import { PASS, passStyles, sceneStyles, type PassStyle } from "@/lib/crew/pass";
 import { wordmark } from "@/lib/mark/wordmark";
 import { backMark } from "./cards/back";
+import { backMicro } from "./cards/micro";
 import { drawWords, family, FRONT, makeArt, readyWords, stillOf } from "./cards/front";
 import type { Art } from "./cards/gl";
 import { lifeOf, type PassDetails } from "./pass";
 
-export type BadgeFace = PassDetails & { email: string; back: string[] };
+/** `issued` is the day the card was given, as an ISO date: it is printed on the back. */
+export type BadgeFace = PassDetails & { email: string; back: string[]; issued: string };
 export type Badge = {
   show: (face: BadgeFace) => void;
   /** which side faces out */
@@ -823,7 +825,7 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
     shown = f;
     wants = true;
     // a side is printed again only when what it says has changed
-    const [front$, back$] = [JSON.stringify([f.style, words]), JSON.stringify([f.style, f.email.trim(), f.back])];
+    const [front$, back$] = [JSON.stringify([f.style, words]), JSON.stringify([f.style, f.email.trim(), f.back, f.issued])];
     const a = front.ctx;
     if (a && printed.front !== front$) {
       printed.front = front$;
@@ -840,6 +842,7 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
       b.globalAlpha = 1;
       (backMesh.material as Three.ShaderMaterial).uniforms.uCut!.value = f.style === "adam" ? 1 : 0;
       backMark(b, f.style, TEX);
+      backMicro(b, f.style, f.issued);
       b.fillStyle = "#fff";
       b.textAlign = "left";
       const mail = f.email.trim() || "Your email";

@@ -12,7 +12,7 @@ import { PassFace } from "../join/pass";
 import { useBadge } from "../join/use-badge";
 
 export default function ArrivalBadge({ card, going }: { card: CrewCard; going: boolean }) {
-  const face = useMemo<BadgeFace>(() => ({ ...card, back: passBack(card.invitedBy, card.joinedIso) }), [card]);
+  const face = useMemo<BadgeFace>(() => ({ ...card, issued: card.joinedIso, back: passBack(card.invitedBy, card.joinedIso) }), [card]);
   const { canvas, slot, flat } = useBadge(face);
   return (
     <div className={cn("absolute inset-x-0 top-0 h-dvh transition-transform duration-500 ease-[cubic-bezier(.6,0,.8,.3)] motion-reduce:transition-none", going && "-translate-y-full motion-reduce:translate-y-0")}>

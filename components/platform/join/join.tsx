@@ -94,9 +94,11 @@ export function Join({ token, invite }: { token: string; invite: Invite | null }
   const [sending, setSending] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  // the card is issued the day it is made, which is today
+  const [issued] = useState(() => new Date().toISOString());
   const face = useMemo<BadgeFace>(
-    () => ({ name, title, city, style, email, whole: step !== "details", unnamed: invite ? undefined : "", back: invite ? [`${invite.invitedBy} invited you.`, `Works once, until ${day(invite.expiresIso)}.`] : ["This invite is used up."] }),
-    [name, title, city, style, email, step, invite],
+    () => ({ name, title, city, style, email, issued, whole: step !== "details", unnamed: invite ? undefined : "", back: invite ? [`${invite.invitedBy} invited you.`, `Works once, until ${day(invite.expiresIso)}.`] : ["This invite is used up."] }),
+    [name, title, city, style, email, issued, step, invite],
   );
   const { canvas, slot, badge, flat } = useBadge(face);
 
@@ -246,7 +248,7 @@ export function Join({ token, invite }: { token: string; invite: Invite | null }
 
 /** /join/welcome: the badge, finished. */
 export function Welcome({ name, title, city, style, email, invitedBy, joinedIso }: { name: string; title: string | null; city: string | null; style: PassStyle; email: string; invitedBy: string | null; joinedIso: string }) {
-  const face = useMemo<BadgeFace>(() => ({ name, title, city, style, email, back: passBack(invitedBy, joinedIso) }), [name, title, city, style, email, invitedBy, joinedIso]);
+  const face = useMemo<BadgeFace>(() => ({ name, title, city, style, email, issued: joinedIso, back: passBack(invitedBy, joinedIso) }), [name, title, city, style, email, invitedBy, joinedIso]);
   const { canvas, slot, flat } = useBadge(face);
   return (
     <Room>
