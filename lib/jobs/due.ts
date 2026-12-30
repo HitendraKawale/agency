@@ -25,7 +25,7 @@ const DIGEST_AT = 9 * 60;
 export const enqueueDue = Effect.fn("enqueueDue")(function* (now: Date) {
   const { use } = yield* Db;
   if (istMinutes(now) >= DIGEST_AT) yield* use((db) => enqueue(db, { kind: "digest", key: `digest:${istDate(now)}`, runAfter: now }));
-  // Tuesday and Friday at 10:30: what we posted, to each client it is news for (lib/jobs/work.ts)
+  // Tuesday and Friday at 09:00: what we posted, to each client it is news for (lib/jobs/work.ts)
   yield* use((db) => enqueueUpdates(db, now));
   yield* startClocks(now);
   // from 09:00 to 20:00, each only while an admin has it on: quiet projects, unpaid invoices, and monthly costs on the 1st

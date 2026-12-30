@@ -1,11 +1,12 @@
 // Whether a tick needs the database. Neon sleeps after 5 idle minutes and bills every minute it is awake, so a database
-// asked something on each of the Worker's quarter-hour ticks is up a third of the day for nothing. Instead each full tick
+// asked something on each of the Worker's quarter-hour ticks is up a third of the day for nothing, and one woken every hour
+// still two hours a day. With nothing due it now wakes once a day, at 09:00 in India. Instead each full tick
 // leaves a note in Vercel's runtime cache: when it ran, and when the first waiting job can go. A tick that finds the note,
 // no job due and no moment passed answers without asking the database (app/api/jobs/tick/route.ts).
 //
 // The note is only ever a reason to sleep. Without it (a new region, an eviction, a dev machine) the tick runs in full,
 // and a request that queues a job takes it away (`staySending`, lib/server/runtime.ts). `pnpm blank:prod` can't reach the
-// cache, so what it queues waits for the next hour at most.
+// cache, so what it queues waits for the next 09:00 at most.
 import { getCache } from "@vercel/functions";
 import { Schema } from "effect";
 
@@ -19,22 +20,17 @@ const DAY = 24 * HOUR;
 const IST = 5.5 * HOUR;
 
 /**
- * When a tick wakes the database with nothing due, as [every, from midnight in India]: on the hour, for the checks
- * (lib/checks/run.ts), the 09:00 digest and the reminders of the day; and at 10:30, for Tuesday and Friday's updates
- * and the monthly costs (lib/jobs/due.ts).
+ * The one time a day a tick wakes the database with nothing due: 09:00 in India, after midnight in India. It runs the
+ * checks (lib/checks/run.ts), the digest, the reminders and quiet projects of the day, Tuesday and Friday's updates and
+ * the monthly costs on the 1st (lib/jobs/due.ts), which all go from 09:00.
  */
-const MOMENTS: readonly (readonly [number, number])[] = [
-  [HOUR, 0],
-  [DAY, 10.5 * HOUR],
-];
+const WAKE = 9 * HOUR;
 
-/** True when a moment that comes `every` ms, `offset` after midnight in India, falls after `from` and by `to`. */
-const passed = (from: number, to: number, [every, offset]: readonly [number, number]) =>
-  Math.floor((to + IST - offset) / every) > Math.floor((from + IST - offset) / every);
+/** True when 09:00 in India falls after `from` and by `to`. */
+const passed = (from: number, to: number) => Math.floor((to + IST - WAKE) / DAY) > Math.floor((from + IST - WAKE) / DAY);
 
-/** True when the tick at `now` has to ask the database: no note, a job due, or a moment passed since the last full tick. */
-export const needsDatabase = (rest: Rest | null, now: number) =>
-  rest === null || (rest.nextAt !== null && rest.nextAt <= now) || MOMENTS.some((m) => passed(rest.ranAt, now, m));
+/** True when the tick at `now` has to ask the database: no note, a job due, or 09:00 passed since the last full tick. */
+export const needsDatabase = (rest: Rest | null, now: number) => rest === null || (rest.nextAt !== null && rest.nextAt <= now) || passed(rest.ranAt, now);
 
 const KEY = "tick-rest";
 const cache = () => getCache({ namespace: "jobs" });
@@ -50,7 +46,7 @@ export async function readRest(): Promise<Rest | null> {
   }
 }
 
-/** Leave the note for the next tick. Kept a day, though the hourly moment wakes the database long before. */
+/** Leave the note for the next tick. Kept a day, so at worst a lost note costs one extra full tick. */
 export async function saveRest(rest: Rest): Promise<void> {
   try {
     await cache().set(KEY, rest, { ttl: DAY / 1000, name: "tick rest" });
@@ -64,7 +60,7 @@ export async function forgetRest(): Promise<void> {
   try {
     await cache().delete(KEY);
   } catch (e) {
-    // the note stays, so a job that isn't sent at once waits for the next hour at most
+    // the note stays, so a job that isn't sent at once waits for the next 09:00 at most
     console.error("tick: couldn't take the note away", e);
   }
 }

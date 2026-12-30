@@ -1,4 +1,4 @@
-// Monthly costs, on the 1st at 10:30 in India while an admin has that on: one email for each project that was live by the end of
+// Monthly costs, on the 1st at 09:00 in India while an admin has that on: one email for each project that was live by the end of
 // the month before and has lines, to whoever its invoices go to. A closed project still gets one, because what we built keeps
 // running after the work ends; ending its lines is what stops it.
 import { and, eq, exists, gt, isNotNull, isNull, lt, lte, notExists, notInArray, or, sql } from "drizzle-orm";
@@ -25,13 +25,13 @@ const LAST_DAY = 3;
 export const enqueueCosts = Effect.fn("enqueueCosts")(function* (now: Date) {
   const todayIso = istDate(now);
   const month = todayIso.slice(0, 7);
-  const slot = istMoment(`${month}-01`, "10:30");
+  const slot = istMoment(`${month}-01`, "09:00");
   if (now < slot || todayIso > `${month}-0${LAST_DAY}` || !isDaytime(now)) return;
   const { use } = yield* Db;
   yield* use(async (db) => {
     const on = await readOn(db, "costs");
     if (!on || on.at > slot) return;
-    // only what was there at 10:30 on the 1st: lines typed on the 2nd would go one by one, and the rest of them never
+    // only what was there at 09:00 on the 1st: lines typed on the 2nd would go one by one, and the rest of them never
     const live = await db
       .select({ id: project.id })
       .from(project)

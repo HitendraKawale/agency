@@ -1,6 +1,6 @@
 // The emails about the work, each as an outbox job. A crew member pressed something for three of them (an update that is At
 // risk or Late, a phase to approve, something we don't have), so they always go, 10 seconds later. The fourth goes by
-// itself: On track updates wait for Tuesday and Friday at 10:30, one email per project, while an admin has that turned on
+// itself: On track updates wait for Tuesday and Friday at 09:00, one email per project, while an admin has that turned on
 // (lib/automations.ts). Each reads the project again first and sends nothing that is no longer true.
 import { and, eq, gt, inArray, isNotNull, isNull, lte } from "drizzle-orm";
 import { Effect } from "effect";
@@ -86,11 +86,11 @@ export const runMissing = Effect.fn("need")(function* (job: Job) {
 /* ---- The digest ---- */
 
 const DIGEST_DAYS = ["Tue", "Fri"];
-/** 10:30 in India on the day `iso`. */
-const slotOn = (iso: string) => new Date(`${iso}T10:30:00+05:30`);
+/** 09:00 in India on the day `iso`. */
+const slotOn = (iso: string) => new Date(`${iso}T09:00:00+05:30`);
 const isDigestDay = (iso: string) => DIGEST_DAYS.includes(new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" }));
 
-/** The last Tuesday or Friday 10:30 in India before `at`. */
+/** The last Tuesday or Friday 09:00 in India before `at`. */
 export function digestBefore(at: Date): Date {
   let day = istDate(at);
   while (!isDigestDay(day) || slotOn(day) >= at) day = addDays(day, -1);
@@ -98,7 +98,7 @@ export function digestBefore(at: Date): Date {
 }
 
 /**
- * On a Tuesday or a Friday from 10:30: one job for each project with an On track update posted before 10:30 that no email
+ * On a Tuesday or a Friday from 09:00: one job for each project with an On track update posted before 09:00 that no email
  * has had. Turning it on sends nothing that was due before then, so an update from weeks ago stays unsent.
  */
 export async function enqueueUpdates(db: Database, now: Date): Promise<void> {

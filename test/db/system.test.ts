@@ -18,8 +18,8 @@ import { setSpam } from "@/lib/inbox/write";
 import { loadJobs } from "@/lib/jobs/board";
 import { dismissJobs, restoreJobs, sendJobsAgain } from "@/lib/jobs/dead";
 import { Mailer } from "@/lib/jobs/mail";
-import { enqueue } from "@/lib/jobs/outbox";
-import { tick } from "@/lib/jobs/tick";
+import { drain, enqueue } from "@/lib/jobs/outbox";
+import { handlers, tick } from "@/lib/jobs/tick";
 import type { Editor } from "@/lib/projects/edit";
 import { loadProposal } from "@/lib/proposals/load";
 import { acceptProposal, saveDraft, sendProposal, startDraft } from "@/lib/proposals/write";
@@ -45,47 +45,53 @@ describe("the system on Postgres", () => {
     await h?.stop();
   });
 
-  test("the tick measures each check every hour and drops what is older than 90 days", async () => {
-    await db.insert(checkRun).values({ name: "database", ok: true, ms: 3, at: ist("01:00", "2026-09-06") });
-    assert.deepEqual(await h.run(tick(ist("01:00"))), { done: 0, retried: 0, dead: 0 });
+  test("the tick measures each check once a day in India and drops what is older than 90 days", async () => {
+    await db.insert(checkRun).values({ name: "database", ok: true, ms: 3, at: ist("01:00", "2026-08-30") });
+    assert.deepEqual(await h.run(tick(ist("01:00", "2026-12-01"))), { done: 0, retried: 0, dead: 0 });
     assert.deepEqual(await runs(), [["database", true], ["outbox", true], ["email", true]], "the old row is gone, and no Worker is set up here");
-    await h.run(tick(ist("01:30")));
-    assert.equal((await runs()).length, 3, "half an hour later there is nothing to measure");
-    await Promise.all([h.run(tick(ist("02:00"))), h.run(tick(ist("02:00")))]);
-    assert.equal((await runs()).length, 6, "two ticks at once measure once");
+    await h.run(tick(ist("08:30", "2026-12-01")));
+    assert.equal((await runs()).length, 3, "later the same day there is nothing to measure");
+    await Promise.all([h.run(tick(ist("00:00", "2026-12-02"))), h.run(tick(ist("00:00", "2026-12-02")))]);
+    assert.equal((await runs()).length, 6, "a new day measures again, and two ticks at once measure once");
   });
 
-  test("a job nobody runs and emails that die are found, become an incident, and end", async () => {
-    await enqueue(db, { kind: "reply", key: "reply:0", payload: { messageId: 0 }, runAfter: ist("02:00") });
+  test("a job nobody runs and emails that die on two days running are found, become an incident, and end", async () => {
+    await enqueue(db, { kind: "reply", key: "reply:0", payload: { messageId: 0 }, runAfter: ist("00:30", "2026-12-03") });
+    await h.run(saveRequest("visit-check-0001", { name: "Meera Iyer", email: "meera@saanvi.in", company: "Saanvi", details: "A portal" }, { origin: "", country: "IN", lines: {} }, { at: ist("00:36", "2026-12-03") }));
+    // 01:00 finds the late job and then runs it; the digests Resend refuses are enqueued by hand, before their hour
+    await h.run(tick(ist("01:00", "2026-12-03")));
     h.answers.push(422);
-    await h.run(saveRequest("visit-check-0001", { name: "Meera Iyer", email: "meera@saanvi.in", company: "Saanvi", details: "A portal" }, { origin: "", country: "IN", lines: {} }, { at: ist("02:06") }));
-    // 03:00 finds the late job and then runs it; the digest that Resend refuses is enqueued by hand, before its hour
-    await h.run(tick(ist("03:00")));
-    await enqueue(db, { kind: "digest", key: "digest:2026-12-05", runAfter: ist("03:01") });
-    assert.equal((await h.run(tick(ist("03:01")))).dead, 1);
-    for (const at of ["04:00", "05:00", "06:00"]) await h.run(tick(ist(at)));
+    await enqueue(db, { kind: "digest", key: "digest:2026-12-04", runAfter: ist("01:01", "2026-12-03") });
+    assert.equal((await h.run(tick(ist("01:01", "2026-12-03")))).dead, 1);
+    await h.run(tick(ist("00:10", "2026-12-04")));
+    // the next one dies just after midnight, before anything has measured the 5th
+    h.answers.push(422);
+    await enqueue(db, { kind: "digest", key: "digest:2026-12-05", runAfter: ist("00:05", "2026-12-05") });
+    assert.equal((await h.run(drain(handlers, { now: () => ist("00:05", "2026-12-05") }))).dead, 1);
+    await h.run(tick(ist("00:10", "2026-12-05")));
 
-    const seen = await h.run(loadChecks(ist("06:01")));
+    const seen = await h.run(loadChecks(ist("06:00", "2026-12-05")));
     const email = seen.checks.find((c) => c.check === "email");
-    assert.deepEqual([email?.ok, email?.detail, email?.runs, email?.failed], [false, "1 email gave up in the last day", 6, 3]);
-    assert.deepEqual(seen.incidents.map((i) => [i.check, i.runs, i.toIso]), [["email", 3, null]], "the outbox failed once, which is no incident");
+    assert.deepEqual([email?.ok, email?.detail, email?.runs, email?.failed], [false, "1 email gave up in the last day", 5, 2]);
+    assert.deepEqual(seen.incidents.map((i) => [i.check, i.runs, i.toIso]), [["email", 2, null]], "the outbox failed once, which is no incident");
     assert.equal(seen.checks.find((c) => c.check === "outbox")?.failed, 1);
 
-    // someone deals with it, and the next run says so
-    const [dead] = (await h.run(loadJobs({ admin: true, priced: true, now: ist("06:02") }))).jobs;
-    await h.run(dismissJobs({ ids: [dead!.id], by: aryan, now: ist("06:02") }));
-    await h.run(tick(ist("07:00")));
-    const later = await h.run(loadChecks(ist("07:01")));
-    assert.deepEqual([later.checks.find((c) => c.check === "email")?.ok, later.incidents[0]?.toIso], [true, ist("07:00").toISOString()]);
+    // someone deals with both, and the next day's run passes though the 5th's digest died less than a day before it
+    const dead = (await h.run(loadJobs({ admin: true, priced: true, now: ist("06:02", "2026-12-05") }))).jobs.filter((j) => j.group === "dead");
+    assert.equal(dead.length, 2);
+    await h.run(dismissJobs({ ids: dead.map((j) => j.id), by: aryan, now: ist("06:02", "2026-12-05") }));
+    await h.run(tick(ist("00:00")));
+    const later = await h.run(loadChecks(ist("00:01")));
+    assert.deepEqual([later.checks.find((c) => c.check === "email")?.ok, later.incidents[0]?.toIso], [true, ist("00:00").toISOString()]);
   });
 
-  test("four hours with no ticks show as a silence, and count against the database", async () => {
-    // still going: a tick at 11:00 would send the 09:00 digest, which the tests below don't expect
-    const seen = await h.run(loadChecks(ist("11:00")));
+  test("a day and a half with no ticks shows as a silence, and counts against the database", async () => {
+    // only read: a tick after 09:00 would send the digest, which the tests below don't expect
+    const seen = await h.run(loadChecks(ist("13:00", "2026-12-07")));
     const silence = seen.incidents.find((i) => i.check === null);
-    assert.deepEqual([silence?.fromIso, silence?.toIso], [ist("07:00").toISOString(), null]);
+    assert.deepEqual([silence?.fromIso, silence?.toIso], [ist("00:00").toISOString(), null]);
     const database = seen.checks.find((c) => c.check === "database");
-    assert.deepEqual([database?.failed, database?.days.at(-1)?.silent], [4, 240]);
+    assert.deepEqual([database?.failed, database?.days.at(-2)?.silent, database?.days.at(-1)?.silent], [2, 1440, 780]);
   });
 
   test("a dead job says why to an admin only; it can be dismissed, brought back and sent again, once each, and never goes from the table", async () => {

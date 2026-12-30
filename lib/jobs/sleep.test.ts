@@ -14,12 +14,12 @@ test("a job that has come due wakes it, one still to come doesn't", () => {
   assert.equal(needsDatabase({ ranAt: at("14:00"), nextAt: null }, at("14:45")), false);
 });
 
-test("every hour on the hour in India, and 10:30, wake it with nothing due", () => {
-  assert.equal(needsDatabase({ ranAt: at("14:00"), nextAt: null }, at("15:00")), true);
-  // a tick a moment early still has the hour come by the next one
+test("with nothing due only 09:00 in India wakes it, once a day", () => {
+  assert.equal(needsDatabase({ ranAt: at("09:00", "2026-12-28"), nextAt: null }, at("09:00")), true);
+  // a tick a moment early still has 09:00 come by the next one
   assert.equal(needsDatabase({ ranAt: at("08:59"), nextAt: null }, at("09:15")), true);
-  assert.equal(needsDatabase({ ranAt: at("10:00"), nextAt: null }, at("10:15")), false);
-  assert.equal(needsDatabase({ ranAt: at("10:00"), nextAt: null }, at("10:30")), true);
-  assert.equal(needsDatabase({ ranAt: at("10:30"), nextAt: null }, at("10:45")), false);
-  assert.equal(needsDatabase({ ranAt: at("23:30", "2026-12-28"), nextAt: null }, at("00:00")), true, "midnight is an hour");
+  assert.equal(needsDatabase({ ranAt: at("09:00"), nextAt: null }, at("09:15")), false);
+  for (const hhmm of ["10:00", "10:30", "15:00", "23:45"]) assert.equal(needsDatabase({ ranAt: at("09:00"), nextAt: null }, at(hhmm)), false, hhmm);
+  assert.equal(needsDatabase({ ranAt: at("23:30", "2026-12-28"), nextAt: null }, at("00:15")), false, "midnight isn't 09:00");
+  assert.equal(needsDatabase({ ranAt: at("00:15"), nextAt: null }, at("09:00")), true);
 });

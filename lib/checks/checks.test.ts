@@ -16,8 +16,9 @@ describe("incidents", () => {
   });
   test("nothing recorded since the last run is a silence that is still open", () => {
     const now = new Date(at("12:30"));
-    assert.deepEqual(silences([], at("10:00"), now), [], "one hourly run missed");
-    assert.deepEqual(silences([], at("09:00"), now), [{ check: null, fromIso: at("09:00"), toIso: null, runs: 0, detail: null }]);
+    const day = (iso: string) => new Date(`${iso}T09:00:00+05:30`).toISOString();
+    assert.deepEqual(silences([], day("2026-12-12"), now), [], "yesterday's run, and today's still to come");
+    assert.deepEqual(silences([], day("2026-12-11"), now), [{ check: null, fromIso: day("2026-12-11"), toIso: null, runs: 0, detail: null }], "a day missed");
     assert.deepEqual(silences([], null, now), [], "it has never run");
   });
 });
@@ -28,12 +29,15 @@ describe("days", () => {
     assert.deepEqual([days.length, days[0]?.iso, days.at(-1)?.iso], [90, "2026-09-15", "2026-12-13"]);
     assert.deepEqual(days.slice(-2).map(toneOf), ["some", "none"]);
   });
-  test("the database's silence counts as failure, split at midnight", () => {
-    const quiet = [{ fromIso: new Date("2026-12-12T21:00:00+05:30").toISOString(), toIso: at("01:00") }];
-    const days = withSilences([{ iso: "2026-12-12", runs: 21, failed: 0 }, { iso: "2026-12-13", runs: 9, failed: 0 }], quiet, new Date(at("10:00")));
-    assert.deepEqual(days.map((d) => [d.runs, d.failed, d.silent]), [[24, 3, 180], [10, 1, 60]]);
-    assert.deepEqual(days.map(toneOf), ["bad", "some"]);
-    assert.equal(dayLine(days[1]!), "13 Dec: nothing recorded for 1 h");
+  test("the database's silence counts as failure, a day's run for each day of it, split at midnight", () => {
+    const quiet = [{ fromIso: new Date("2026-12-11T09:00:00+05:30").toISOString(), toIso: at("09:00") }];
+    const days = withSilences([{ iso: "2026-12-11", runs: 1, failed: 0 }, { iso: "2026-12-12", runs: 0, failed: 0 }, { iso: "2026-12-13", runs: 1, failed: 0 }], quiet, new Date(at("10:00")));
+    assert.deepEqual(days.map((d) => [d.runs, d.failed, d.silent]), [[2, 1, 900], [1, 1, 1440], [1, 0, undefined]], "9 hours of the 13th is less than half a run");
+    assert.deepEqual(days.map(toneOf), ["some", "bad", "ok"]);
+    assert.equal(dayLine(days[1]!), "12 Dec: nothing recorded for 24 h");
+  });
+  test("a day whose one run failed is bad", () => {
+    assert.equal(toneOf({ iso: "2026-12-13", runs: 1, failed: 1 }), "bad");
   });
 });
 

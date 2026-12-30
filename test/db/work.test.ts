@@ -288,7 +288,7 @@ describe("the work on Postgres", () => {
     assert.deepEqual([(await row(id, ist("11-02"))).health, (await row(id, ist("11-03"))).health], ["late", undefined]);
   });
 
-  test("On track updates go together on Tuesday and Friday at 10:30, once, and only while an admin has it on", async () => {
+  test("On track updates go together on Tuesday and Friday at 09:00, once, and only while an admin has it on", async () => {
     const who = await started();
     const { projectId: id } = who;
     const post = async (body: string, now: Date, health: "ontrack" | "atrisk" = "ontrack") =>
@@ -302,26 +302,26 @@ describe("the work on Postgres", () => {
     };
     await post("From before it was on.", ist("10-07"));
     // Friday 9 October, with it off
-    assert.equal((await digests(ist("10-09", "10:31:00"))).length, 0);
+    assert.equal((await digests(ist("10-09", "09:01:00"))).length, 0);
     // on from Saturday: Wednesday's update was due on Friday, so it stays unsent
     await h.run(setAutomation({ id: "updates", on: true, by: aryan, now: ist("10-10") }));
     await post("Both clinics are mapped.", ist("10-11"));
     await post("The wireframes are up.", ist("10-12"));
     await post("Photos are late.", ist("10-12", "13:00:00"), "atrisk");
     assert.equal((await digests(ist("10-12", "18:00:00"))).length, 1, "At risk doesn't wait");
-    assert.equal((await digests(ist("10-13", "10:29:00"))).length, 0);
-    const [sent, ...more] = await digests(ist("10-13", "10:30:00"));
+    assert.equal((await digests(ist("10-13", "08:59:00"))).length, 0);
+    const [sent, ...more] = await digests(ist("10-13", "09:00:00"));
     assert.equal(more.length, 0);
     assert.equal(sent?.subject, "2 updates on Booking site and patient app");
     assert.match(sent?.text ?? "", /wireframes[\s\S]*clinics are mapped/);
     assert.doesNotMatch(sent?.text ?? "", /before it was on|Photos are late/);
-    assert.equal((await db.select().from(workUpdate).where(and(eq(workUpdate.projectId, id), eq(workUpdate.body, "The wireframes are up."))))[0]?.mailedAt?.getTime(), ist("10-13", "10:30:00").getTime());
-    // posted after 10:30, it waits for Friday, and there is nothing after that
+    assert.equal((await db.select().from(workUpdate).where(and(eq(workUpdate.projectId, id), eq(workUpdate.body, "The wireframes are up."))))[0]?.mailedAt?.getTime(), ist("10-13", "09:00:00").getTime());
+    // posted after 09:00, it waits for Friday, and there is nothing after that
     await post("Discovery is nearly done.", ist("10-13", "11:00:00"));
     assert.equal((await digests(ist("10-13", "11:05:00"))).length, 0);
     assert.equal((await digests(ist("10-14", "11:00:00"))).length, 0);
-    assert.equal((await digests(ist("10-16", "10:35:00")))[0]?.subject, "Discovery is on track");
-    assert.equal((await digests(ist("10-20", "10:35:00"))).length, 0);
-    assert.equal(digestBefore(ist("10-13", "10:30:00")).getTime(), ist("10-09", "10:30:00").getTime());
+    assert.equal((await digests(ist("10-16", "09:05:00")))[0]?.subject, "Discovery is on track");
+    assert.equal((await digests(ist("10-20", "09:05:00"))).length, 0);
+    assert.equal(digestBefore(ist("10-13", "09:00:00")).getTime(), ist("10-09", "09:00:00").getTime());
   });
 });

@@ -1,5 +1,5 @@
 // POST /api/jobs/tick: the realtime Worker's cron calls this every 15 minutes with a signature (lib/jobs/signature.ts).
-// With no job due and no hour come since the last full tick it answers `{ asleep: true }` without asking the database,
+// With no job due and no 09:00 come in India since the last full tick it answers `{ asleep: true }` without asking the database,
 // so Neon can stay asleep (lib/jobs/sleep.ts). Otherwise it enqueues whatever is due and drains the outbox for up to 20
 // seconds (lib/jobs/tick.ts), leaves its note for the next tick, then answers what it ran as JSON. A long broadcast goes on
 // after the answer, for what is left of the minute. 401 for a missing, wrong or stale signature; 503 without TICK_SECRET or a database.

@@ -20,7 +20,7 @@ export function ChecksView({ checks, incidents, timings, lastIso, nowIso }: Chec
     return (
       <Page>
         <div className="pf-notice">
-          <StateNotice lead={<Icon name="checks" />} title="Nothing measured yet" body="The database, the jobs and the emails are measured every hour. The first results show up here on their own." />
+          <StateNotice lead={<Icon name="checks" />} title="Nothing measured yet" body="The database, the jobs and the emails are measured once a day. The first results show up here on their own." />
         </div>
       </Page>
     );

@@ -14,14 +14,16 @@ export const checkInfo: Record<Check, { name: string; what: string; timed: boole
 export const isCheck = (name: string): name is Check => checks.some((c) => c === name);
 
 /**
- * How far apart two runs of a check are: an hour, when the tick wakes the database on the hour whatever is due
- * (lib/jobs/sleep.ts). The cron is a little early or late, so a run may come that much sooner.
+ * How far apart two runs of a check are: a day. Each runs on the first full tick of a day in India (lib/checks/run.ts),
+ * which is 09:00 at the latest, since the tick wakes the database then whatever is due (lib/jobs/sleep.ts).
  */
-export const EVERY_MS = 60 * 60_000;
-export const JITTER_MS = 60_000;
+export const EVERY_MS = 24 * 60 * 60_000;
 export const KEEP_DAYS = 90;
-/** This long with no run at all, two runs missed, means the tick stopped or the database refused the write: both leave nothing behind. */
-export const GAP_MS = 3 * EVERY_MS;
+/**
+ * This long with no run at all means the tick stopped or the database refused the write: both leave nothing behind.
+ * While every day has a run they are at most 33 hours apart (00:00 one day, 09:00 the next), so a missed day shows.
+ */
+export const GAP_MS = 36 * 60 * 60_000;
 
 /** A run where a check changed between passing and failing, or its first or last. `n` counts that check's runs in order. */
 export type Turn = { name: string; ok: boolean; atIso: string; detail: string | null; n: number };
@@ -29,7 +31,7 @@ export type Turn = { name: string; ok: boolean; atIso: string; detail: string | 
 export type Incident = { check: Check | null; fromIso: string; /** null while it goes on */ toIso: string | null; runs: number; detail: string | null };
 
 /**
- * Two or more failures in a row are an incident; one alone is a bad minute, which the day's bar shows. `turns` are each
+ * Two or more failures in a row are an incident; one alone is a bad day, which the day's bar shows. `turns` are each
  * check's first run, every run that differs from the one before, and its last, oldest first.
  */
 export function incidentsOf(turns: readonly Turn[]): Incident[] {
@@ -85,9 +87,12 @@ export function lastDays(days: readonly Day[], now: Date): Day[] {
   });
 }
 
-/** Two failures make a day bad, as two in a row make an incident; one alone is a bad hour. */
+/**
+ * A day is bad when its one run failed, or two of its runs did (days from before the checks went daily ran every hour,
+ * and the database's days count its silences as runs too); one failure among more is "some".
+ */
 export type DayTone = "none" | "ok" | "some" | "bad";
-export const toneOf = (d: Day): DayTone => (d.runs === 0 ? "none" : d.failed === 0 ? "ok" : d.failed >= 2 ? "bad" : "some");
+export const toneOf = (d: Day): DayTone => (d.runs === 0 ? "none" : d.failed === 0 ? "ok" : d.failed >= 2 || d.failed === d.runs ? "bad" : "some");
 export const dayLine = (d: Day) => `${shortDate(d.iso)}: ${d.runs === 0 ? "nothing measured" : d.silent ? `nothing recorded for ${spell(d.silent)}` : d.failed === 0 ? "worked" : `failed ${d.failed} of ${d.runs}`}`;
 
 /** Below this many runs a percentage says more than is known, so the count is given. */

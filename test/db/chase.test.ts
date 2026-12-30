@@ -475,7 +475,7 @@ describe("what goes by itself", () => {
     for (let d = 14; d <= 30; d++) assert.deepEqual(await tick(ist(addDays(due, d)), c.bills), []);
   });
 
-  test("monthly costs: lines the client sees after ten seconds, and one email on the 1st at 10:30 once it is live", async () => {
+  test("monthly costs: lines the client sees after ten seconds, and one email on the 1st at 09:00 once it is live", async () => {
     const who = await signed();
     const { projectId } = who;
     const seen = async (now: Date) => (await h.run(loadPortalProject(projectId, { kind: "client", email: who.email }, now)))?.costs.lines.map((l) => `${l.label} ${l.monthlyPaise / 100}`);
@@ -495,15 +495,15 @@ describe("what goes by itself", () => {
     assert.equal(await failure(saveCost({ projectId, of: null, fields: { label: "Free", note: "", monthlyPaise: 0 }, by: aryan })), "EditRefused");
 
     await turn("costs", true, ist("2026-11-12"));
-    assert.deepEqual(await tick(ist("2026-12-01", "10:31:00"), who), [], "it isn't live");
+    assert.deepEqual(await tick(ist("2026-12-01", "09:01:00"), who), [], "it isn't live");
     await h.run(setLaunched({ projectId, rev: (await p(projectId)).rev, onIso: "2026-12-16", by: aryan, now: ist("2026-12-02") }));
-    assert.deepEqual(await tick(ist("2027-01-01", "10:29:00"), who), []);
-    const [sent, ...more] = await tick(ist("2027-01-01", "10:30:00"), who);
+    assert.deepEqual(await tick(ist("2027-01-01", "08:59:00"), who), []);
+    const [sent, ...more] = await tick(ist("2027-01-01", "09:00:00"), who);
     assert.equal(more.length, 0);
     assert.equal(sent?.subject, "Booking site costs ₹1,700 a month to run");
     assert.match(sent?.text ?? "", new RegExp(`Vercel, hosting[\\s\\S]*/c/${projectId}/costs`));
     assert.deepEqual(await tick(ist("2027-01-02", "11:00:00"), who), [], "once a month");
-    // switched on after 10:30 on the 1st, February's is not sent
+    // switched on after 09:00 on the 1st, February's is not sent
     await turn("costs", false, ist("2027-01-10"));
     await turn("costs", true, ist("2027-02-01", "11:00:00"));
     assert.deepEqual(await tick(ist("2027-02-01", "11:01:00"), who), []);

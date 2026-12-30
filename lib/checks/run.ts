@@ -1,5 +1,5 @@
-// The measuring, on the tick before anything else (lib/jobs/tick.ts). Each check runs every hour, and what
-// it found is a `check_run` row; rows older than 90 days go in the same transaction.
+// The measuring, on the tick before anything else (lib/jobs/tick.ts). Each check runs once a day in India, on the first
+// full tick of the day, and what it found is a `check_run` row; rows older than 90 days go in the same transaction.
 //
 // The database is measured by a real read and a real write, because production once accepted reads and refused writes. A
 // write that is refused can't be stored, so `runChecks` answers with it: the tick says it in its response and in the log,
@@ -12,7 +12,8 @@ import { isDismissed } from "@/lib/jobs/dead";
 import { Mailer } from "@/lib/jobs/mail";
 import { LAST } from "@/lib/jobs/outbox";
 import type { Tx } from "@/lib/requests/save";
-import { checks, EVERY_MS, JITTER_MS, KEEP_DAYS, lasted, type Check } from "./checks";
+import { istDate } from "@/lib/platform/format";
+import { checks, KEEP_DAYS, lasted, type Check } from "./checks";
 
 const DB_TIMEOUT = "8 seconds";
 const WORKER_TIMEOUT = 5_000;
@@ -29,7 +30,8 @@ const lastRuns = async (db: Pick<Tx, "execute">) => {
   );
   return new Map(rows.map((r) => [r.name, r.at === null ? null : Number(r.at)]));
 };
-const isDue = (last: number | null | undefined, now: Date) => last == null || now.getTime() - last >= EVERY_MS - JITTER_MS;
+/** Not yet run on this day in India. */
+const isDue = (last: number | null | undefined, now: Date) => last == null || istDate(new Date(last)) !== istDate(now);
 
 /** The realtime Worker, which /api/contact asks before saving. A GET is turned away before it charges anyone's IP: 405 when our secret is right. */
 const workerAddress = () => {
