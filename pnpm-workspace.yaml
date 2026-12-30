@@ -9,3 +9,11 @@ allowBuilds:
 ignoredBuiltDependencies:
   - sharp
   - unrs-resolver
+# Security fixes for packages we only get through others (GitHub's Dependabot alerts), until those
+# others move on. html-to-text (react-email's plain text) still asks for htmlparser2 10, whose domutils 3
+# has no fixed release; drizzle-kit still carries esbuild 0.18 through @esbuild-kit; eslint and shadcn
+# still ask for minimatch 10. Take each line out once `pnpm why <name>` shows nobody needs it.
+overrides:
+  "htmlparser2@10>domutils": ^4.1.2
+  "@esbuild-kit/core-utils>esbuild": ^0.25.12
+  "minimatch@>=7.0.0 <11.0.8": ^11.0.8
