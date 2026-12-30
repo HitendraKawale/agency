@@ -9,13 +9,14 @@ import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { plainTextSelectors, render } from "react-email";
 import { may, type Ability, type Access } from "@/lib/crew/access";
-import { Db } from "@/lib/db/db";
+import { Db, type Database } from "@/lib/db/db";
 import { Mailer, type MailFailed } from "@/lib/jobs/mail";
 import { crew as fixtureCrew, currentCrewId } from "@/lib/platform/fixtures/pipeline";
 import { initials } from "@/lib/requests/save";
 import { hasDatabase, run } from "@/lib/server/runtime";
 import { authOrigins, makeAuth, whoIs, type Auth } from "./auth";
 import SignIn, { codeSubject, JOIN_SUBJECT, SUBJECT, type SignInEmail } from "./emails/sign-in";
+import { readerOf } from "./reader";
 
 const FROM = "Blank <sign-in@blankinterfaces.com>";
 
@@ -30,11 +31,14 @@ export async function renderSignIn(what: SignInEmail) {
  * Send the code or the link through Resend. Without RESEND_API_KEY in development it prints it to the server
  * log instead, so a local sign-in needs no email.
  */
-const sendSignIn = (mailer: Mailer["Service"], email: string, what: SignInEmail) =>
+const sendSignIn = (mailer: Mailer["Service"], db: Database, email: string, what: SignInEmail) =>
   Effect.runPromise(
     Effect.gen(function* () {
       if (!mailer.configured && process.env.NODE_ENV !== "production") return yield* Effect.log(what.code ? `sign-in code for ${email}: ${what.code}` : `sign-in link for ${email}: ${what.url}`);
-      const { html, text } = yield* Effect.promise(() => renderSignIn(what));
+      const base = authOrigins().baseURL;
+      // who it is only dresses the email: a lookup that fails still sends the code
+      const reader = yield* Effect.promise(() => readerOf(db, base, email).catch(() => null));
+      const { html, text } = yield* Effect.promise(() => renderSignIn({ ...what, base, reader }));
       yield* mailer.send({ from: FROM, to: [email], subject: what.code ? codeSubject(what.code) : what.joining ? JOIN_SUBJECT : SUBJECT, html, text }, crypto.randomUUID());
     }).pipe(Effect.catchTag("MailFailed", (e: MailFailed) => Effect.die(new Error(e.message)))),
   );
@@ -55,7 +59,7 @@ export const getAuth = (): Promise<Auth> =>
       const mailer = yield* Mailer;
       const secret = process.env.BETTER_AUTH_SECRET;
       if (!secret) return yield* Effect.die(new Error("BETTER_AUTH_SECRET is not set"));
-      return makeAuth({ db: db.drizzle, sendLink: (email, url, joining) => sendSignIn(mailer, email, { url, joining }), sendCode: (email, code) => sendSignIn(mailer, email, { code }), secret, github: githubApp(), ...authOrigins() });
+      return makeAuth({ db: db.drizzle, sendLink: (email, url, joining) => sendSignIn(mailer, db.drizzle, email, { url, joining }), sendCode: (email, code) => sendSignIn(mailer, db.drizzle, email, { code }), secret, github: githubApp(), ...authOrigins() });
     }),
   ));
 

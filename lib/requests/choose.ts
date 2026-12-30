@@ -14,8 +14,9 @@ import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { isSilent, wake } from "@/lib/chase/wake";
 import type { Database } from "@/lib/db/db";
-import { activity, crew, message, note, outbox, project, proposal, request } from "@/lib/db/schema";
+import { activity, client, crew, message, note, outbox, project, proposal, request } from "@/lib/db/schema";
 import { firstName, istDate, shortDate } from "@/lib/platform/format";
+import { personOn } from "@/lib/projects/people";
 import { lockProject, moveTo, refused, transact, type Outcome } from "@/lib/projects/transact";
 import { readChooseToken } from "./link";
 import { initials, type Tx } from "./save";
@@ -70,7 +71,7 @@ function factOf(p: Pick<typeof project.$inferSelect, "launchedOn" | "startedAt" 
  * The client's other projects that take an answer, newest first: not closed, not paused by the crew (one we paused for
  * silence still takes their answer, and adding to it opens it again), and not ones whose request was spam.
  */
-export async function offersFor(db: Reader, clientId: string, except: string): Promise<Offer[]> {
+export async function offersFor(db: Reader, clientId: string, except: string, email?: string): Promise<Offer[]> {
   const rows = await db
     .select({ p: project, owner: crew.name, spamAt: request.spamAt })
     .from(project)
@@ -80,6 +81,13 @@ export async function offersFor(db: Reader, clientId: string, except: string): P
     .orderBy(desc(project.createdAt));
   const open: typeof rows = [];
   for (const r of rows) if (r.p.id !== except && !r.spamAt && (!r.p.pausedAt || (await isSilent(db, r.p)))) open.push(r);
+  // someone the contact added sees only the projects they were added to, never the rest of the client's
+  const contact = email ? (await db.select({ email: client.contactEmail }).from(client).where(eq(client.id, clientId)))[0]?.email : undefined;
+  if (email && contact?.trim().toLowerCase() !== email.trim().toLowerCase()) {
+    const mine = [];
+    for (const r of open) if (await personOn(db, r.p.id, email)) mine.push(r);
+    open.splice(0, open.length, ...mine);
+  }
   // two projects with one name (older requests took the client's) are told apart by what they are about
   const twice = (name: string) => open.filter((r) => r.p.name === name).length > 1;
   return open.map((r) => ({ id: r.p.id, name: r.p.name, fact: twice(r.p.name) && r.p.summary ? brief(r.p.summary) : factOf(r.p, r.owner), icon: r.p.icon }));
@@ -105,7 +113,7 @@ export async function readChoice(db: Reader, token: string, now: Date): Promise<
   if (row.r.chosenAt) return { kind: "spent", first };
   if (row.r.spamAt) return { kind: "bad" };
   const { handled, by } = await handledBy(db, row.p, row.r.spamAt);
-  const offers = await offersFor(db, row.p.clientId, row.p.id);
+  const offers = await offersFor(db, row.p.clientId, row.p.id, row.r.email);
   // naming stays open while the crew works on it; adding it elsewhere doesn't
   if (handled && offers.length === 0) return { kind: "handled", first, by };
   return { kind: "pick", name: row.r.name, first, wrote: firstLine(row.r.details), offers: handled ? [] : offers, icon: row.p.icon };

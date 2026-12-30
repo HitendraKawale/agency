@@ -1,9 +1,9 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
+import { useEffect, useState, useTransition, type FormEvent } from "react";
 import { saveProfileAction } from "@/app/(platform)/admin/settings/actions";
 import { Button } from "@/components/platform/button";
-import { PassFace } from "@/components/platform/join/pass";
+import { PassFace, passPng } from "@/components/platform/join/pass";
 import { Field } from "@/components/platform/primitives";
 import { toast } from "@/components/platform/toast";
 import { passStyles, styleLabel, styleOf } from "@/lib/crew/pass";
@@ -11,19 +11,35 @@ import type { Member, MySignIn } from "@/lib/server/crew";
 import { SettingsHead } from "./head";
 import { SignInSettings } from "./sign-in-settings";
 
-/** Settings, You: your card with what it says, and how you sign in. The card changes as you type; Save keeps it. */
+/** Draw the card as it is kept and send it, for the signature on the emails this crew member sends (lib/crew/card.ts). */
+async function keepCardPicture(card: { name: string; title: string; city: string; pass: ReturnType<typeof styleOf> }) {
+  const png = await passPng({ name: card.name, title: card.title, city: card.city, style: card.pass }).catch(() => null);
+  if (png) await fetch("/admin/settings/card", { method: "POST", headers: { "content-type": "image/png" }, body: png }).catch(() => null);
+}
+
+/**
+ * Settings, You: your card with what it says, and how you sign in. The card changes as you type; Save keeps it. The card as
+ * kept is also drawn and sent each time the page opens, so the emails you send sign with it, cards made before that included.
+ */
 export function You({ me, live, mine, github }: { me: Member; live: boolean; mine: MySignIn | null; github: "linked" | "failed" | null }) {
   const kept = { name: me.name, title: me.title ?? "", city: me.city ?? "", pass: styleOf(me.pass, me.name) };
   const [now, setNow] = useState(kept);
   const [saving, start] = useTransition();
   const changed = (["name", "title", "city", "pass"] as const).some((k) => now[k].trim() !== kept[k]);
   const set = (k: "name" | "title" | "city", most: number) => (v: string) => setNow((n) => ({ ...n, [k]: v.slice(0, most) }));
+  const keptKey = `${kept.name}\n${kept.title}\n${kept.city}\n${kept.pass}`;
+  useEffect(() => {
+    if (!live) return;
+    const [name = "", title = "", city = "", pass] = keptKey.split("\n");
+    void keepCardPicture({ name, title, city, pass: styleOf(pass, name) });
+  }, [live, keptKey]);
   const save = (e: FormEvent) => {
     e.preventDefault();
     if (!changed || saving) return;
     start(async () => {
       const result = await saveProfileAction(now).catch(() => ({ ok: false as const, message: "Didn't save. Try again." }));
       toast(result.ok ? "Saved" : result.message);
+      if (result.ok) void keepCardPicture({ ...now, name: now.name.trim(), title: now.title.trim(), city: now.city.trim() });
     });
   };
 

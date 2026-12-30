@@ -6,6 +6,7 @@ import { useEffect, useMemo, useOptimistic, useRef, useState, useTransition } fr
 import { useMay } from "@/components/platform/access";
 import { Button, ButtonLink, IconButton } from "@/components/platform/button";
 import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
+import { PeopleProp } from "./people-prop";
 import { ClientViewProp, ContactValue, shareAction, shareLabel } from "@/components/platform/client-share";
 import { ContactForm } from "@/components/platform/contact-form";
 import { NewInvoice } from "@/components/platform/invoice/new-invoice";
@@ -537,6 +538,7 @@ export function ClientView({ row: served, overview, owner, me, changes, costs, h
           <PropRow label="Contact">
             <ContactValue row={row} onEdit={live && mayEdit ? editContact : undefined} />
           </PropRow>
+          <PeopleProp row={row} live={live} />
           <ClientViewProp row={row} />
           <QuietProp row={row} />
           {costs && (mayLaunch || costs.launchedIso) && (

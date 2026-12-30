@@ -1,12 +1,12 @@
-// "Your proposal is ready" (lib/jobs/proposal.ts sends it), drawn as the Doop frame "E2 Proposal sent": the note from
-// whoever sent it, the dates, the price and one button. Black on white like the other emails.
-import { Fragment } from "react";
-import { Body, Button, Container, Head, Heading, Html, Img, Preview, Section, Text } from "react-email";
+// "Proposal LC-02 is ready" (lib/jobs/proposal.ts sends it), drawn as the Doop frame "D1 Proposal ready": the note from
+// whoever sent it, the card with the price and its dates on the proposal cover's gradient, the phases, and one button.
 import { firstName, formatRupees, shortDate } from "@/lib/platform/format";
+import { gstShort } from "@/lib/platform/tax";
 import { paymentLabel, rangeLabel, span, total, type Content } from "@/lib/proposals/content";
-import { Fact, font, grey, small } from "./parts";
+import { Action, artOf, Card, Fact, Facts, Letter, Small, Typed, type Signed } from "./parts";
 
 export type ProposalEmailProps = {
+  base: string;
   number: string;
   version: number;
   clientName: string;
@@ -14,67 +14,56 @@ export type ProposalEmailProps = {
   contact: string;
   note: string;
   content: Content;
-  /** the crew member who sent it */
-  from: string;
+  /** the project's icon for email, or null */
+  icon: string | null;
+  sign: Signed;
   url: string;
 };
 
 export const subjectOf = ({ number, version, clientName }: Pick<ProposalEmailProps, "number" | "version" | "clientName">) =>
   version === 1 ? `Proposal ${number} for ${clientName}` : `Proposal ${number} for ${clientName}, version ${version}`;
 
-const withYear = (iso: string) => `${shortDate(iso)} ${iso.slice(0, 4)}`;
+/** The note's first paragraph after the greeting, as the lead, and the rest. */
+export function opening(name: string, note: string): { lead: string; rest: string } {
+  const [first = "", ...rest] = note.trim().split(/\n{2,}/);
+  return { lead: `Hi ${firstName(name)},\n${first}`.trim(), rest: rest.join("\n\n") };
+}
 
 export default function ProposalEmail(p: ProposalEmailProps) {
   const { content: c } = p;
   const { startIso, endIso } = span(c);
   const price = formatRupees(total(c));
-  const opening = `Hi ${firstName(p.contact)},`;
+  const { lead, rest } = opening(p.contact, p.note);
+  const fields = [
+    ...(c.validUntilIso ? [["Valid until", shortDate(c.validUntilIso)] as const] : []),
+    ...(startIso ? [["Starts", shortDate(startIso)] as const] : []),
+    ...(endIso ? [["Live by", shortDate(endIso)] as const] : []),
+  ];
   return (
-    <Html lang="en">
-      <Head />
-      <Preview>{`${price}, ${rangeLabel(startIso, endIso)}. Valid until ${c.validUntilIso ? shortDate(c.validUntilIso) : ""}.`}</Preview>
-      <Body style={{ margin: 0, backgroundColor: "#ffffff", color: "#000000", fontFamily: font }}>
-        <Container style={{ maxWidth: 560, padding: "48px 24px" }}>
-          <Img src="https://www.blankinterfaces.com/email/bi.png" width={41} height={32} alt="Blank Interfaces" />
-          <Heading as="h1" style={{ margin: "40px 0 8px", fontSize: 24, lineHeight: "30px", fontWeight: 600, letterSpacing: "-0.02em" }}>
-            {p.version === 1 ? `Proposal ${p.number} is ready` : `Version ${p.version} of ${p.number} is ready`}
-          </Heading>
-          <Text style={small}>
-            {c.title}, for {p.clientName}.
-          </Text>
-          <Text style={{ margin: "24px 0 0", fontSize: 15, lineHeight: "23px" }}>
-            {opening}
-            {p.note.split("\n").map((line, i) => (
-              <Fragment key={i}>
-                <br />
-                {line}
-              </Fragment>
-            ))}
-          </Text>
-          <Section style={{ marginTop: 24 }}>
-            {c.phases.map((phase) => (
-              <Fact key={phase.id} label={phase.name} value={rangeLabel(phase.startIso, phase.endIso)} />
-            ))}
-          </Section>
-          <Section style={{ marginTop: 16 }}>
-            <Fact label="Price" value={price} tone="total" />
-            {c.monthly && <Fact label="Or by the month" value={`${formatRupees(c.monthly.pricePaise)} for ${c.monthly.days} days a month`} />}
-            {c.validUntilIso && <Fact label="Valid until" value={withYear(c.validUntilIso)} />}
-          </Section>
-          <Text style={{ ...small, marginTop: 8 }}>{c.payments.map(paymentLabel).join(", ")}.</Text>
-          <Button
-            href={p.url}
-            style={{ marginTop: 24, backgroundColor: "#000000", color: "#ffffff", fontSize: 14, fontWeight: 500, padding: "10px 16px", borderRadius: 6 }}
-          >
-            Open the proposal
-          </Button>
-          <Text style={{ ...small, marginTop: 16 }}>
-            Sign in with this email address to read it, ask something or accept it.
-            {p.version > 1 && " It opens on what changed since the last version."}
-          </Text>
-          <Text style={{ margin: "56px 0 0", fontSize: 12, lineHeight: "18px", color: grey }}>Reply to this email and it comes straight to {p.from}.</Text>
-        </Container>
-      </Body>
-    </Html>
+    <Letter
+      base={p.base}
+      preview={`${price}, ${rangeLabel(startIso, endIso)}.${c.validUntilIso ? ` Valid until ${shortDate(c.validUntilIso)}.` : ""}`}
+      about={p.clientName}
+      statement={p.version === 1 ? `Proposal ${p.number} is ready.` : `Version ${p.version} of ${p.number} is ready.`}
+      lead={lead}
+      signature={p.sign}
+    >
+      {rest && <Typed body={rest} />}
+      <Card base={p.base} name={price} sub={c.title} fields={fields} icon={p.icon} art={artOf(p.base, 0, 1)} />
+      <Facts>
+        {c.phases.map((phase) => (
+          <Fact key={phase.id} label={phase.name} value={rangeLabel(phase.startIso, phase.endIso)} tone="item" />
+        ))}
+        {c.monthly && <Fact label="Or by the month" value={`${formatRupees(c.monthly.pricePaise)} for ${c.monthly.days} days a month`} />}
+      </Facts>
+      <Small>
+        {c.payments.map(paymentLabel).join(", ")}. {gstShort}
+      </Small>
+      <Action
+        label="Open the proposal"
+        url={p.url}
+        note={`Sign in with this address to read it, ask something or accept it.${p.version > 1 ? " It opens on what changed since the last version." : ""}`}
+      />
+    </Letter>
   );
 }

@@ -4,11 +4,13 @@
 //
 // Requests are marked mailed only after Resend has the email, and only up to the newest one it showed, so
 // a request that arrives while the job runs waits for the next digest.
-import { and, count, desc, isNull, lte } from "drizzle-orm";
+import { and, count, desc, eq, isNull, lte } from "drizzle-orm";
 import { Effect } from "effect";
 import { plainTextSelectors, render } from "react-email";
+import { authOrigins } from "@/lib/auth/auth";
 import { Db } from "@/lib/db/db";
-import { request } from "@/lib/db/schema";
+import { crew, request } from "@/lib/db/schema";
+import { cardUrl } from "./sign";
 import Digest from "./emails/digest";
 import { Mailer } from "./mail";
 import { JobFailed, type Job } from "./outbox";
@@ -26,7 +28,7 @@ export const runDigest = Effect.fn("digest")(function* (job: Job) {
   const { use } = yield* Db;
   const mailer = yield* Mailer;
 
-  const { shown, total } = yield* use(async (db) => {
+  const { shown, total, reader } = yield* use(async (db) => {
     const shown = await db
       .select({
         id: request.id,
@@ -42,12 +44,14 @@ export const runDigest = Effect.fn("digest")(function* (job: Job) {
       .orderBy(desc(request.id))
       .limit(DIGEST_ROWS);
     const [all] = await db.select({ n: count() }).from(request).where(unmailed);
-    return { shown, total: all?.n ?? 0 };
+    const [reader] = await db.select({ name: crew.name, card: crew.card }).from(crew).where(eq(crew.email, DIGEST_TO));
+    return { shown, total: all?.n ?? 0, reader };
   }).pipe(Effect.mapError((e) => new JobFailed({ message: `database: ${String(e.cause)}`, retryable: true })));
   const last = shown[0]?.id;
   if (last === undefined) return;
 
-  const email = Digest({ requests: shown, total });
+  const base = authOrigins().baseURL;
+  const email = Digest({ base, requests: shown, total, reader: reader ? { name: reader.name, card: cardUrl(base, reader.card) } : null });
   const [html, text] = yield* Effect.tryPromise({
     try: () =>
       Promise.all([

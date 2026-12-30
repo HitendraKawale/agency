@@ -2602,6 +2602,68 @@ body:has(.pf-thread) .pf-toasts {
   gap: 10px;
 }
 
+/* P1 and P2: who is on the project, and adding someone. Rows are set apart by space, never a rule. */
+.pf-c-people {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+}
+.pf-c-person {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 64px;
+}
+.pf-c-person-lead {
+  width: 40px;
+  flex: none;
+  display: flex;
+  justify-content: center;
+}
+.pf-c-person-lead .pf-c-person-card {
+  width: 36px;
+  border-radius: 3px;
+}
+.pf-c-person-words {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pf-c-person-name {
+  font-size: var(--text-md);
+  line-height: 20px;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+}
+.pf-c-person-meta {
+  margin-top: 2px;
+  font-size: var(--text-base);
+  line-height: 18px;
+  color: var(--color-ink-3);
+  overflow-wrap: anywhere;
+}
+.pf-c-person-add {
+  margin-top: 14px;
+}
+.pf-c-person-sheet .pf-ask-head {
+  align-items: flex-start;
+  gap: 12px;
+}
+.pf-c-person-form {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.pf-c-person-form .pf-ask-then {
+  margin-top: 0;
+}
+.pf-c-person-do {
+  display: flex;
+  gap: 8px;
+}
+
 /* C9: price and terms, then the signature */
 .pf-c-back {
   justify-content: space-between;
@@ -3374,4 +3436,18 @@ a.pf-invoice-row:hover {
     overflow: hidden;
     text-overflow: ellipsis;
   }
+}
+
+/* The People property on the Client page: one line each, name, address, Remove */
+.pf-people-prop {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.pf-people-prop-one {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
 }

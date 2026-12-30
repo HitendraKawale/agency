@@ -8,11 +8,14 @@ import { readAgreed, readInvoices, readToBill } from "@/lib/invoices/load";
 import { owed } from "@/lib/invoices/status";
 import { totalsOf } from "@/lib/invoices/totals";
 import { istDate } from "@/lib/platform/format";
+import { authOrigins } from "@/lib/auth/auth";
+import { mailIconUrl } from "@/lib/icons/store";
 import ReceiptEmail, { receiptSubject } from "./emails/receipt";
 import { invoicesUrl, recipients } from "./invoice";
 import { sendLetter } from "./letter";
 import { JobFailed, type Job } from "./outbox";
 import { answersTo } from "./reply-to";
+import { signOf } from "./sign";
 
 export const runReceipt = Effect.fn("receipt")(function* (job: Job) {
   const { use } = yield* Db;
@@ -21,7 +24,7 @@ export const runReceipt = Effect.fn("receipt")(function* (job: Job) {
 
   const row = yield* use(async (db) => {
     const [row] = await db
-      .select({ invoiceId: payment.invoiceId, projectId: project.id, from: crew.name, replyTo: crew.email, contactName: client.contactName, contactEmail: client.contactEmail, billingEmail: billing.email })
+      .select({ invoiceId: payment.invoiceId, projectId: project.id, recordedBy: payment.recordedBy, icon: project.icon, clientName: client.name, from: crew.name, replyTo: crew.email, contactName: client.contactName, contactEmail: client.contactEmail, billingEmail: billing.email })
       .from(payment)
       .innerJoin(invoice, eq(invoice.id, payment.invoiceId))
       .innerJoin(crew, eq(crew.id, payment.recordedBy))
@@ -32,10 +35,12 @@ export const runReceipt = Effect.fn("receipt")(function* (job: Job) {
     if (!row) return null;
     const invoices = await readInvoices(db, istDate(new Date()), row.projectId);
     const [[toBill], agreed] = await Promise.all([readToBill(db, invoices, row.projectId), readAgreed(db, row.projectId)]);
-    return { ...row, replyTo: await answersTo(db, row.replyTo), invoices, billables: toBill?.billables ?? [], fixed: agreed.get(row.projectId)?.plan === "fixed" };
+    const base = authOrigins().baseURL;
+    const [replyTo, sign] = await Promise.all([answersTo(db, row.replyTo), signOf(db, base, row.recordedBy, "Something here looks wrong? Reply and I'll check it against the bank statement.")]);
+    return { ...row, replyTo, base, sign, invoices, billables: toBill?.billables ?? [], fixed: agreed.get(row.projectId)?.plan === "fixed" };
   }).pipe(Effect.mapError((e) => new JobFailed({ message: `database: ${String(e.cause)}`, retryable: true })));
   if (!row) return; // undone
-  const { from, replyTo, contactName, contactEmail, billingEmail, projectId, invoices, billables, fixed } = row;
+  const { from, replyTo, contactName, contactEmail, billingEmail, projectId, invoices, billables, fixed, base, sign, icon, clientName } = row;
   const inv = invoices.find((i) => i.id === row.invoiceId);
   const paid = inv?.payments.find((p) => p.id === id);
   if (!inv?.number || !inv.dueIso || !paid) return yield* new JobFailed({ message: `payment ${id} has no issued invoice`, retryable: false });
@@ -43,6 +48,10 @@ export const runReceipt = Effect.fn("receipt")(function* (job: Job) {
   if (!who || !replyTo) return yield* new JobFailed({ message: `${who ? from : projectId} has no email address`, retryable: false });
 
   const props = {
+    base,
+    clientName,
+    icon: icon && mailIconUrl(base, icon),
+    sign,
     number: inv.number,
     paid,
     invoicePaise: inv.totalPaise - inv.creditedPaise,
@@ -51,8 +60,7 @@ export const runReceipt = Effect.fn("receipt")(function* (job: Job) {
     dueIso: inv.dueIso,
     project: fixed ? totalsOf(invoices, billables) : null,
     contact: contactEmail ? { name: contactName, email: contactEmail } : null,
-    from,
     url: invoicesUrl(projectId),
   };
-  yield* sendLetter({ from, replyTo, ...who, subject: receiptSubject(props), body: ReceiptEmail(props), key: job.key });
+  yield* sendLetter({ from, replyTo, ...who, projectId, subject: receiptSubject(props), body: ReceiptEmail(props), key: job.key });
 });

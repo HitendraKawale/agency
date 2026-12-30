@@ -80,7 +80,7 @@ describe("the Inbox on Postgres", () => {
     assert.deepEqual(mail?.to, ["ravi@tidal.in"]);
     assert.equal(mail?.reply_to, "mayank@blank.test");
     assert.equal(mail?.idempotencyKey, `reply:${messageId}`);
-    assert.match(mail?.text ?? "", /^Happy to help\.\nCan we call at 4\?\n/);
+    assert.match(mail?.text ?? "", /\nHappy to help\.\nCan we call at 4\?\n/);
     assert.match(mail?.text ?? "", /A booking site/);
     // a day later it is out of the list altogether
     assert.equal(await item(r.id, at(2 * 86_400)), undefined);

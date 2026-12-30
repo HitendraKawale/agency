@@ -11,6 +11,7 @@ import { activity, audit, crew, deliverable, handover, outbox, project } from "@
 import { enqueue, markQueued, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { firstName, istDate } from "@/lib/platform/format";
 import { lastChange, type Editor } from "@/lib/projects/edit";
+import { personOn } from "@/lib/projects/people";
 import { lockProject, refused, transact, type Outcome } from "@/lib/projects/transact";
 import { ensureReferrerFor } from "@/lib/referrals/write";
 import { initials, type Tx } from "@/lib/requests/save";
@@ -263,12 +264,13 @@ export const undoFile = Effect.fn("undoFile")(function* (input: Mine & FileChang
 
 /* ---- The client ---- */
 
-/** The handover of project `id` when `email` is its contact and it is shared with them, once it can't be taken back. Closing the project doesn't close this. */
+/** The handover of project `id` when `email` is on it (lib/projects/people.ts) and it is shared with them, once it can't be taken back. Closing the project doesn't close this. `contact` is whoever is answering. */
 async function theirs(tx: Tx, id: string, email: string, now: Date) {
   const p = await lockProject(tx, id);
   if (!p?.sharedAt) return refused(`${id} isn't shared`);
-  const contact = await contactOf(tx, p);
-  if (contact.email?.trim().toLowerCase() !== email.trim().toLowerCase()) return refused(`${id} isn't this client's`);
+  const person = await personOn(tx, id, email);
+  if (!person) return refused(`${id} isn't this client's`);
+  const contact = { name: person.name, email: person.email };
   const h = await rowOf(tx, id);
   if (!h?.sentAt || now.getTime() - h.sentAt.getTime() < UNDO_MS) return refused(`${id} hasn't been handed over`);
   return { kind: "theirs" as const, p, h, contact };

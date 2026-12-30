@@ -13,6 +13,7 @@ import { enqueue, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { addDays, firstName, formatRupees, istDate } from "@/lib/platform/format";
 import type { Editor } from "@/lib/projects/edit";
 import { projectState, takenBack } from "@/lib/projects/take-back";
+import { personOn } from "@/lib/projects/people";
 import { lockProject, moveTo, refused, secondsSince, transact, type Outcome } from "@/lib/projects/transact";
 import { initials, type Tx } from "@/lib/requests/save";
 import { nextNumber, planTotal, problems, span, starter, total, usualValidity, type Content, type Plan } from "./content";
@@ -168,12 +169,12 @@ export const resendProposal = Effect.fn("resendProposal")(function* (input: { pr
   });
 });
 
-/** The project, its newest version and its contact, when `email` is that contact and the project is theirs to answer. */
+/** The project, its newest version and who is answering, when `email` is on the project (lib/projects/people.ts) and it is theirs to answer. */
 async function theirs(tx: Tx, projectId: string, email: string) {
   const p = await lockProject(tx, projectId);
   if (!p?.sharedAt) return refused(`${projectId} isn't shared`);
-  const [c] = await tx.select({ name: client.contactName, email: client.contactEmail }).from(client).where(eq(client.id, p.clientId));
-  if (!c?.email || c.email.trim().toLowerCase() !== email.trim().toLowerCase()) return refused(`${projectId} isn't this client's`);
+  const c = await personOn(tx, projectId, email);
+  if (!c) return refused(`${projectId} isn't this client's`);
   // one we paused because they went quiet takes their answer, and starts again with it (`wake`)
   const done = await settled(tx, (await isSilent(tx, p)) ? { ...p, pausedAt: null } : p);
   if (done) return refused(done);

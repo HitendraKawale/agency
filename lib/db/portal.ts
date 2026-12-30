@@ -28,18 +28,31 @@ import { readProjectWork } from "@/lib/work/load";
 import type { Work } from "@/lib/work/plan";
 import { Db, type Database } from "./db";
 import { stepOf } from "./pipeline";
+import { addedTo, addedToShared, personOn } from "@/lib/projects/people";
 import { client, crew, project, request } from "./schema";
 
 const sameEmail = (email: string) => sql`lower(${client.contactEmail}) = ${email.trim().toLowerCase()}`;
 
-/** The projects shared with the client whose contact is `email`, newest share first, with the contact's name. */
+/**
+ * The shared projects `email` is on, newest share first, with the name they go by there: the projects of the client whose
+ * contact it is, and the ones the contact added them to (lib/projects/people.ts).
+ */
 export async function sharedWith(db: Database, email: string): Promise<{ projectId: string; contactName: string }[]> {
-  return db
-    .select({ projectId: project.id, contactName: client.contactName })
-    .from(project)
-    .innerJoin(client, eq(client.id, project.clientId))
-    .where(and(sameEmail(email), isNotNull(project.sharedAt)))
-    .orderBy(desc(project.sharedAt));
+  const [theirs, added] = await Promise.all([
+    db
+      .select({ projectId: project.id, contactName: client.contactName, sharedAt: project.sharedAt })
+      .from(project)
+      .innerJoin(client, eq(client.id, project.clientId))
+      .where(and(sameEmail(email), isNotNull(project.sharedAt)))
+      .orderBy(desc(project.sharedAt)),
+    addedToShared(db, email),
+  ]);
+  const all = [...theirs.map((t) => ({ projectId: t.projectId, contactName: t.contactName, at: t.sharedAt?.getTime() ?? 0 })), ...added.map((a) => ({ projectId: a.projectId, contactName: a.name, at: a.sharedAt.getTime() }))];
+  const seen = new Set<string>();
+  return all
+    .sort((a, b) => b.at - a.at)
+    .filter((p) => !seen.has(p.projectId) && seen.add(p.projectId))
+    .map(({ projectId, contactName }) => ({ projectId, contactName }));
 }
 
 /** Who is asking: the crew sees any project's /c, as its client would; a client only their shared ones. */
@@ -98,6 +111,8 @@ export type PortalProject = {
   /** its icon's address, null for the neutral tile, and the domain the client can fetch one from (their email's own, not Gmail's) */
   icon: string | null;
   iconDomain: string | null;
+  /** how many people the contact added (lib/projects/people.ts) */
+  people: number;
 };
 
 /** Whether the client can do anything on it: it is open, or only paused until they answer. */
@@ -115,7 +130,7 @@ export const loadPortalProject = Effect.fn("loadPortalProject")(function* (id: s
       .where(eq(project.id, id));
     if (!row) return null;
     const { p } = row;
-    if (viewer.kind === "client" && !(p.sharedAt && row.contactEmail?.trim().toLowerCase() === viewer.email.trim().toLowerCase())) return null;
+    if (viewer.kind === "client" && !(p.sharedAt && (await personOn(db, p.id, viewer.email)))) return null;
     // the crew see what they have just done; the client only once it can't be taken back
     const settled = new Date(now.getTime() - (viewer.kind === "client" ? UNDO_MS : 0));
     const [sent, facts, record, messages, work, changes, costs, emailed, handover, files, link] = await Promise.all([
@@ -132,6 +147,7 @@ export const loadPortalProject = Effect.fn("loadPortalProject")(function* (id: s
       readFiles(db, id, settled),
       readLink(db, id),
     ]);
+    const added = await addedTo(db, id);
     const settledIso = settled.toISOString();
     const said = messages.filter((m) => m.from === "client" || m.atIso <= settledIso);
     const versions = record?.versions.filter((v) => v.sentAtIso <= settledIso) ?? [];
@@ -170,6 +186,7 @@ export const loadPortalProject = Effect.fn("loadPortalProject")(function* (id: s
       requests: sent.map((r) => ({ name: r.name, details: r.details, atIso: istDate(r.at) })),
       icon: iconPath(p.icon),
       iconDomain: row.contactEmail ? companyDomain(row.contactEmail) : null,
+      people: added.length,
     };
   });
 });

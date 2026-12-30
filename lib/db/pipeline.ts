@@ -3,7 +3,7 @@
 // paused if paused, otherwise from the proposal: accepted once signed, sent once a version is out, in revision
 // once the client asks for changes to the version they have, and Request before any of that. A signed project is Active
 // from the day the crew started the work.
-import { asc, desc, eq, inArray, isNotNull, isNull, max, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, max, notInArray, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { quietFlag } from "@/lib/chase/clock";
 import { readQuiet } from "@/lib/chase/load";
@@ -15,7 +15,7 @@ import { readWork } from "@/lib/work/load";
 import { workOnRow } from "@/lib/work/plan";
 import { Db } from "./db";
 import { iconPath } from "@/lib/icons/store";
-import { activity, authSession, authUser, client, crew, project, request } from "./schema";
+import { activity, authSession, authUser, client, crew, project, projectPerson, request } from "./schema";
 
 type ProjectRow = typeof project.$inferSelect;
 
@@ -61,7 +61,14 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         .groupBy(sql`lower(${authUser.email})`),
     ]);
     const ids = projects.map((p) => p.id);
-    const [lines, facts, work, waits, handed] = await Promise.all([ids.length ? db.select().from(activity).where(inArray(activity.projectId, ids)).orderBy(desc(activity.at)) : [], loadFacts(db, ids, todayIso), readWork(db, ids), readQuiet(db, todayIso, ids), readHandedOver(db, ids)]);
+    const [lines, facts, work, waits, handed, added] = await Promise.all([
+      ids.length ? db.select().from(activity).where(inArray(activity.projectId, ids)).orderBy(desc(activity.at)) : [],
+      loadFacts(db, ids, todayIso),
+      readWork(db, ids),
+      readQuiet(db, todayIso, ids),
+      readHandedOver(db, ids),
+      ids.length ? db.select({ projectId: projectPerson.projectId, name: projectPerson.name, email: projectPerson.email }).from(projectPerson).where(and(inArray(projectPerson.projectId, ids), isNull(projectPerson.removedAt))).orderBy(asc(projectPerson.addedAt)) : [],
+    ]);
     const waitOf = new Map(waits.map(({ projectId, days, held, nudged, next }) => [projectId, { days, held, nudged, next }]));
     const clientById = new Map(clients.map((c) => [c.id, c]));
     const sharedClients = new Set(projects.filter((p) => p.sharedAt).map((p) => p.clientId));
@@ -105,6 +112,7 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         favicon: iconPath(p.icon),
         iconSource: p.iconSource,
         contact: { name: c?.contactName ?? p.name, role: c?.contactRole ?? undefined, email: c?.contactEmail ?? undefined },
+        people: added.filter((a) => a.projectId === p.id).map(({ name, email }) => ({ name, email })),
         activity: mine.slice(0, 20).map((a) => ({ id: a.id, initials: a.initials, text: a.text, whenIso: istDate(a.at), quote: a.quote ?? undefined })),
         rev: p.rev,
         sharedIso: p.sharedAt ? istDate(p.sharedAt) : null,

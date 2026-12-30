@@ -23,6 +23,7 @@ import { pipelineFixture } from "@/lib/platform/fixtures/pipeline";
 import { formatRupees, istDate } from "@/lib/platform/format";
 import { rowMeta } from "@/lib/platform/inbox";
 import { editProject } from "@/lib/projects/edit";
+import { addedTo, removePerson } from "@/lib/projects/people";
 import { problems, total } from "@/lib/proposals/content";
 import { loadProposal } from "@/lib/proposals/load";
 import { listRequests } from "@/lib/requests/save";
@@ -61,6 +62,10 @@ const HELP = `blank <command> [options]
                         for when no admin can sign in; otherwise it is in Settings
   crew reset-passkeys <id>
                         remove a crew member's passkeys and sign them out everywhere, for a lost or stolen device
+  people <project> [--json]
+                        who is on a project: its client's contact and whoever they added in /c
+  people <project> remove <email> --as <crew-id>
+                        take someone the contact added off the project (an activity line and an audit row)
   share <project> on|off --as <crew-id>
                         open a project to its client in /c, or close it again, as that crew member
                         (the same edit as the peek's Share with client: an activity line and an audit row)
@@ -275,6 +280,21 @@ async function main() {
         if (sub && !sub.startsWith("--")) fail(`unknown: crew ${sub}`);
         const rows = await db.select().from(crew).orderBy(asc(crew.id));
         return print(rows, () => rows.map((c) => `${c.id.padEnd(10)} ${c.initials}  ${c.name.padEnd(10)} ${(c.removedAt ? "removed" : c.role).padEnd(8)} ${c.email ?? "no address, can't sign in"}`).join("\n"));
+      }
+
+      case "people": {
+        const [, id, act, email] = args;
+        if (!id) fail("people <project> [remove <email> --as <crew-id>]");
+        if (act === "remove") {
+          if (!email) fail("people <project> remove <email> --as <crew-id>");
+          await run(removePerson({ projectId: id, email, by: { kind: "crew", editor: await editor() } }));
+          return console.log(`${email} is off ${id}; they can't sign in to it from their next request.`);
+        }
+        const [c] = await db.select({ name: client.contactName, email: client.contactEmail }).from(project).innerJoin(client, eq(client.id, project.clientId)).where(eq(project.id, id));
+        if (!c) fail(`no project ${id}`);
+        const added = await addedTo(db, id);
+        const rows = [{ name: c.name, email: c.email, role: "contact" }, ...added.map((a) => ({ name: a.name, email: a.email, role: `added ${a.addedAt.toISOString().slice(0, 10)} by ${a.addedBy}` }))];
+        return print(rows, () => rows.map((r) => `${r.name.padEnd(24)} ${(r.email ?? "no address").padEnd(32)} ${r.role}`).join("\n"));
       }
 
       case "share": {

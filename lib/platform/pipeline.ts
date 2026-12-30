@@ -77,6 +77,8 @@ export type PipelineRow = {
   favicon: string | null;
   /** where the icon came from ("lumenclinics.in", "uploaded by Aryan"); the fixtures have none */
   iconSource?: string | null;
+  /** who the client's contact added to the project (lib/projects/people.ts); Postgres only */
+  people?: { name: string; email: string }[];
   /** `email` is where a client's sign-in link goes; the fixtures have none */
   contact: { name: string; role?: string; email?: string };
   /** proposal facts for the peek, once a proposal exists; it has a validity date only once it is sent */

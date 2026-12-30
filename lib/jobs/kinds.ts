@@ -8,6 +8,7 @@ const names = new Map(Object.entries({
   digest: "Send the requests digest",
   choose: "Ask which project a request is for",
   icon: "Fetch a project's icon",
+  added: "Tell someone they were added to a project",
   reply: "Send a reply",
   proposal: "Send a proposal",
   invoice: "Send an invoice",

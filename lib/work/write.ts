@@ -12,6 +12,7 @@ import { isSilent, wake } from "@/lib/chase/wake";
 import { enqueue, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { firstName, istDate } from "@/lib/platform/format";
 import { lastChange, type Editor } from "@/lib/projects/edit";
+import { personOn } from "@/lib/projects/people";
 import { lockProject, moveTo, refused, transact, type Outcome } from "@/lib/projects/transact";
 import { initials, type Tx } from "@/lib/requests/save";
 import { approvalKey, needKey, readProjectWork, updateKey } from "./load";
@@ -54,12 +55,17 @@ async function ours(tx: Tx, id: string, rev: number, now: Date) {
   return work ? { kind: "ours" as const, p, work, contact: await contactOf(tx, p) } : refused(`${id} isn't signed`);
 }
 
-/** Project `id` when `email` is its contact and it is shared with them, open and signed, with the work as they see it. Whoever writes their answer calls `wake` after it. */
+/**
+ * Project `id` when `email` is on it (its contact or someone they added, lib/projects/people.ts) and it is shared with them,
+ * open and signed, with the work as they see it. `contact` is whoever is answering, by their own name. Whoever writes their
+ * answer calls `wake` after it.
+ */
 export async function theirs(tx: Tx, id: string, email: string, now: Date) {
   const p = await lockProject(tx, id);
   if (!p?.sharedAt) return refused(`${id} isn't shared`);
-  const contact = await contactOf(tx, p);
-  if (contact.email?.trim().toLowerCase() !== email.trim().toLowerCase()) return refused(`${id} isn't this client's`);
+  const person = await personOn(tx, id, email);
+  if (!person) return refused(`${id} isn't this client's`);
+  const contact = { name: person.name, email: person.email };
   const why = stopped(p);
   // one we paused because they went quiet takes their answer, and starts again with it
   if (why && !(await isSilent(tx, p))) return refused(why);

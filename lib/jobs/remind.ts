@@ -2,7 +2,9 @@
 // reads the invoice again first: one that has been paid or credited since gets none.
 import { eq } from "drizzle-orm";
 import { Effect } from "effect";
+import { authOrigins } from "@/lib/auth/auth";
 import { isOn } from "@/lib/automations";
+import { mailIconUrl } from "@/lib/icons/store";
 import { activity, billing, client, invoice, outbox, project } from "@/lib/db/schema";
 import { readInvoices } from "@/lib/invoices/load";
 import { slugOf } from "@/lib/invoices/number";
@@ -13,6 +15,7 @@ import { invoicesUrl, recipients } from "./invoice";
 import { sendLetter } from "./letter";
 import { JobFailed, type Job } from "./outbox";
 import { signerOf } from "./reply-to";
+import { signOf } from "./sign";
 import { asked } from "./work";
 
 export const runReminder = Effect.fn("reminder")(function* (job: Job, now: Date) {
@@ -24,7 +27,7 @@ export const runReminder = Effect.fn("reminder")(function* (job: Job, now: Date)
 
   const found = yield* asked(async (db) => {
     const [row] = await db
-      .select({ pdf: invoice.pdf, issuedBy: invoice.issuedBy, projectId: invoice.projectId, contactName: client.contactName, contactEmail: client.contactEmail, billingEmail: billing.email })
+      .select({ pdf: invoice.pdf, issuedBy: invoice.issuedBy, projectId: invoice.projectId, icon: project.icon, contactName: client.contactName, contactEmail: client.contactEmail, billingEmail: billing.email })
       .from(invoice)
       .innerJoin(project, eq(project.id, invoice.projectId))
       .innerJoin(client, eq(client.id, project.clientId))
@@ -36,17 +39,19 @@ export const runReminder = Effect.fn("reminder")(function* (job: Job, now: Date)
       await db.delete(outbox).where(eq(outbox.id, job.id));
       return null;
     }
-    return { ...row, i, signer: await signerOf(db, [pressedBy, row.issuedBy]) };
+    const base = authOrigins().baseURL;
+    const signer = await signerOf(db, [pressedBy, row.issuedBy]);
+    return { ...row, i, base, signer, sign: await signOf(db, base, signer?.id, "Paid it already? Reply with the UTR and I'll match it.") };
   });
   if (!found) return;
-  const { i, pdf, projectId, contactName, contactEmail, billingEmail, signer } = found;
+  const { i, pdf, projectId, contactName, contactEmail, billingEmail, signer, base, sign, icon } = found;
   const { number, dueIso } = i;
   if (!number || !dueIso || !pdf) return yield* new JobFailed({ message: `invoice ${id} isn't issued`, retryable: false });
   const who = recipients(billingEmail, contactEmail);
   if (!who || !signer) return yield* new JobFailed({ message: `${who ? "nobody here" : projectId} has no email address`, retryable: false });
 
-  const props = { invoice: { ...i, number, dueIso }, todayIso, contact: contactEmail ? { name: contactName, email: contactEmail } : null, from: signer.from, url: invoicesUrl(projectId), pdf: { name: `${slugOf(number)}.pdf`, bytes: pdf.length } };
-  yield* sendLetter({ ...signer, ...who, subject: reminderSubject(props), body: ReminderEmail(props), attachments: [{ filename: props.pdf.name, content: pdf.toString("base64") }], key: job.key });
+  const props = { base, invoice: { ...i, number, dueIso }, todayIso, contact: contactEmail ? { name: contactName, email: contactEmail } : null, icon: icon && mailIconUrl(base, icon), sign, url: invoicesUrl(projectId), pdf: { name: `${slugOf(number)}.pdf`, bytes: pdf.length } };
+  yield* sendLetter({ ...signer, ...who, projectId, subject: reminderSubject(props), body: ReminderEmail(props), attachments: [{ filename: props.pdf.name, content: pdf.toString("base64") }], key: job.key });
   // the crew's own has its line from when they pressed
   if (!pressed) yield* asked((db) => db.insert(activity).values({ projectId, initials: "BI", text: `${firstName(contactName)} was reminded about ${number}`, at: now }));
 });

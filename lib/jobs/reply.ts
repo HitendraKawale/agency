@@ -9,6 +9,7 @@ import { authOrigins } from "@/lib/auth/auth";
 import { Db } from "@/lib/db/db";
 import { client, crew, message, project, proposal, request } from "@/lib/db/schema";
 import { answersTo } from "./reply-to";
+import { REPLY_TO_ME, signOf } from "./sign";
 import Reply, { SUBJECT } from "./emails/reply";
 import { sendLetter } from "./letter";
 import { JobFailed, type Job } from "./outbox";
@@ -20,7 +21,7 @@ export const runReply = Effect.fn("reply")(function* (job: Job) {
 
   const row = yield* use(async (db) => {
     const [row] = await db
-      .select({ projectId: message.projectId, body: message.body, name: crew.name, replyTo: crew.email, contact: client.contactEmail, r: request, number: proposal.number })
+      .select({ projectId: message.projectId, body: message.body, crewId: message.crewId, name: crew.name, replyTo: crew.email, contact: client.contactEmail, clientName: client.name, r: request, number: proposal.number })
       .from(message)
       .innerJoin(crew, eq(crew.id, message.crewId))
       .innerJoin(project, eq(project.id, message.projectId))
@@ -36,7 +37,8 @@ export const runReply = Effect.fn("reply")(function* (job: Job) {
       .where(and(eq(message.projectId, row.projectId), isNotNull(message.clientName), lt(message.id, id)))
       .orderBy(desc(message.id))
       .limit(1);
-    return { ...row, asked, replyTo: await answersTo(db, row.replyTo) };
+    const base = authOrigins().baseURL;
+    return { ...row, asked, base, replyTo: await answersTo(db, row.replyTo), sign: await signOf(db, base, row.crewId, REPLY_TO_ME) };
   }).pipe(Effect.mapError((e) => new JobFailed({ message: `database: ${String(e.cause)}`, retryable: true })));
   if (!row) return; // undone
   if (!row.replyTo) return yield* new JobFailed({ message: `${row.name} has no address for the answer to go to`, retryable: false });
@@ -45,11 +47,11 @@ export const runReply = Effect.fn("reply")(function* (job: Job) {
 
   const { asked, r, number } = row;
   const wrote = asked ? { details: asked.body, at: asked.at } : r && { details: r.details, at: r.at };
-  const home = `${authOrigins().baseURL}/c/${row.projectId}`;
+  const home = `${row.base}/c/${row.projectId}`;
   const aboutWork = asked?.kind === "message";
   // a request they added to this project from the returning-client link reads as a request: no link into /c, which they may not have
   const fromForm = asked?.kind === "request";
   const links = aboutWork ? { proposalUrl: null, messagesUrl: `${home}/messages` } : { proposalUrl: asked && !fromForm ? `${home}/proposal` : null };
   const subject = aboutWork ? `Your message about ${asked.anchor ?? "the project"}` : asked && !fromForm && number ? `Your ${asked.kind === "changes" ? "changes to" : "question about"} proposal ${number}` : SUBJECT;
-  yield* sendLetter({ from: row.name, replyTo: row.replyTo, to, subject, body: Reply({ body: row.body, from: row.name, wrote, ...links }), key: job.key });
+  yield* sendLetter({ from: row.name, replyTo: row.replyTo, to, projectId: row.projectId, subject, body: Reply({ base: row.base, body: row.body, about: row.clientName, sign: row.sign, wrote, ...links }), key: job.key });
 });

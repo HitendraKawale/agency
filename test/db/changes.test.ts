@@ -132,8 +132,8 @@ describe("changes on Postgres", () => {
     await drainAt(ist("10-20", "16:00:11"));
     const mail = h.sent.at(-1);
     assert.deepEqual([mail?.to, mail?.subject, mail?.reply_to], [[who.email], "Hindi on the booking flow, ₹42,000", "mayank@blank.test"]);
-    assert.match(mail?.text ?? "", /₹4,22,000, was ₹3,80,000/);
-    assert.match(mail?.text ?? "", /3 Dec, four days later/);
+    assert.match(mail?.text ?? "", /Project comes to\s+₹4,22,000/);
+    assert.match(mail?.text ?? "", /Build ends\s+3 Dec\s+Was\s+29 Nov/);
     assert.match(mail?.text ?? "", /Version 1, Booking flow: English only/);
     assert.match(mail?.text ?? "", new RegExp(`/c/${id}/changes/${sent.id}`));
     await refused("too late", undoSendChange({ ...sent, by: mayank, now: ist("10-20", "16:00:12") }));

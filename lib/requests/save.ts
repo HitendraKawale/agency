@@ -6,12 +6,12 @@
 // one request, while a different request from the same tab is still saved. Requests without a visit id
 // (imports, the CLI) pass their own key or none.
 import { createHash } from "node:crypto";
-import { and, desc, eq, isNotNull, like, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, like, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { companyDomain } from "@/content/contact";
 import { isOn } from "@/lib/automations";
 import { Db } from "@/lib/db/db";
-import { activity, client, project, request } from "@/lib/db/schema";
+import { activity, client, project, projectPerson, request } from "@/lib/db/schema";
 import { iconFetchOn } from "@/lib/icons/fetch";
 import { enqueue } from "@/lib/jobs/outbox";
 import { addDays, istDate } from "@/lib/platform/format";
@@ -94,7 +94,7 @@ export async function fileProject(
   tx: Tx,
   work: { name: string; company: string; email: string | null; details: string; source: { label: string; referrer?: string; /** the referrer they came through (lib/referrals) */ referrerId?: string }; ownerId: string | null; at: Date },
 ) {
-  const [known] = work.email
+  const [byContact] = work.email
     ? await tx
         .select({ id: client.id, name: client.name })
         .from(client)
@@ -102,6 +102,19 @@ export async function fileProject(
         .orderBy(desc(client.createdAt))
         .limit(1)
     : [];
+  // someone the contact added to a project (lib/projects/people.ts) is that client's too
+  const [byPerson] =
+    !byContact && work.email
+      ? await tx
+          .select({ id: client.id, name: client.name })
+          .from(projectPerson)
+          .innerJoin(project, eq(project.id, projectPerson.projectId))
+          .innerJoin(client, eq(client.id, project.clientId))
+          .where(and(sql`${projectPerson.email} = lower(${work.email})`, isNull(projectPerson.removedAt)))
+          .orderBy(desc(projectPerson.addedAt))
+          .limit(1)
+      : [];
+  const known = byContact ?? byPerson;
   const clientId = known?.id ?? (await freeId(tx, client, slug(work.company || work.name) || "client"));
   const name = known?.name ?? (work.company || work.name);
   if (!known) await tx.insert(client).values({ id: clientId, name, contactName: work.name, contactEmail: work.email, createdAt: work.at });

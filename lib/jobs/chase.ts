@@ -12,21 +12,25 @@ import { CLOSED, PAUSED, silenceKey } from "@/lib/chase/wake";
 import type { Database } from "@/lib/db/db";
 import { activity, client, outbox, project } from "@/lib/db/schema";
 import { firstName, istDate, shortDate } from "@/lib/platform/format";
+import { mailIconUrl } from "@/lib/icons/store";
 import { closedEmail, closingEmail, pausedEmail, waitingEmail, type ChaseEmailProps } from "./emails/chase";
 import { sendLetter } from "./letter";
 import { JobFailed, type Job } from "./outbox";
 import { signerOf } from "./reply-to";
+import { REPLY_TO_ME, signOf } from "./sign";
 import { asked } from "./work";
 
 /** What an email about project `id` says and who it is from: `crewId`, or else the project's owner, or whoever switched chasing on. */
-async function letterFor(db: Database, id: string, now: Date, crewId?: string): Promise<(ChaseEmailProps & { to: string; replyTo: string }) | null> {
+async function letterFor(db: Database, id: string, now: Date, crewId?: string): Promise<(ChaseEmailProps & { to: string; replyTo: string; from: string; projectId: string }) | null> {
   const [row] = await db.select({ p: project, contact: client.contactName, to: client.contactEmail }).from(project).innerJoin(client, eq(client.id, project.clientId)).where(eq(project.id, id));
   if (!row?.to) return null;
   const on = await readOn(db, "chase");
   const [signer, { title, asks }] = await Promise.all([signerOf(db, [crewId, row.p.ownerId, on?.by]), readAsks(db, id, now)]);
   if (!signer) return null;
-  const { sharedAt, waitingSince, pausedAt } = row.p;
-  return { ...signer, to: row.to, contact: row.contact, title, asks, sinceIso: istDate(waitingSince ?? now), pausedIso: pausedAt && istDate(pausedAt), url: sharedAt ? `${authOrigins().baseURL}/c/${id}` : null };
+  const { sharedAt, waitingSince, pausedAt, icon } = row.p;
+  const base = authOrigins().baseURL;
+  const sign = await signOf(db, base, signer.id, REPLY_TO_ME);
+  return { ...signer, projectId: id, base, sign, icon: icon && mailIconUrl(base, icon), to: row.to, contact: row.contact, title, asks, sinceIso: istDate(waitingSince ?? now), todayIso: istDate(now), pausedIso: pausedAt && istDate(pausedAt), url: sharedAt ? `${base}/c/${id}` : null };
 }
 
 const bad = (message: string) => new JobFailed({ message, retryable: false });

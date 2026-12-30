@@ -28,6 +28,8 @@ export const crew = pgTable("crew", {
   city: text(),
   /** the card they picked, "black" (lib/crew/pass.ts); null picks one from their name */
   pass: text(),
+  /** their card at rest as a picture, for the signature on the emails they send (lib/crew/card.ts); null until their browser has drawn it */
+  card: text().references(() => card.hash),
   /** an admin may do everything and decides what each member may (lib/crew/access.ts) */
   role: text({ enum: roles }).notNull().default("member"),
   /** a member's abilities; an admin has them all, so theirs is not read */
@@ -90,6 +92,16 @@ export const icon = pgTable("icon", {
   hash: text().primaryKey(),
   png: bytea().notNull(),
   mail: bytea().notNull(),
+  createdAt: at("created_at").notNull().defaultNow(),
+});
+
+/**
+ * A crew card at rest as a 144 by 204 PNG, kept by its SHA-256 like an icon (lib/crew/card.ts). Emails sign with it
+ * (`/cards/<hash>.png`), so a card changed later leaves the old picture on emails already sent.
+ */
+export const card = pgTable("card", {
+  hash: text().primaryKey(),
+  png: bytea().notNull(),
   createdAt: at("created_at").notNull().defaultNow(),
 });
 
@@ -161,6 +173,28 @@ export const activity = pgTable(
     at: at("at").notNull().defaultNow(),
   },
   (t) => [index("activity_project_at").on(t.projectId, t.at)],
+);
+
+/**
+ * Someone the client's contact added to a project from /c (lib/projects/people.ts). While the project is shared they sign in
+ * and do everything the contact can, and every email about the project copies them in; the contact stays on `client`.
+ * Taking someone off sets `removed_at`, which locks them out on their next request. The address is lowercase.
+ */
+export const projectPerson = pgTable(
+  "project_person",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    email: text().notNull(),
+    name: text().notNull(),
+    /** the address of whoever added them, the contact at the time */
+    addedBy: text().notNull(),
+    addedAt: at("added_at").notNull().defaultNow(),
+    removedAt: at("removed_at"),
+  },
+  (t) => [index("project_person_email").on(t.email).where(sql`${t.removedAt} is null`), index("project_person_project").on(t.projectId)],
 );
 
 /**

@@ -1,20 +1,23 @@
-// The emails about a project that waits on its client (lib/jobs/chase.ts sends them), drawn as the Doop frames "E4 Waiting on
-// you" and "E5 Closing warning". Nothing is deleted when a project pauses or closes, so none of them says so.
-import { Fragment } from "react";
-import { Section, Text } from "react-email";
+// The emails about a project that waits on its client (lib/jobs/chase.ts sends them), drawn as the Doop frames D13 to D16:
+// waiting on you, paused, closing, closed. The card counts the days: the ones gone grey, the ones left in colour. Nothing is
+// deleted when a project pauses or closes, so none of them says so.
 import type { Ask } from "@/lib/chase/asks";
-import { firstName, shortDate } from "@/lib/platform/format";
-import { MoneyEmail, small, text } from "./parts";
+import { inDays } from "@/lib/changes/change";
+import { daysBetween, firstName, shortDate } from "@/lib/platform/format";
+import { Action, artOf, Card, Fact, Facts, Item, Letter, Say, type Signed } from "./parts";
 
 export type ChaseEmailProps = {
+  base: string;
   /** null before the project has a name of its own */
   title: string | null;
   contact: string;
   asks: Ask[];
   /** the day the move became theirs */
   sinceIso: string;
+  todayIso: string;
   pausedIso: string | null;
-  from: string;
+  icon: string | null;
+  sign: Signed;
   /** their project page; null while it isn't shared with them */
   url: string | null;
 };
@@ -24,26 +27,20 @@ const words = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eig
 const waiting = (n: number) => `${words[n] ?? n} ${n === 1 ? "thing is" : "things are"} waiting on you`;
 const named = (p: ChaseEmailProps) => p.title ?? "Your project";
 const inSentence = (p: ChaseEmailProps) => p.title ?? "your project";
+const things = (n: number) => `${n} ${n === 1 ? "thing" : "things"}`;
 
-const open = (p: ChaseEmailProps, label: string) => p.url === null ? null : { label, url: p.url, note: `Sign in with the address this came to, or reply and it reaches ${p.from}.` };
-
+const open = (p: ChaseEmailProps, label: string, note: string) => (p.url === null ? null : <Action label={label} url={p.url} note={note} />);
 const answer = (p: ChaseEmailProps) => (p.url ? "Reply, or answer on your project page" : "Reply");
 
+/** The days from when it became theirs to `endIso`: gone grey, left in colour. */
+const daysArt = (p: ChaseEmailProps, endIso: string) => {
+  const whole = Math.max(1, daysBetween(p.sinceIso, endIso));
+  const gone = Math.min(whole, Math.max(0, daysBetween(p.sinceIso, p.todayIso)));
+  return artOf(p.base, gone / whole, (whole - gone) / whole);
+};
+
 function Asks({ asks }: { asks: Ask[] }) {
-  return asks.map((a, i) => (
-    <Section key={i} style={{ marginTop: 32 }}>
-      <Text style={{ margin: 0, fontSize: 16, lineHeight: "22px", fontWeight: 600 }}>{a.title}</Text>
-      {a.sub && <Text style={{ ...small, marginTop: 2 }}>{a.sub}</Text>}
-      <Text style={text}>
-        {a.body.split("\n").map((line, n) => (
-          <Fragment key={n}>
-            {n > 0 && <br />}
-            {line}
-          </Fragment>
-        ))}
-      </Text>
-    </Section>
-  ));
+  return asks.map((a, i) => <Item key={i} title={a.title} meta={a.sub ?? ""} body={a.body} gap={i === 0 ? 36 : 28} />);
 }
 
 const ALREADY = "Already sent these? Reply with where they are and we'll pick them up.";
@@ -52,17 +49,30 @@ const ALREADY = "Already sent these? Reply with where they are and we'll pick th
 export function waitingEmail(p: ChaseEmailProps, pausesIso: string | null): Built {
   const n = waiting(p.asks.length);
   const by = pausesIso && shortDate(pausesIso);
+  const left = pausesIso ? Math.max(0, daysBetween(p.todayIso, pausesIso)) : 0;
   return {
     subject: by ? `${n} before ${by}` : n,
     body: (
-      <MoneyEmail preview={by ? `If we don't hear from you by then, ${inSentence(p)} pauses. One answer starts it again.` : `${p.asks.map((a) => a.title).join(", ")}.`} title={n} sub={`${named(p)}. With you since ${shortDate(p.sinceIso)}.`} action={open(p, "Open what's waiting")} foot={ALREADY}>
+      <Letter
+        base={p.base}
+        preview={by ? `If we don't hear from you by then, ${inSentence(p)} pauses. One answer starts it again.` : `${p.asks.map((a) => a.title).join(", ")}.`}
+        about={named(p)}
+        statement={`${n}.`}
+        lead={`${named(p)} has been with you since ${shortDate(p.sinceIso)}.`}
+        signature={p.sign}
+        foot={ALREADY}
+      >
+        {pausesIso && (
+          <Card base={p.base} name={inDays(left).replace(/^./, (c) => c.toUpperCase())} sub={`Before it pauses on ${by}`} fields={[["With you since", shortDate(p.sinceIso)], ["Waiting", things(p.asks.length)], ["Pauses", by ?? ""]]} icon={p.icon} art={daysArt(p, pausesIso)} />
+        )}
         <Asks asks={p.asks} />
         {by && (
-          <Text style={{ ...text, marginTop: 40 }}>
+          <Say gap={36}>
             If nothing comes back before <strong>{by}</strong>, we pause the project that day. We stop work on it, everything stays where it is, and one answer from you starts it again.
-          </Text>
+          </Say>
         )}
-      </MoneyEmail>
+        {open(p, "Open what's waiting", `Sign in with the address this came to, or reply and it reaches ${p.sign.name}.`)}
+      </Letter>
     ),
   };
 }
@@ -73,11 +83,19 @@ export function pausedEmail(p: ChaseEmailProps): Built {
   return {
     subject: title,
     body: (
-      <MoneyEmail preview="We hadn't heard from you, so we've stopped work on it. One answer starts it again." title={title} sub={`With you since ${shortDate(p.sinceIso)}.`} action={open(p, "Open what's waiting")} foot={ALREADY}>
-        <Text style={{ ...text, marginTop: 24 }}>Hi {firstName(p.contact)}, we hadn&apos;t heard from you, so we&apos;ve stopped work on it for now. Everything stays where it is. {answer(p)}, and it starts again.</Text>
+      <Letter
+        base={p.base}
+        preview="We hadn't heard from you, so we've stopped work on it. One answer starts it again."
+        about={named(p)}
+        statement={`${title}.`}
+        lead={`Hi ${firstName(p.contact)}, we hadn't heard from you, so we've stopped work on it for now. Everything stays where it is. ${answer(p)}, and it starts again.`}
+        signature={p.sign}
+        foot="If it stays quiet we close it later on. We email you twice before that."
+      >
+        <Card base={p.base} name="Paused" sub={p.pausedIso ? `Since ${shortDate(p.pausedIso)}` : named(p)} fields={[["With you since", shortDate(p.sinceIso)], ["Waiting", things(p.asks.length)], ["Starts again", "When you answer"]]} icon={p.icon} art={artOf(p.base, 1, 0)} />
         <Asks asks={p.asks} />
-        <Text style={{ ...text, marginTop: 40 }}>If it stays quiet we close it later on. We email you twice before that.</Text>
-      </MoneyEmail>
+        {open(p, "Open what's waiting", ALREADY)}
+      </Letter>
     ),
   };
 }
@@ -86,27 +104,35 @@ export function pausedEmail(p: ChaseEmailProps): Built {
 export function closingEmail(p: ChaseEmailProps, closesIso: string, last: boolean): Built {
   const on = shortDate(closesIso);
   const title = `${named(p)} closes on ${on}`;
-  const since = `${p.pausedIso ? `Paused since ${shortDate(p.pausedIso)}, with you` : "With you"} since ${shortDate(p.sinceIso)}.`;
+  const left = Math.max(0, daysBetween(p.todayIso, closesIso));
   return {
     subject: title,
     body: (
-      <MoneyEmail
+      <Letter
+        base={p.base}
         preview={`Answer us before ${on} and it starts again instead.`}
-        title={title}
-        sub={since}
-        action={open(p, "Open the project")}
+        about={named(p)}
+        statement={`${title}.`}
+        lead={`Hi ${firstName(p.contact)}, if we don't hear from you before ${on}, we close the project that day. Want to keep going? ${answer(p)}, and it starts again.`}
+        signature={p.sign}
         foot={last ? "This is the last email before it closes." : `We email you once more before ${on}.`}
       >
-        <Text style={{ ...text, marginTop: 24 }}>
-          Hi {firstName(p.contact)}, if we don&apos;t hear from you before <strong>{on}</strong>, we close the project that day.
-        </Text>
+        <Card
+          base={p.base}
+          name={inDays(left).replace(/^./, (c) => c.toUpperCase())}
+          sub={`Before it closes on ${on}`}
+          fields={[...(p.pausedIso ? [["Paused since", shortDate(p.pausedIso)] as const] : []), ["With you since", shortDate(p.sinceIso)], ["Closes", on]]}
+          icon={p.icon}
+          art={daysArt(p, closesIso)}
+        />
         <Asks asks={p.asks} />
-        <Section style={{ marginTop: 40 }}>
-          <Text style={{ margin: 0, fontSize: 16, lineHeight: "22px", fontWeight: 600 }}>What closing means</Text>
-          <Text style={text}>We stop work on it. {p.url ? "Your project page stays open to read. " : ""}Anything already invoiced is still due.</Text>
-        </Section>
-        <Text style={{ ...text, marginTop: 24 }}>Want to keep going? {answer(p)}, and it starts again.</Text>
-      </MoneyEmail>
+        <Facts heading="What closing means">
+          <Fact label="Work on it" value="Stops" tone="item" />
+          {p.url && <Fact label="Your project page" value="Stays open to read" tone="item" />}
+          <Fact label="Anything already invoiced" value="Still due" tone="item" />
+        </Facts>
+        {open(p, "Open the project", `Or reply, and it reaches ${p.sign.name}.`)}
+      </Letter>
     ),
   };
 }
@@ -117,10 +143,17 @@ export function closedEmail(p: ChaseEmailProps): Built {
   return {
     subject: title,
     body: (
-      <MoneyEmail preview="Write to us if you want to pick it up again." title={title} sub={`With you since ${shortDate(p.sinceIso)}.`} action={open(p, "Open the project")} foot={`Replies to this reach ${p.from}.`}>
-        <Text style={{ ...text, marginTop: 24 }}>Hi {firstName(p.contact)}, we didn&apos;t hear from you, so we&apos;ve closed it. {p.url ? "Your project page stays open to read. " : ""}Anything already invoiced is still due.</Text>
-        <Text style={text}>If you want to pick it up again, reply to this and we&apos;ll look at it with you.</Text>
-      </MoneyEmail>
+      <Letter
+        base={p.base}
+        preview="Write to us if you want to pick it up again."
+        about={named(p)}
+        statement={`${title}.`}
+        lead={`Hi ${firstName(p.contact)}, we didn't hear from you, so we've closed it. ${p.url ? "Your project page stays open to read, and anything" : "Anything"} already invoiced is still due.`}
+        signature={{ ...p.sign, note: `Replies to this reach ${p.sign.name === "Blank" ? "us" : "me"}.` }}
+      >
+        <Say gap={20}>If you want to pick it up again, reply to this and we&apos;ll look at it with you.</Say>
+        {open(p, "Open the project", "")}
+      </Letter>
     ),
   };
 }

@@ -12,6 +12,8 @@ import Broadcast from "./emails/broadcast";
 import { sendLetter } from "./letter";
 import { JobFailed, type Job } from "./outbox";
 import { answersTo } from "./reply-to";
+import { authOrigins } from "@/lib/auth/auth";
+import { REPLY_TO_ME, signOf } from "./sign";
 
 const ToSend = Schema.Struct({ broadcastId: Schema.Number, email: Schema.String, name: Schema.String, as: Schema.Literals(["client", "referrer"]) });
 const ToTest = Schema.Struct({ crewId: Schema.String, subject: Schema.String, body: Schema.String, audience: Schema.Literals(audiences) });
@@ -35,24 +37,26 @@ export const runBroadcast = Effect.fn("broadcast")(function* (job: Job, now: Dat
     }
     const lists = await readLists(db);
     const known = [...lists.clients, ...lists.referrers].some((p) => p.email === to.email);
-    return { ...row, known, replyTo: await answersTo(db, row.email), address: await postalAddress(db) };
+    const base = authOrigins().baseURL;
+    return { ...row, known, base, replyTo: await answersTo(db, row.email), address: await postalAddress(db), sign: await signOf(db, base, row.b.sentBy, REPLY_TO_ME) };
   });
   if (!found) return;
   if (!found.known) return yield* new JobFailed({ message: "This address isn't on the list any more", retryable: false });
-  const { b, name: from, replyTo, address } = found;
+  const { b, name: from, replyTo, address, base, sign } = found;
   if (!replyTo) return yield* new JobFailed({ message: `${from} has no address for the answer to go to`, retryable: false });
   if (!address) return yield* new JobFailed({ message: "Add our address in Settings, Business, then send it again", retryable: false });
   // from here on it can't be taken back
   yield* read((db) => db.update(broadcast).set({ sentAt: now }).where(and(eq(broadcast.id, b.id), isNull(broadcast.sentAt))));
   const { url, headers } = unsubscribeFor(to.email, b.id);
-  yield* sendLetter({ from, replyTo, to: to.email, subject: subjectFor(b.subject, to.name), body: Broadcast({ body: b.body, reader: to.name, from, as: to.as, address, unsubscribeUrl: url }), headers, key: job.key });
+  yield* sendLetter({ from, replyTo, to: to.email, subject: subjectFor(b.subject, to.name), body: Broadcast({ base, body: b.body, reader: to.name, sign, as: to.as, address, unsubscribeUrl: url }), headers, key: job.key });
 });
 
 export const runBroadcastTest = Effect.fn("broadcastTest")(function* (job: Job) {
   const { crewId, subject, body, audience } = yield* Schema.decodeUnknownEffect(ToTest)(job.payload).pipe(Effect.mapError(unreadable));
-  const { me, address } = yield* read(async (db) => ({ me: (await db.select({ name: crew.name, email: crew.email }).from(crew).where(eq(crew.id, crewId)))[0], address: await postalAddress(db) }));
+  const base = authOrigins().baseURL;
+  const { me, address, sign } = yield* read(async (db) => ({ me: (await db.select({ name: crew.name, email: crew.email }).from(crew).where(eq(crew.id, crewId)))[0], address: await postalAddress(db), sign: await signOf(db, base, crewId, REPLY_TO_ME) }));
   if (!me?.email) return yield* new JobFailed({ message: `${crewId} has no address`, retryable: false });
   const as: Person["as"] = audience === "referrers" ? "referrer" : "client";
   const { url, headers } = unsubscribeFor(me.email, null);
-  yield* sendLetter({ from: me.name, replyTo: me.email, to: me.email, subject: `Test: ${subjectFor(subject, me.name)}`, body: Broadcast({ body, reader: me.name, from: me.name, as, address, unsubscribeUrl: url }), headers, key: job.key });
+  yield* sendLetter({ from: me.name, replyTo: me.email, to: me.email, subject: `Test: ${subjectFor(subject, me.name)}`, body: Broadcast({ base, body, reader: me.name, sign, as, address, unsubscribeUrl: url }), headers, key: job.key });
 });

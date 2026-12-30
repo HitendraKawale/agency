@@ -57,7 +57,7 @@ export const runChoose = Effect.fn("choose")(function* (job: Job, now: Date) {
       wrote: r.details,
       at: clock(r.at),
       offers: choice.offers.map((o) => ({ title: o.name, meta: o.fact, icon: mailIconUrl(base, o.icon), href: `${base}${choosePath(token, o.id)}` })),
-      fresh: { icon: mailIconUrl(base, null), href: `${base}${choosePath(token, "new")}` },
+      fresh: { icon: mailIconUrl(base, null), iconLight: `${base}/email/no-icon-light.png`, href: `${base}${choosePath(token, "new")}` },
       replyName: firstName(signer.from),
     }),
     key: job.key,

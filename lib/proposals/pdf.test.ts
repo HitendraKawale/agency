@@ -47,6 +47,7 @@ const project = (proposal: Partial<PortalProposal> = {}, rest: Partial<PortalPro
     requests: [],
     icon: null,
     iconDomain: null,
+    people: 0,
     ...rest,
   };
 };

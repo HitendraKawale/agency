@@ -10,13 +10,16 @@ import { Db, type Database } from "@/lib/db/db";
 import { automation, client, crew, phaseProgress, project, workUpdate } from "@/lib/db/schema";
 import { addDays, istDate } from "@/lib/platform/format";
 import { readProjectWork } from "@/lib/work/load";
-import { nextPhase, statusLine, updateTitle, type Work } from "@/lib/work/plan";
+import { nextPhase, updateTitle, type Work } from "@/lib/work/plan";
 import { ApprovalEmail, approvalSubject, digestSubject, MissingEmail, missingSubject, UpdateEmail, UpdatesEmail } from "./emails/work";
 import { sendLetter } from "./letter";
 import { enqueue, JobFailed, UNDO_MS, type Job } from "./outbox";
+import { mailIconUrl } from "@/lib/icons/store";
+import type { Signed } from "./emails/parts";
 import { answersTo } from "./reply-to";
+import { REPLY_TO_ME, signOf } from "./sign";
 
-type Found = { to: string; from: string; replyTo: string; work: Work; url: string };
+type Found = { projectId: string; to: string; from: string; replyTo: string; work: Work; url: string; base: string; icon: string | null; sign: Signed };
 
 export const asked = <A>(read: (db: Database) => Promise<A>) =>
   Effect.gen(function* () {
@@ -27,13 +30,14 @@ export const asked = <A>(read: (db: Database) => Promise<A>) =>
 /** Who to write to about project `id` and as whom, or null when there is nobody to: it is closed, paused, or not shared with them any more. */
 async function letterAbout(db: Database, id: string, crewId: string): Promise<Found | null> {
   const [p] = await db
-    .select({ to: client.contactEmail })
+    .select({ to: client.contactEmail, icon: project.icon })
     .from(project)
     .innerJoin(client, eq(client.id, project.clientId))
     .where(and(eq(project.id, id), isNotNull(project.sharedAt), isNull(project.closedAt), isNull(project.pausedAt)));
   const [by] = await db.select({ name: crew.name, email: crew.email }).from(crew).where(eq(crew.id, crewId));
-  const [work, replyTo] = await Promise.all([readProjectWork(db, id), answersTo(db, by?.email ?? null)]);
-  return p?.to && by && replyTo && work ? { to: p.to, from: by.name, replyTo, work, url: `${authOrigins().baseURL}/c/${id}` } : null;
+  const base = authOrigins().baseURL;
+  const [work, replyTo, sign] = await Promise.all([readProjectWork(db, id), answersTo(db, by?.email ?? null), signOf(db, base, crewId, REPLY_TO_ME)]);
+  return p?.to && by && replyTo && work ? { projectId: id, to: p.to, from: by.name, replyTo, work, url: `${base}/c/${id}`, base, icon: p.icon && mailIconUrl(base, p.icon), sign } : null;
 }
 
 const bad = (what: string) => new JobFailed({ message: `no ${what} in the payload`, retryable: false });
@@ -50,8 +54,7 @@ export const runUpdate = Effect.fn("update")(function* (job: Job, now: Date) {
   const letter = found?.letter;
   const update = letter?.work.updates.find((u) => u.id === id);
   if (!letter || !update) return;
-  const phase = letter.work.phases.find((p) => p.id === update.phaseId);
-  yield* sendLetter({ ...letter, subject: updateTitle(update), body: UpdateEmail({ update, phase, title: letter.work.title, url: letter.url }), key: job.key });
+  yield* sendLetter({ ...letter, subject: updateTitle(update), body: UpdateEmail({ ...letter, update }), key: job.key });
   yield* asked((db) => db.update(workUpdate).set({ mailedAt: now }).where(eq(workUpdate.id, id)));
 });
 
@@ -62,7 +65,7 @@ export const runApproval = Effect.fn("approval")(function* (job: Job) {
   const letter = yield* asked(async (db) => letterAbout(db, projectId, await askedBy(db, projectId, phaseId)));
   const phase = letter?.work.phases.find((p) => p.id === phaseId);
   if (!letter || phase?.askedAtIso !== askedAt) return;
-  yield* sendLetter({ ...letter, subject: approvalSubject(phase.name), body: ApprovalEmail({ phase, next: nextPhase(letter.work), title: letter.work.title, from: letter.from, url: letter.url }), key: job.key });
+  yield* sendLetter({ ...letter, subject: approvalSubject(phase.name), body: ApprovalEmail({ ...letter, phase, next: nextPhase(letter.work) }), key: job.key });
 });
 
 async function askedBy(db: Database, projectId: string, phaseId: string): Promise<string> {
@@ -77,7 +80,7 @@ export const runMissing = Effect.fn("need")(function* (job: Job) {
   const letter = yield* asked((db) => letterAbout(db, projectId, crewId));
   const need = letter?.work.needs.find((n) => n.id === needId);
   if (!letter || need?.state !== "open") return;
-  yield* sendLetter({ ...letter, subject: missingSubject(need.label), body: MissingEmail({ need, note: text(job.payload.note) ?? "", title: letter.work.title, from: letter.from, url: letter.url }), key: job.key });
+  yield* sendLetter({ ...letter, subject: missingSubject(need.label), body: MissingEmail({ ...letter, need, note: text(job.payload.note) ?? "" }), key: job.key });
 });
 
 /* ---- The digest ---- */
@@ -133,7 +136,7 @@ export const runUpdates = Effect.fn("updates")(function* (job: Job, now: Date) {
   if (!found?.letter) return;
   const { ids, letter } = found;
   const updates = letter.work.updates.filter((u) => ids.includes(u.id));
-  const body = UpdatesEmail({ updates, title: letter.work.title, status: statusLine(letter.work), url: letter.url });
+  const body = UpdatesEmail({ ...letter, updates });
   if (!body) return;
   yield* sendLetter({ ...letter, subject: digestSubject(updates, letter.work.title), body, key: job.key });
   yield* asked((db) => db.update(workUpdate).set({ mailedAt: now }).where(inArray(workUpdate.id, ids)));

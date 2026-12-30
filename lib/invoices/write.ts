@@ -12,6 +12,7 @@ import { enqueue, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { firstName, formatRupees, istDate } from "@/lib/platform/format";
 import { drawInvoice } from "@/lib/platform/pdf/invoice-document";
 import type { Editor } from "@/lib/projects/edit";
+import { personOn } from "@/lib/projects/people";
 import { lockProject, refused, secondsSince, transact, type Outcome } from "@/lib/projects/transact";
 import { initials, type Tx } from "@/lib/requests/save";
 import { billables } from "./billable";
@@ -347,18 +348,19 @@ export const saveBilling = Effect.fn("saveBilling")(function* (input: { projectI
   });
 });
 
-/** The client changes where their invoices are emailed, from /c. Only their contact can, on a project shared with them. */
+/** The client changes where their invoices are emailed, from /c: anyone on a project shared with them (lib/projects/people.ts). */
 export const setInvoiceEmail = Effect.fn("setInvoiceEmail")(function* (input: { projectId: string; email: string; to: string; now?: Date }) {
   const { projectId, email, to } = input;
   const now = input.now ?? new Date();
   return yield* transact(async (tx): Promise<Outcome<object>> => {
     const [p] = await tx.select({ clientId: project.clientId, sharedAt: project.sharedAt }).from(project).where(eq(project.id, projectId));
     const [c] = p?.sharedAt ? await tx.select().from(client).where(eq(client.id, p.clientId)).for("update") : [];
-    if (!c?.contactEmail || c.contactEmail.trim().toLowerCase() !== email.trim().toLowerCase()) return refused(`${projectId} isn't this client's`);
+    const who = c ? await personOn(tx, projectId, email) : null;
+    if (!c || !who) return refused(`${projectId} isn't this client's`);
     const was = await readBilling(tx, c.id);
     const row = { email: to, rev: was.rev + 1, updatedBy: null, updatedAt: now };
     await tx.insert(billing).values({ clientId: c.id, ...row }).onConflictDoUpdate({ target: billing.clientId, set: row });
-    await tx.insert(activity).values({ projectId, initials: initials(c.contactName), text: `${firstName(c.contactName)} asked for invoices at ${to}`, at: now });
+    await tx.insert(activity).values({ projectId, initials: initials(who.name), text: `${firstName(who.name)} asked for invoices at ${to}`, at: now });
     return { kind: "done" };
   });
 });

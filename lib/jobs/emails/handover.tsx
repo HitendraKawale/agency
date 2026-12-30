@@ -1,114 +1,101 @@
-// The end of a project by email (lib/jobs/handover.ts sends both), drawn as the Doop frame "E8 Handover": the letter, the
-// handover doc, their referral link and the one favour; and the quote on its own, when it is asked later or they are reminded.
-import { Fragment } from "react";
-import { Link, Section, Text } from "react-email";
+// The end of a project by email (lib/jobs/handover.ts sends both), drawn as the Doop frames "D11 Handover" and "D12 Quote
+// asked": the letter, the handover doc, their files, their referral link and the one favour; and the quote on its own, when it
+// is asked later or they are reminded.
+import { Link } from "react-email";
 import { fileCount, type FileLink } from "@/lib/handover/handover";
 import type { Link as Referral } from "@/lib/handover/load";
 import { firstName, shortDate } from "@/lib/platform/format";
 import { linkText, linkUrl, SHARE_PCT } from "@/lib/referrals/share";
-import { MoneyEmail, small, text } from "./parts";
+import { Action, artOf, Card, Letter, Say, Small, Typed, type Signed } from "./parts";
 
 type Words = { words: string; name: string; role: string };
 
-const heading = { margin: 0, fontSize: 16, lineHeight: "22px", fontWeight: 600 } as const;
-const black = { color: "#000000", textDecoration: "underline" } as const;
-
-/** Paragraphs as they were typed. */
-function Typed({ body, first }: { body: string; first: number }) {
-  return body.split(/\n{2,}/).map((p, i) => (
-    <Text key={i} style={{ ...text, marginTop: i === 0 ? first : 12 }}>
-      {p.split("\n").map((line, j) => (
-        <Fragment key={j}>
-          {j > 0 && <br />}
-          {line}
-        </Fragment>
-      ))}
-    </Text>
-  ));
-}
+const heading = { margin: 0, fontSize: 17, lineHeight: "24px", fontWeight: 600, letterSpacing: "-0.015em" } as const;
+const ink = { color: "inherit", textDecoration: "underline", textUnderlineOffset: 3 } as const;
 
 function Quoted({ quote: q }: { quote: Words }) {
   return (
     <>
-      <Text style={text}>&quot;{q.words}&quot;</Text>
-      <Text style={{ ...small, marginTop: 8 }}>
+      <p style={{ margin: "12px 0 0", fontSize: 22, lineHeight: "29px", fontWeight: 500, letterSpacing: "-0.02em" }}>&quot;{q.words}&quot;</p>
+      <Small>
         {q.name}
         {q.role && `, ${q.role}`}
-      </Text>
+      </Small>
     </>
   );
 }
 
 export const handoverSubject = (contact: string) => `Thank you, ${firstName(contact)}`;
 
-export function HandoverEmail({ contact, title, liveIso, letter, docUrl, files, link, quote, from, url }: { contact: string; title: string; /** null before it is live */ liveIso: string | null; letter: string; docUrl: string | null; files: FileLink[]; link: Referral | null; quote: Words | null; from: string; url: string }) {
+export function HandoverEmail(p: { base: string; contact: string; title: string; /** null before it is live */ liveIso: string | null; letter: string; docUrl: string | null; files: FileLink[]; link: Referral | null; quote: Words | null; icon: string | null; sign: Signed; url: string }) {
+  const { base, title, liveIso, letter, docUrl, files, link, quote } = p;
+  const fields = [...(liveIso ? [["Live since", shortDate(liveIso)] as const] : []), ["Files", String(files.length)] as const, ...(link ? [["Your link", `/r/${link.id}`] as const] : [])];
   return (
-    <MoneyEmail
+    <Letter
+      base={base}
       preview={`Your handover for ${title}${quote ? ", and one small favour" : ""}.`}
-      title={handoverSubject(contact)}
-      sub={liveIso ? `${title} went live on ${shortDate(liveIso)}.` : `Your handover for ${title}.`}
-      action={{ label: "Open your handover", url, note: "It stays on your project page." }}
-      foot={`Reply to this email and it comes straight to ${from}.`}
+      about={title}
+      statement={`${handoverSubject(p.contact)}.`}
+      lead={`${liveIso ? `${title} went live on ${shortDate(liveIso)}.` : `Your handover for ${title}.`} Everything we made for you is below, and it stays on your project page.`}
+      signature={p.sign}
     >
-      <Typed body={letter} first={24} />
+      <Card base={base} name="Handed over" sub={title} fields={fields} icon={p.icon} art={artOf(base, 0, 1)} />
+      <Typed body={letter} first={36} />
       {docUrl && (
-        <Section style={{ marginTop: 40 }}>
-          <Text style={heading}>Handover doc</Text>
-          <Text style={text}>
-            <Link href={docUrl} style={black}>
+        <div style={{ marginTop: 40 }}>
+          <p style={heading}>Handover doc</p>
+          <Say gap={8}>
+            <Link href={docUrl} className="m-ink" style={ink}>
               Open the handover doc
             </Link>
-          </Text>
-        </Section>
+          </Say>
+        </div>
       )}
       {files.length > 0 && (
-        <Section style={{ marginTop: 40 }}>
-          <Text style={heading}>{files.length === 1 ? "Your file" : `Your ${fileCount(files.length)}`}</Text>
+        <div style={{ marginTop: 40 }}>
+          <p style={heading}>{files.length === 1 ? "Your file" : `Your ${fileCount(files.length)}`}</p>
           {files.slice(0, 8).map((f, i) => (
-            <Text key={f.id} style={{ ...text, marginTop: i === 0 ? 12 : 4 }}>
-              <Link href={f.url} style={black}>
+            <Say key={f.id} gap={i === 0 ? 8 : 4}>
+              <Link href={f.url} className="m-ink" style={ink}>
                 {f.label}
               </Link>
-            </Text>
+            </Say>
           ))}
-          {files.length > 8 && <Text style={{ ...small, marginTop: 8 }}>The rest are on your project page.</Text>}
-        </Section>
+          {files.length > 8 && <Small>The rest are on your project page.</Small>}
+        </div>
       )}
       {link && (
-        <Section style={{ marginTop: 40 }}>
-          <Text style={heading}>If you know someone</Text>
-          <Text style={text}>Send them your link. If they become a client, you get {SHARE_PCT}% of our profit on every invoice they pay, as credit or as a payout.</Text>
-          <Text style={text}>
-            <Link href={linkUrl(link.id)} style={black}>
+        <div style={{ marginTop: 40 }}>
+          <p style={heading}>If you know someone</p>
+          <Say gap={8}>Send them your link. If they become a client, you get {SHARE_PCT}% of our profit on every invoice they pay, as credit or as a payout.</Say>
+          <Say gap={8}>
+            <Link href={linkUrl(link.id)} className="m-ink" style={ink}>
               {linkText(link.id)}
             </Link>
-          </Text>
-        </Section>
+          </Say>
+        </div>
       )}
       {quote && (
-        <Section style={{ marginTop: 40 }}>
-          <Text style={heading}>One favour</Text>
-          <Text style={text}>We&apos;d like to quote you on our site, like this. Change the words if they aren&apos;t yours, or say no. We use them only if you approve them.</Text>
+        <div style={{ marginTop: 40 }}>
+          <p style={heading}>One favour</p>
+          <Say gap={8}>We&apos;d like to quote you on our site, like this. Change the words if they aren&apos;t yours, or say no. We use them only if you approve them.</Say>
           <Quoted quote={quote} />
-        </Section>
+        </div>
       )}
-    </MoneyEmail>
+      <Action label="Open your handover" url={p.url} note="It stays on your project page." />
+    </Letter>
   );
 }
 
 export const quoteSubject = "Can we quote you?";
 
-export function QuoteEmail({ contact, title, quote, from, url }: { contact: string; title: string; quote: Words; from: string; url: string }) {
+export function QuoteEmail({ base, contact, title, quote, sign, url }: { base: string; contact: string; title: string; quote: Words; sign: Signed; url: string }) {
   return (
-    <MoneyEmail
-      preview={`"${quote.words}"`}
-      title={quoteSubject}
-      sub={`About ${title}.`}
-      action={{ label: "Approve or change it", url: `${url}#quote`, note: "You can say no there too." }}
-      foot={`Reply to this email and it comes straight to ${from}.`}
-    >
-      <Text style={{ ...text, marginTop: 24 }}>Hi {firstName(contact)}, we&apos;d like to put this on our site. We use it only if you approve the words.</Text>
-      <Quoted quote={quote} />
-    </MoneyEmail>
+    <Letter base={base} preview={`"${quote.words}"`} about={title} statement={quoteSubject} lead={`Hi ${firstName(contact)}, we'd like to put this on our site. We use it only if you approve the words.`} signature={sign}>
+      <div style={{ marginTop: 24 }}>
+        <Quoted quote={quote} />
+      </div>
+      <Action label="Approve or change it" url={`${url}#quote`} note="You can say no there too." />
+    </Letter>
   );
 }

@@ -7,7 +7,9 @@ import { Effect } from "effect";
 import { authOrigins } from "@/lib/auth/auth";
 import { Db } from "@/lib/db/db";
 import { client, crew, project, proposal, proposalVersion } from "@/lib/db/schema";
+import { mailIconUrl } from "@/lib/icons/store";
 import { answersTo } from "./reply-to";
+import { REPLY_TO_ME, signOf } from "./sign";
 import ProposalEmail, { subjectOf } from "./emails/proposal";
 import { sendLetter } from "./letter";
 import { JobFailed, UNDO_MS, type Job } from "./outbox";
@@ -19,7 +21,7 @@ export const runProposal = Effect.fn("proposal")(function* (job: Job, now: Date)
 
   const row = yield* use(async (db) => {
     const [row] = await db
-      .select({ v: proposalVersion, number: proposal.number, from: crew.name, replyTo: crew.email, to: client.contactEmail, contact: client.contactName, clientName: client.name })
+      .select({ v: proposalVersion, number: proposal.number, from: crew.name, replyTo: crew.email, to: client.contactEmail, contact: client.contactName, clientName: client.name, icon: project.icon })
       .from(proposalVersion)
       .innerJoin(proposal, eq(proposal.projectId, proposalVersion.projectId))
       .innerJoin(crew, eq(crew.id, proposalVersion.sentBy))
@@ -33,10 +35,11 @@ export const runProposal = Effect.fn("proposal")(function* (job: Job, now: Date)
       .where(and(eq(proposalVersion.projectId, row.v.projectId), gt(proposalVersion.version, row.v.version)))
       .orderBy(asc(proposalVersion.version))
       .limit(1);
-    return { ...row, next, replyTo: await answersTo(db, row.replyTo) };
+    const base = authOrigins().baseURL;
+    return { ...row, next, base, replyTo: await answersTo(db, row.replyTo), sign: await signOf(db, base, row.v.sentBy, REPLY_TO_ME) };
   }).pipe(Effect.mapError((e) => new JobFailed({ message: `database: ${String(e.cause)}`, retryable: true })));
   if (!row) return; // undone
-  const { v, number, from, replyTo, to, contact, clientName, next } = row;
+  const { v, number, from, replyTo, to, contact, clientName, next, base, icon, sign } = row;
   if (next) {
     // until then it can be taken back, and this version stands again
     const replaced = now.getTime() - next.sentAt.getTime() >= UNDO_MS;
@@ -44,6 +47,6 @@ export const runProposal = Effect.fn("proposal")(function* (job: Job, now: Date)
   }
   if (!to || !replyTo) return yield* new JobFailed({ message: `${to ? from : v.projectId} has no email address`, retryable: false });
 
-  const facts = { number, version: v.version, clientName, contact, note: v.note, content: v.content, from, url: `${authOrigins().baseURL}/c/${v.projectId}/proposal` };
-  yield* sendLetter({ from, replyTo, to, subject: subjectOf(facts), body: ProposalEmail(facts), key: job.key });
+  const facts = { base, number, version: v.version, clientName, contact, note: v.note, content: v.content, icon: icon && mailIconUrl(base, icon), sign, url: `${base}/c/${v.projectId}/proposal` };
+  yield* sendLetter({ from, replyTo, to, projectId: v.projectId, subject: subjectOf(facts), body: ProposalEmail(facts), key: job.key });
 });

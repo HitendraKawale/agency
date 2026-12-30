@@ -1,8 +1,8 @@
 // The email a returning client gets when a request comes in from an address we know (Doop page "Returning client", R1 and
 // R1b): which of their projects it is for, as one tile each, or something new. Each tile opens /request/<token> with that
 // answer picked; nothing changes until they press it there.
-import { Text } from "react-email";
-import { Choice, Letter, Quote, Signature } from "./parts";
+import { blankSign } from "../sign";
+import { Choice, Letter, Quote, Small } from "./parts";
 
 export type ChooseProps = {
   base: string;
@@ -13,7 +13,7 @@ export type ChooseProps = {
   /** when they sent it, "14:02" in India */
   at: string;
   offers: { title: string; meta: string; icon: string; href: string }[];
-  fresh: { icon: string; href: string };
+  fresh: { icon: string; iconLight: string; href: string };
   /** who a reply reaches */
   replyName: string;
 };
@@ -43,16 +43,14 @@ export default function Choose({ base, first, email, client, wrote, at, offers, 
       statement={words.statement}
       lead={lead}
       foot={`This went to ${email} because a request came in from it. If that wasn't you, ignore it and nothing changes.`}
-      signature={<Signature card={`${base}/email/card-blank.png`} name="Blank" role="blankinterfaces.com" note={`Reply and it goes to ${replyName}.`} />}
+      signature={blankSign(base, `Reply and it goes to ${replyName}.`)}
     >
       <Quote meta={`You wrote at ${at}:`} body={wrote} />
       {offers.map((o, i) => (
         <Choice key={o.href} href={o.href} icon={o.icon} title={o.title} meta={o.meta} action={offers.length === 1 ? "Yes, add it" : "Add it here"} gap={i === 0 ? 36 : 8} />
       ))}
-      <Choice href={fresh.href} icon={fresh.icon} title="Something new" meta="A project of its own, named by you" action="Name it" gap={offers.length === 0 ? 36 : 24} />
-      <Text style={{ margin: "20px 0 0", fontSize: 14, lineHeight: "20px", color: "#6b6b6b" }}>
-        {offers.length === 0 ? "If you'd rather not, leave it. We'll name it for you." : "If you'd rather not pick, leave it. We'll treat it as something new."}
-      </Text>
+      <Choice href={fresh.href} icon={fresh.icon} iconLight={fresh.iconLight} title="Something new" meta="A project of its own, named by you" action="Name it" gap={offers.length === 0 ? 36 : 24} />
+      <Small gap={20}>{offers.length === 0 ? "If you'd rather not, leave it. We'll name it for you." : "If you'd rather not pick, leave it. We'll treat it as something new."}</Small>
     </Letter>
   );
 }

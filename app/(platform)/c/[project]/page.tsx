@@ -103,7 +103,7 @@ function LiveProject({ project: p, viewer, invoices }: { project: PortalProject;
   const started = Boolean(work?.startedIso);
   const looking = viewer.kind === "crew";
   const lastSaid = p.said.at(-1);
-  const links = Boolean(proposal && !move) || invoices.length > 0 || p.changes.length > 0 || started || p.costs.lines.length > 0 || p.handover !== null || p.files.length > 0;
+  const links = Boolean(proposal && !move) || invoices.length > 0 || p.changes.length > 0 || started || p.costs.lines.length > 0 || p.handover !== null || p.files.length > 0 || p.sharedIso !== null;
   return (
     <main className="pf-c-page">
       <PortalHeader initials={viewer.initials} name={viewer.name} />
@@ -223,6 +223,7 @@ function LiveProject({ project: p, viewer, invoices }: { project: PortalProject;
           {proposal && !move && <LinkRow href={href} icon="file" label="Proposal" meta={proposal.signed ? `Signed ${shortDate(proposal.signed.dayIso)}` : `Version ${proposal.latest.version}`} />}
           {p.changes.length > 0 && <LinkRow href={`/c/${p.id}/changes`} icon="decision" label="Changes" meta={priced.length ? `${priced.length} ${priced.length === 1 ? "needs" : "need"} your answer` : `${p.changes.length}`} />}
           {invoices.length > 0 && <LinkRow href={`/c/${p.id}/invoices`} icon="invoice" label="Invoices" meta={unpaid.length ? `${unpaid.length} due` : "All paid"} />}
+          {p.sharedIso && <LinkRow href={`/c/${p.id}/people`} icon="user" label="People" meta={p.people === 0 ? "Just you" : `You and ${p.people} more`} />}
           {p.costs.lines.length > 0 && <LinkRow href={`/c/${p.id}/costs`} icon="calendar" label="Monthly costs" meta={`${formatRupees(monthlyTotal(p.costs.lines))} a month${p.costs.launchedIso ? ` from ${shortDate(p.costs.launchedIso)}` : ""}`} />}
         </nav>
       )}
