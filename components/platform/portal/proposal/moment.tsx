@@ -37,7 +37,7 @@ const crewName = (p: PortalProject) => (p.ownerName ? firstName(p.ownerName) : n
 function Screen({ project, viewer, title, glyph, status, dock, children }: { project: PortalProject; viewer: Viewer; title: string; glyph: GlyphState; status: ReactNode; dock?: ReactNode; children?: ReactNode }) {
   return (
     <main className="pf-c-page pf-moment">
-      <PortalHeader initials={viewer.initials} name={viewer.name} href={`/c/${project.id}`} />
+      <PortalHeader initials={viewer.initials} name={viewer.name} href={`/c/${project.id}`} photo={viewer.kind === "client" ? viewer.photo : null} />
       <div className="pf-moment-body">
         <h1 className="pf-moment-title">{title}</h1>
         <p className="pf-moment-status">

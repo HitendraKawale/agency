@@ -38,8 +38,8 @@ export async function passPng({ name, title, city, style }: Pick<PassDetails, "n
   return new Promise((resolve) => out.toBlob(resolve, "image/png"));
 }
 
-/** A crew card, flat and at rest: Settings, the picker, and /join where there is no 3D badge. */
-export function PassFace({ className, name, title, city, style, unnamed = "Your name", whole }: PassDetails & { className?: string }) {
+/** A card, flat and at rest: Settings, the picker, /join where there is no 3D badge, and a client's or referrer's in /c. */
+export function PassFace({ className, name, title, city, style, unnamed = "Your name", whole, label }: PassDetails & { className?: string; label?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const fill = lifeOf({ name, style, whole });
   useEffect(() => {
@@ -55,7 +55,7 @@ export function PassFace({ className, name, title, city, style, unnamed = "Your 
       width={PASS.width * 2}
       height={PASS.height * 2}
       role="img"
-      aria-label={name.trim() ? `Crew card for ${name.trim()}` : "Crew card, still blank"}
+      aria-label={label ?? (name.trim() ? `Crew card for ${name.trim()}` : "Crew card, still blank")}
       className={cn("block h-auto w-full rounded-[6%/4.25%]", className)}
       style={{ background: PASS.ground }}
     />

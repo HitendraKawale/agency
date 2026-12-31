@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { endReferrerAction, tellReferrerAction, untellReferrerAction } from "@/app/(platform)/admin/referrals/actions";
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { answerInviteAction, endReferrerAction, tellReferrerAction, undoInviteAnswerAction, untellReferrerAction } from "@/app/(platform)/admin/referrals/actions";
 import { useMay } from "@/components/platform/access";
 import { Button } from "@/components/platform/button";
 import { Choice } from "@/components/platform/choice";
@@ -22,17 +22,19 @@ import type { Command } from "@/lib/platform/commands";
 import { formatRupees, shortDate } from "@/lib/platform/format";
 import { onInteractive } from "@/lib/platform/keys";
 import { useRegisterPageCommands } from "@/lib/platform/page-commands";
+import type { WaitingInvite } from "@/lib/referrals/invite";
 import type { ReferralsData } from "@/lib/referrals/load";
 import { buildReferrals, clientsOf, earned, groupGlyph, groupLabel, linkText, linkUrl, owedTo, paidOut, referralViews, referralYears, type PayoutMethod, type ReferralGroup, type ReferralView, type ReferrerRecord, type TaggedRow, type Working } from "@/lib/referrals/share";
 import { notSaved } from "@/lib/server/saved";
 import { CostForm } from "./cost-form";
+import { InvitePeek } from "./invite-peek";
 import { PayoutForm } from "./payout-form";
 import { ReferrerForm } from "./referrer-form";
 import { ReferrerPeek, usualMethod, type PeekDo } from "./referrer-peek";
 import { TagForm } from "./tag-form";
 import "./referrals.css";
 
-type Props = ReferralsData & { todayIso: string; live: boolean; view: ReferralView; year: number; initialPeek?: string; initialNew?: boolean };
+type Props = ReferralsData & { invites: WaitingInvite[]; todayIso: string; live: boolean; view: ReferralView; year: number; initialPeek?: string; initialNew?: boolean };
 
 /** The form over the page. It keeps what it was opened on while it closes. */
 type Form = { which: "add" } | { which: "edit" | "tag"; r: ReferrerRecord } | { which: "pay"; r: ReferrerRecord; method: PayoutMethod } | { which: "cost"; r: ReferrerRecord; w: Working };
@@ -53,19 +55,20 @@ const initialsOf = (name: string) =>
  * A9 Referrals: what the people who send us clients have earned, by where they stand, and one of them beside the list.
  * J and K move, Space opens one, P records a payout, T tags a request to them, E edits and C adds someone.
  */
-export function ReferralsView({ referrers, tagged, taggable, clients, todayIso, live, view, year, initialPeek, initialNew = false }: Props) {
+export function ReferralsView({ referrers, tagged, taggable, clients, invites, todayIso, live, view, year, initialPeek, initialNew = false }: Props) {
   const router = useRouter();
   const maySend = useMay("clients");
   const groups = useMemo(() => buildReferrals(referrers, view), [referrers, view]);
   const years = useMemo(() => referralYears(referrers, todayIso), [referrers, todayIso]);
   const thisYear = referralYears([], todayIso)[0] ?? year;
-  const ids = useMemo(() => (view === "tagged" ? tagged.map((t) => t.id) : groups.flatMap((g) => g.rows.map((r) => r.id))), [view, tagged, groups]);
+  const ids = useMemo(() => (view === "tagged" ? tagged.map((t) => t.id) : [...(view === "all" ? invites.map((i) => inviteRow(i.id)) : []), ...groups.flatMap((g) => g.rows.map((r) => r.id))]), [view, tagged, groups, invites]);
   useRefresh(live);
 
   const [focusId, setFocusId] = useState<string | null>(initialPeek ?? null);
   const [peekOpen, setPeekOpen] = useState(initialPeek !== undefined);
   const scroller = useRef<HTMLDivElement>(null);
   const focused = view === "tagged" ? undefined : referrers.find((r) => r.id === focusId && ids.includes(r.id));
+  const focusedInvite = view === "all" ? invites.find((i) => inviteRow(i.id) === focusId) : undefined;
   useEffect(() => {
     if (focusId) scroller.current?.querySelector(`[data-row-id="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: "nearest" });
   }, [focusId]);
@@ -78,10 +81,21 @@ export function ReferralsView({ referrers, tagged, taggable, clients, todayIso, 
 
   // beside the list on a desktop; on a phone the row you press grows into it, and it keeps its last person while it closes
   const phone = useIsPhone();
-  const wanted = peekOpen && focused !== undefined;
+  const wanted = peekOpen && (focused !== undefined || focusedInvite !== undefined);
   const [shownId, setShownId] = useState<string | null>(null);
-  if (focused && focused.id !== shownId) setShownId(focused.id);
+  const focusedRow = focused?.id ?? (focusedInvite && inviteRow(focusedInvite.id));
+  if (focusedRow && focusedRow !== shownId) setShownId(focusedRow);
   const shown = referrers.find((r) => r.id === shownId);
+  const shownInvite = invites.find((i) => inviteRow(i.id) === shownId);
+  const [answering, startAnswer] = useTransition();
+  const answer = (i: WaitingInvite, said: "yes" | "no") =>
+    startAnswer(async () => {
+      const result = await answerInviteAction({ id: i.id, answer: said }).catch(() => notSaved());
+      if (!result.ok) return void toast(result.message);
+      setPeekOpen(false);
+      const undo = () => void undoInviteAnswerAction({ id: i.id }).catch(() => notSaved()).then((r) => toast(r.ok ? "Taken back. It's waiting again" : r.message));
+      toast(said === "yes" ? `Emailing ${i.name} their link` : `No thanks to ${i.name}. ${i.by.name.split(/\s+/)[0]} sees it on their home`, { about: i.email, undo, ms: 10_000 });
+    });
   const rowElement = useCallback(() => (shownId ? (scroller.current?.querySelector(`[data-row-id="${CSS.escape(shownId)}"]`) ?? null) : null), [shownId]);
   const closePeek = useCallback(() => setPeekOpen(false), []);
 
@@ -152,13 +166,13 @@ export function ReferralsView({ referrers, tagged, taggable, clients, todayIso, 
       if (focusId && ids.includes(focusId)) router.push(`/admin/pipeline?peek=${focusId}`);
       return;
     }
-    if (focused) setPeekOpen((o) => !o);
+    if (focused || focusedInvite) setPeekOpen((o) => !o);
     else if (ids[0]) {
       setFocusId(ids[0]);
       setPeekOpen(true);
     }
   };
-  useKey("space, enter", openRow, [ids, focusId, focused, view]);
+  useKey("space, enter", openRow, [ids, focusId, focused, focusedInvite, view]);
   useKey("escape", () => (peekOpen ? setPeekOpen(false) : setFocusId(null)), [peekOpen]);
   useKey("c", press(() => openForm({ which: "add" })), [], live);
   useKey("p", press(() => focused && openForm({ which: "pay", r: focused, method: usualMethod(focused) })), [focused], canPay);
@@ -194,7 +208,8 @@ export function ReferralsView({ referrers, tagged, taggable, clients, todayIso, 
     </Button>
   );
   const sum = (of: (r: ReferrerRecord) => number) => referrers.reduce((n, r) => n + of(r), 0);
-  const peek = (position: number) => shown && <ReferrerPeek referrer={shown} year={year} todayIso={todayIso} position={position} on={doFor(shown)} />;
+  const peek = (position: number) =>
+    shownInvite ? <InvitePeek invite={shownInvite} position={position} busy={answering || !live} onAnswer={(said) => answer(shownInvite, said)} onClose={closePeek} /> : shown && <ReferrerPeek referrer={shown} year={year} todayIso={todayIso} position={position} on={doFor(shown)} />;
 
   return (
     <>
@@ -233,7 +248,29 @@ export function ReferralsView({ referrers, tagged, taggable, clients, todayIso, 
                 <span>Owed</span>
                 <span>Paid</span>
               </div>
-              {groups.length === 0 && <p className="pf-empty">Nobody is owed anything.</p>}
+              {view === "all" && invites.length > 0 && (
+                <div role="group" aria-label="Invited, waiting for you">
+                  <div className="gh" data-pf="GroupHeader">
+                    <span className="ghg">
+                      <StatusGlyph state="waiting" />
+                    </span>
+                    <span className="ghl">Invited, waiting for you</span>
+                    <span className="ghc">{invites.length}</span>
+                  </div>
+                  {invites.map((i) => (
+                    <InviteLine
+                      key={i.id}
+                      invite={i}
+                      focused={inviteRow(i.id) === focusId}
+                      onOpen={() => {
+                        setFocusId(inviteRow(i.id));
+                        setPeekOpen(true);
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+              {groups.length === 0 && invites.length === 0 && <p className="pf-empty">Nobody is owed anything.</p>}
               {groups.map((g) => (
                 <div key={g.group} role="group" aria-label={groupLabel[g.group]}>
                   <div className="gh" data-pf="GroupHeader">
@@ -266,7 +303,7 @@ export function ReferralsView({ referrers, tagged, taggable, clients, todayIso, 
       <SidePanel open={wanted && !phone} kind="peek">
         {peek(shownId ? ids.indexOf(shownId) : 0)}
       </SidePanel>
-      <MorphSheet open={phone && wanted} onClose={closePeek} origin={rowElement} label={shown ? `${shown.name}, peek` : "Peek"}>
+      <MorphSheet open={phone && wanted} onClose={closePeek} origin={rowElement} label={shownInvite ? `${shownInvite.name}, peek` : shown ? `${shown.name}, peek` : "Peek"}>
         {peek(0)}
       </MorphSheet>
 
@@ -275,6 +312,27 @@ export function ReferralsView({ referrers, tagged, taggable, clients, todayIso, 
       {form.what?.which === "pay" && <PayoutForm key={form.key} referrer={form.what.r} method={form.what.method} todayIso={todayIso} {...formProps} />}
       {form.what?.which === "cost" && <CostForm key={form.key} working={form.what.w} referrer={form.what.r.name} {...formProps} />}
     </>
+  );
+}
+
+/** An invite's row in the list, told apart from a referrer's id. */
+const inviteRow = (id: number) => `invite:${id}`;
+
+function InviteLine({ invite: i, focused, onOpen }: { invite: WaitingInvite; focused: boolean; onOpen: () => void }) {
+  return (
+    <button type="button" className="lr pf-ref-row" data-pf="ListRow" data-row-id={inviteRow(i.id)} data-state="rest" data-focused={focused ? "true" : "false"} onClick={onOpen}>
+      <span className="lrs" />
+      <span className="lrl">
+        <StatusGlyph state="waiting" />
+      </span>
+      <Avatar initials={initialsOf(i.name)} />
+      <span className="lrt">{i.name}</span>
+      <span className="lrsub">
+        Invited by {i.by.name}
+        {i.by.clientName ? `, ${i.by.clientName}` : ""} · {shortDate(i.atIso)}
+      </span>
+      <span className="lrsp" />
+    </button>
   );
 }
 

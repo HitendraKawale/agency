@@ -106,7 +106,7 @@ function LiveProject({ project: p, viewer, invoices }: { project: PortalProject;
   const links = Boolean(proposal && !move) || invoices.length > 0 || p.changes.length > 0 || started || p.costs.lines.length > 0 || p.handover !== null || p.files.length > 0 || p.sharedIso !== null;
   return (
     <main className="pf-c-page">
-      <PortalHeader initials={viewer.initials} name={viewer.name} />
+      <PortalHeader initials={viewer.initials} name={viewer.name} href={looking ? undefined : "/c"} photo={viewer.kind === "client" ? viewer.photo : null} />
       <div className="pf-c-intro">
         {/* its icon, which the client can change (R10); once it is signed the project has a title of its own, and its name goes beside the icon */}
         <p className="pf-c-client">

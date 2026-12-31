@@ -4,7 +4,7 @@ import { and, asc, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from 
 import { Effect } from "effect";
 import { Db, type Database } from "@/lib/db/db";
 import { stepOf } from "@/lib/db/pipeline";
-import { audit, client, crew, invoice, outbox, outsideCost, payout, project, referrer, request } from "@/lib/db/schema";
+import { audit, client, crew, invoice, outbox, outsideCost, payout, project, referralInvite, referrer, request } from "@/lib/db/schema";
 import { readInvoices } from "@/lib/invoices/load";
 import type { EmailState, InvoiceRecord, Person } from "@/lib/invoices/record";
 import { firstName, formatRupees, istDate } from "@/lib/platform/format";
@@ -216,12 +216,13 @@ export const loadSource = Effect.fn("loadSource")(function* (projectId: string) 
   });
 });
 
-/** How many referrers are owed something, for the sidebar. */
+/** How many referrers are owed something, plus the invites waiting for the crew: the sidebar's count. */
 export const countOwed = Effect.fn("countOwed")(function* (now: Date = new Date()) {
   const { use } = yield* Db;
   return yield* use(async (db) => {
     const { by, of } = await readLedgers(db, istDate(now));
-    return [...new Set(by.values())].filter((id) => owedTo(of(id)) > 0).length;
+    const [waiting] = await db.select({ n: sql<number>`count(*)::int` }).from(referralInvite).where(isNull(referralInvite.answer));
+    return [...new Set(by.values())].filter((id) => owedTo(of(id)) > 0).length + (waiting?.n ?? 0);
   });
 });
 

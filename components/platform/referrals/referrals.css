@@ -220,3 +220,18 @@
     justify-self: end;
   }
 }
+
+/* W8: an invite beside the list */
+.pf-ref-known,
+.pf-ref-then {
+  margin: 16px 0 0;
+  padding: 0 20px;
+  font-size: var(--text-sm);
+  line-height: var(--leading-normal);
+}
+.pf-ref-known {
+  color: var(--color-ink-1);
+}
+.pf-ref-then {
+  color: var(--color-ink-3);
+}

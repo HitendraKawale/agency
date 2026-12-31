@@ -1,7 +1,7 @@
 // Sign-in for the crew and for clients: Better Auth with a six-digit code sent by email (email-code.ts), and GitHub or a passkey
 // for crew who added one in Settings. Crew can also ask themselves for a code from an authenticator app (second-step.ts). A crew invite
-// is finished with an emailed link instead, which `blank sign-in-link` makes too. Both leave a 30-day session cookie. Only an address on a `crew` row, or a client's contact
-// address while one of their projects is shared (lib/db/portal.ts), or an address on an open crew invite
+// is finished with an emailed link instead, which `blank sign-in-link` makes too. Both leave a 30-day session cookie. Only an address on a `crew` row, a client's contact
+// address while one of their projects is shared (lib/db/portal.ts), a referrer's who hasn't ended, or an address on an open crew invite
 // (lib/crew/invites.ts), gets an email or an account; anyone else sees
 // the same "check your email" and nothing is sent, so the form doesn't tell a stranger who is crew or a client.
 // `makeAuth` is the whole setup and takes its database and mail sender, so the server (lib/auth/server.ts) and
@@ -12,11 +12,11 @@ import { betterAuth } from "better-auth/minimal";
 import { nextCookies } from "better-auth/next-js";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { twoFactor } from "better-auth/plugins/two-factor";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, sql } from "drizzle-orm";
 import { acceptClaim, openClaim } from "@/lib/crew/invites";
 import type { Database } from "@/lib/db/db";
 import { sharedWith } from "@/lib/db/portal";
-import { authAccount, authPasskey, authRateLimit, authSession, authTwoFactor, authUser, authVerification, crew } from "@/lib/db/schema";
+import { authAccount, authPasskey, authRateLimit, authSession, authTwoFactor, authUser, authVerification, crew, referrer } from "@/lib/db/schema";
 import { codeLimit, emailCode, UNUSED_CODE_PATHS } from "./email-code";
 import { JOIN_PATH, LINK_MINUTES } from "./link";
 import { secondStep } from "./second-step";
@@ -35,13 +35,28 @@ export async function crewByEmail(db: Database, email: string): Promise<CrewMemb
   return row;
 }
 
-/** Who `email` signs in as: a crew member, a client and their shared projects (newest first), or nobody (null). */
-export async function whoIs(db: Database, email: string): Promise<{ kind: "crew"; member: CrewMember } | { kind: "client"; name: string; projectIds: string[] } | null> {
+/** The referrer whose address is `email` and who hasn't ended, or undefined. */
+export async function referrerByEmail(db: Database, email: string): Promise<{ id: string; name: string } | undefined> {
+  const [row] = await db
+    .select({ id: referrer.id, name: referrer.name })
+    .from(referrer)
+    .where(and(sql`lower(${referrer.email}) = ${email.trim().toLowerCase()}`, isNull(referrer.endedAt)))
+    .orderBy(asc(referrer.createdAt))
+    .limit(1);
+  return row;
+}
+
+/**
+ * Who `email` signs in as: a crew member, someone outside the crew, or nobody (null). Outside the crew is a client with
+ * shared projects (newest first), a referrer (`referrerId`), or both; a referrer with no projects has none.
+ */
+export async function whoIs(db: Database, email: string): Promise<{ kind: "crew"; member: CrewMember } | { kind: "client"; name: string; projectIds: string[]; referrerId: string | null } | null> {
   const member = await crewByEmail(db, email);
   if (member) return { kind: "crew", member };
-  const shared = await sharedWith(db, email);
+  const [shared, referring] = await Promise.all([sharedWith(db, email), referrerByEmail(db, email)]);
   const [newest] = shared;
-  return newest ? { kind: "client", name: newest.contactName, projectIds: shared.map((p) => p.projectId) } : null;
+  const name = newest?.contactName ?? referring?.name;
+  return name ? { kind: "client", name, projectIds: shared.map((p) => p.projectId), referrerId: referring?.id ?? null } : null;
 }
 
 /**

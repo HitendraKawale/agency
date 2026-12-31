@@ -62,7 +62,7 @@ describe("client sign-in and /c", () => {
     const cookie = res.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
     const session = await auth.api.getSession({ headers: new Headers({ cookie }) });
     assert.equal(session?.user.name, "Meera Iyer");
-    assert.deepEqual(await whoIs(db, meera), { kind: "client", name: "Meera Iyer", projectIds: [saanvi] });
+    assert.deepEqual(await whoIs(db, meera), { kind: "client", name: "Meera Iyer", projectIds: [saanvi], referrerId: null });
   });
 
   test("a client sees their shared project, and not someone else's, shared or not", async () => {

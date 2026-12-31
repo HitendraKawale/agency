@@ -6,12 +6,15 @@
 import { Effect } from "effect";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
+import { eq } from "drizzle-orm";
 import { cache } from "react";
 import { plainTextSelectors, render } from "react-email";
 import { may, type Ability, type Access } from "@/lib/crew/access";
 import { Db, type Database } from "@/lib/db/db";
+import { person } from "@/lib/db/schema";
 import { Mailer, type MailFailed } from "@/lib/jobs/mail";
 import { crew as fixtureCrew, currentCrewId } from "@/lib/platform/fixtures/pipeline";
+import { photoPath } from "@/lib/people/photo";
 import { initials } from "@/lib/requests/save";
 import { hasDatabase, run } from "@/lib/server/runtime";
 import { authOrigins, makeAuth, whoIs, type Auth } from "./auth";
@@ -65,8 +68,11 @@ export const getAuth = (): Promise<Auth> =>
 
 export type SignedIn = { id: string; name: string; initials: string } & Access;
 
-/** Who is signed in: a crew member, or a client and the projects shared with them (newest share first). */
-export type Viewer = ({ kind: "crew" } & SignedIn) | { kind: "client"; email: string; name: string; initials: string; projectIds: string[] };
+/**
+ * Who is signed in: a crew member, or someone outside the crew: a client and the projects shared with them (newest share
+ * first), a referrer (`referrerId`), or both.
+ */
+export type Viewer = ({ kind: "crew" } & SignedIn) | { kind: "client"; email: string; name: string; initials: string; projectIds: string[]; referrerId: string | null; welcomed: boolean; /** their profile picture (lib/people/photo.ts) */ photo: string | null };
 
 /** Who is signed in on this request, or null. Asked once per request however many callers. */
 export const currentViewer = cache(async (): Promise<Viewer | null> => {
@@ -89,7 +95,9 @@ export const currentViewer = cache(async (): Promise<Viewer | null> => {
         const who = await whoIs(db.drizzle, email);
         if (!who) return null;
         if (who.kind === "crew") return { kind: "crew", id: who.member.id, name: who.member.name, initials: who.member.initials, role: who.member.role, can: who.member.can };
-        return { kind: "client", email: email.toLowerCase(), name: who.name, initials: initials(who.name), projectIds: who.projectIds };
+        const [seen] = await db.drizzle.select({ name: person.name, welcomedAt: person.welcomedAt, photo: person.photo }).from(person).where(eq(person.email, email.toLowerCase()));
+        const name = seen?.name ?? who.name;
+        return { kind: "client", email: email.toLowerCase(), name, initials: initials(name), projectIds: who.projectIds, referrerId: who.referrerId, welcomed: Boolean(seen?.welcomedAt), photo: photoPath(seen?.photo) };
       });
     }),
   );
@@ -127,9 +135,13 @@ export async function requirePrices(): Promise<SignedIn> {
   return me;
 }
 
-/** Whoever is signed in, crew or client, for /c; signed out goes to /sign-in and comes back to `next`. */
+/**
+ * Whoever is signed in, crew or client, for /c; signed out goes to /sign-in and comes back to `next`. A client or referrer
+ * who hasn't had their first visit (they came in by an emailed link, which skips the sign-in page) has it first.
+ */
 export async function requireViewer(next: string): Promise<Viewer> {
   const me = await currentViewer();
   if (!me) redirect(`/sign-in?next=${encodeURIComponent(next)}`);
+  if (me.kind === "client" && !me.welcomed) redirect(`/sign-in/first?next=${encodeURIComponent(next)}`);
   return me;
 }

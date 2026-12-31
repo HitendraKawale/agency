@@ -1,7 +1,7 @@
 "use client";
 
-// The People page in /c (Doop frames "P1 People" and "P2 Add someone"): the client's people with their initials, the crew with
-// their own cards, since only the team carries an ID. The main contact adds someone in the /c sheet (pf-ask) and takes people
+// The People page in /c (Doop frames "P1 People" and "P2 Add someone"): the client's people with their profile pictures, or
+// initials until they give one, and the crew with their own cards. The main contact adds someone in the /c sheet (pf-ask) and takes people
 // off; everyone else, and the crew looking as the client, only reads it. Writes go through ./people/actions.ts.
 import { Dialog } from "@base-ui/react/dialog";
 import { useRouter } from "next/navigation";
@@ -27,6 +27,12 @@ const initials = (name: string) =>
     .join("");
 
 type Props = { projectId: string; project: string; clientName: string; people: ProjectPeople; /** the signed-in client's address; null for the crew looking */ me: string | null };
+
+/** Their profile picture, or their initials until they give one. */
+function Face({ photo, name }: { photo: string | null; name: string }) {
+  // eslint-disable-next-line @next/next/no-img-element
+  return photo ? <img src={photo} alt="" className="pf-c-person-photo" /> : <Avatar initials={initials(name)} size="lg" />;
+}
 
 function Row({ lead, name, meta, right }: { lead: React.ReactNode; name: string; meta: string; right?: React.ReactNode }) {
   return (
@@ -76,11 +82,11 @@ export function People({ projectId, project, clientName, people, me }: Props) {
           {clientName} <span>{1 + people.added.length}</span>
         </h2>
         <div className="pf-c-people">
-          <Row lead={<Avatar initials={initials(people.contact.name)} size="lg" />} name={people.contact.name} meta={isContact ? "You, main contact" : "Main contact"} />
+          <Row lead={<Face photo={people.contact.photo} name={people.contact.name} />} name={people.contact.name} meta={isContact ? "You, main contact" : "Main contact"} />
           {people.added.map((p) => (
             <Row
               key={p.email}
-              lead={<Avatar initials={initials(p.name)} size="lg" />}
+              lead={<Face photo={p.photo} name={p.name} />}
               name={p.name}
               meta={`${p.email === me ? "You. " : ""}${p.email}, added on ${shortDate(p.addedIso)}`}
               right={

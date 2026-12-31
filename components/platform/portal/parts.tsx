@@ -8,10 +8,13 @@ import { proposalPdfHref } from "@/lib/proposals/content";
 // The client's pages (/c), drawn on the Doop "Client (/c)" page: C2 Project and its sub-pages. Phone first; on a
 // wider screen the same column sits in the middle.
 
-/** C2's header: the wordmark and the signed-in client's initials. On a page inside the project the wordmark goes to it (`href`). */
-export function PortalHeader({ initials, name, href }: { initials: string; name: string; href?: string }) {
+/**
+ * C2's header: the wordmark and the signed-in client's profile picture, or their initials without one. On a page inside the
+ * project the wordmark goes to it (`href`).
+ */
+export function PortalHeader({ initials, name, href, photo = null }: { initials: string; name: string; href?: string; photo?: string | null }) {
   // eslint-disable-next-line @next/next/no-img-element
-  const wordmark = <img src="/platform/wordmark.svg" alt={href ? "Blank, your project" : "Blank"} />;
+  const wordmark = <img src="/platform/wordmark.svg" alt={href === "/c" ? "Blank, your home" : href ? "Blank, your project" : "Blank"} />;
   return (
     <header className="pf-c-top">
       {href ? (
@@ -21,7 +24,12 @@ export function PortalHeader({ initials, name, href }: { initials: string; name:
       ) : (
         wordmark
       )}
-      <Avatar initials={initials} size="lg" title={name} />
+      {photo ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={photo} alt={name} className="pf-c-me-photo" />
+      ) : (
+        <Avatar initials={initials} size="lg" title={name} />
+      )}
     </header>
   );
 }

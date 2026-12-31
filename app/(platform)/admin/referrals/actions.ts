@@ -6,6 +6,7 @@ import { Effect, Schema } from "effect";
 import { revalidatePath } from "next/cache";
 import { allowed, allowedToSend } from "@/lib/auth/server";
 import { ReferrerDetails } from "@/lib/referrals/details";
+import { answerInvite, undoInviteAnswer } from "@/lib/referrals/invite";
 import { loadSource } from "@/lib/referrals/load";
 import { payoutMethods } from "@/lib/referrals/share";
 import { addCost, addReferrer, editReferrer, endReferrer, MAX_COST_LABEL, recordPayout, removeCost, removePayout, resendReferral, tagProject, tellReferrer, untellReferrer } from "@/lib/referrals/write";
@@ -147,4 +148,24 @@ export async function resendReferralAction(input: unknown): Promise<Saved> {
   const decoded = Schema.decodeUnknownExit(Again)(input);
   if (!hasDatabase() || decoded._tag === "Failure") return notSaved(NOT_SENT);
   return fresh(await run(saved(resendReferral({ ...decoded.value, by }).pipe(Effect.as({})), { refused: NOT_SENT })));
+}
+
+const Answer = Schema.Struct({ id, answer: Schema.Literals(["yes", "no"]) });
+
+/** Say yes or no to someone a referrer invited (lib/referrals/invite.ts). A yes makes them a referrer and emails them 10 s later. */
+export async function answerInviteAction(input: unknown): Promise<Saved> {
+  const by = await allowed("money");
+  if (!by) return notSaved(NOT_YOURS);
+  const decoded = Schema.decodeUnknownExit(Answer)(input);
+  if (!hasDatabase() || decoded._tag === "Failure") return notSaved();
+  return fresh(await run(saved(answerInvite({ ...decoded.value, by }).pipe(Effect.as({})), { refused: (reason) => reason })));
+}
+
+/** Undo an answer within its 10 seconds. */
+export async function undoInviteAnswerAction(input: unknown): Promise<Saved> {
+  const by = await allowed("money");
+  if (!by) return notSaved(NOT_YOURS);
+  const decoded = Schema.decodeUnknownExit(Schema.Struct({ id }))(input);
+  if (!hasDatabase() || decoded._tag === "Failure") return notSaved();
+  return fresh(await run(saved(undoInviteAnswer({ ...decoded.value, by }).pipe(Effect.as({})), { refused: (reason) => reason })));
 }

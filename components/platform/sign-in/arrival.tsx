@@ -2,13 +2,16 @@
 
 // "You're in": the crew member's own badge drops in beside the words, and Enter takes them on. Every way of signing in ends
 // here. GitHub lands on /sign-in/welcome (`Arrived`); a passkey and a code get here without leaving the page (`useArrival`). A client
-// has no card, so they go straight on.
+// or referrer goes straight on, or, the first time, to /sign-in/first (first-visit.tsx), which ends with their own card here.
 import { CornerDownLeft } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { startTransition, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Key, Words } from "@/components/ui/lines";
+import { passBack } from "@/lib/crew/pass";
+import type { Me } from "@/lib/people/person";
 import type { CrewCard } from "@/lib/server/card";
+import type { BadgeFace } from "../join/badge";
 import { Room, Way, type Line } from "./room";
 
 const load = () => import("./arrival-badge");
@@ -42,13 +45,13 @@ export function useArrival(next: string, first: CrewCard | null = null): Arrival
   // A client navigation, so the page can give way to the app (leave.ts). A tab nobody is looking at simply loads, and so does one where
   // the app takes too long.
   const enter = useCallback(
-    (wait: number) => {
+    (wait: number, to = next) => {
       if (gone.current) return;
       if (!navigator.onLine) return setOffline(true); // going now would lose the page to the browser's own error
       gone.current = true;
       setGoing(true);
-      if (document.hidden) return window.location.replace(next);
-      setTimeout(() => startTransition(() => router.replace(next)), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : wait);
+      if (document.hidden) return window.location.replace(to);
+      setTimeout(() => startTransition(() => router.replace(to)), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : wait);
     },
     [next, router],
   );
@@ -67,12 +70,14 @@ export function useArrival(next: string, first: CrewCard | null = null): Arrival
   const arrive = useCallback(async () => {
     setArriving(true);
     const mine = await fetch("/sign-in/card", { cache: "no-store" })
-      .then((r) => (r.ok ? (r.json() as Promise<{ card: CrewCard | null }>) : null))
+      .then((r) => (r.ok ? (r.json() as Promise<{ card: CrewCard | null; me: Me | null }>) : null))
       .catch(() => null);
     setHere(true);
     if (mine?.card) setCard(mine.card);
+    // a client or referrer's first time: their name, photo and card, then the handshake (first-visit.tsx)
+    else if (mine?.me && !mine.me.welcomedIso) enter(0, `/sign-in/first?next=${encodeURIComponent(next)}`);
     else enter(0);
-  }, [enter]);
+  }, [enter, next]);
 
   // while the card is up: the app is fetched ahead, and Enter works wherever the focus is
   const up = here && card !== null;
@@ -88,6 +93,7 @@ export function useArrival(next: string, first: CrewCard | null = null): Arrival
     return () => removeEventListener("keydown", key);
   }, [up, next, router, enter]);
 
+  const face = useMemo<BadgeFace | null>(() => card && { ...card, issued: card.joinedIso, back: passBack(card.invitedBy, card.joinedIso) }, [card]);
   const name = card?.name.trim().split(/\s+/)[0];
   return {
     arriving,
@@ -108,7 +114,7 @@ export function useArrival(next: string, first: CrewCard | null = null): Arrival
         </>
       ),
     },
-    aside: up && <ArrivalBadge card={card} going={going} />,
+    aside: up && face && <ArrivalBadge face={face} label={`Your crew badge: ${card.name}`} going={going} />,
   };
 }
 

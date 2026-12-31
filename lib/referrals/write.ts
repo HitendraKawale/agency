@@ -50,7 +50,7 @@ async function clash(tx: Tx, d: ReferrerDetails, self: string | null): Promise<s
 }
 
 /** Make a referrer and their link. The link is their name, and never changes: it may be printed somewhere. */
-async function insertReferrer(tx: Tx, d: ReferrerDetails, by: string | null, now: Date) {
+export async function insertReferrer(tx: Tx, d: ReferrerDetails, by: string | null, now: Date) {
   const base = slug(d.name) || "friend";
   const taken = new Set((await tx.select({ id: referrer.id }).from(referrer).where(or(eq(referrer.id, base), like(referrer.id, `${base}-%`)))).map((r) => r.id));
   let id = base;
@@ -59,7 +59,7 @@ async function insertReferrer(tx: Tx, d: ReferrerDetails, by: string | null, now
   return id;
 }
 /** One at a time, so two people of one name don't get one link. */
-const oneAtATime = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('referrer-id'))`);
+export const oneAtATime = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('referrer-id'))`);
 
 export const addReferrer = Effect.fn("addReferrer")(function* (input: { details: ReferrerDetails; by: Editor; now?: Date }) {
   const { by } = input;

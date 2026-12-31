@@ -860,6 +860,60 @@ export const payout = pgTable(
   (t) => [index("payout_referrer").on(t.referrerId), check("payout_some", sql`${t.paise} > 0`)],
 );
 
+/**
+ * Someone a referrer wants to refer people too (lib/referrals/invite.ts). Nothing goes to them until the crew says yes,
+ * which makes `referrer_id`'s row and emails them; a no is `answer` 'no' and only the referrer is told.
+ */
+export const referralInvite = pgTable(
+  "referral_invite",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    invitedBy: text()
+      .notNull()
+      .references(() => referrer.id),
+    name: text().notNull(),
+    /** lowercase */
+    email: text().notNull(),
+    /** how the referrer knows them, for the crew */
+    note: text().notNull().default(""),
+    at: at("at").notNull().defaultNow(),
+    answer: text({ enum: ["yes", "no"] }),
+    answeredBy: text().references(() => crew.id),
+    answeredAt: at("answered_at"),
+    referrerId: text().references(() => referrer.id),
+  },
+  (t) => [index("referral_invite_by").on(t.invitedBy)],
+);
+
+/* ---- People outside the crew (lib/people) ---- */
+
+/**
+ * A photo someone gave for their card, kept by the SHA-256 of its JPEG like an icon (`/photos/<hash>.jpg`): 512px
+ * square, and a 96px PNG with rounded corners for email (`/photos/<hash>.mail.png`).
+ */
+export const photo = pgTable("photo", {
+  hash: text().primaryKey(),
+  jpg: bytea().notNull(),
+  mail: bytea().notNull(),
+  createdAt: at("created_at").notNull().defaultNow(),
+});
+
+/**
+ * A client, someone added to a project, or a referrer, once they have signed in to /c: the name they go by, their
+ * photo and their card. Keyed by their lowercase address, so someone who is both a client and a referrer has one
+ * card. `welcomed_at` is when they shook hands at the end of their first visit (components/platform/sign-in).
+ */
+export const person = pgTable("person", {
+  email: text().primaryKey(),
+  name: text().notNull(),
+  photo: text().references(() => photo.hash),
+  /** the card they picked (lib/crew/pass.ts); null picks one from their name */
+  pass: text(),
+  welcomedAt: at("welcomed_at"),
+  createdAt: at("created_at").notNull().defaultNow(),
+  updatedAt: at("updated_at").notNull().defaultNow(),
+});
+
 /* ---- Running the agency ---- */
 
 /** Someone who applied to work here (lib/applications). */

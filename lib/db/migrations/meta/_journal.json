@@ -120,6 +120,13 @@
       "when": 1798608908911,
       "tag": "0016_project_people",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798683922333,
+      "tag": "0017_people_and_invites",
+      "breakpoints": true
     }
   ]
 }
