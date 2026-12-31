@@ -15,7 +15,7 @@ import { drain } from "@/lib/jobs/outbox";
 import { handlers } from "@/lib/jobs/tick";
 import type { Editor } from "@/lib/projects/edit";
 import { noReferrer } from "@/lib/referrals/details";
-import { countOwed, findReferrer, loadInvoiceReferral, loadReferrals, loadSource } from "@/lib/referrals/load";
+import { findReferrer, loadInvoiceReferral, loadReferrals, loadSource } from "@/lib/referrals/load";
 import { earned, groupOf, owedTo } from "@/lib/referrals/share";
 import { addCost, addReferrer, editReferrer, endReferrer, ensureReferrerFor, recordPayout, removeCost, removePayout, resendReferral, tagProject, tellReferrer, untellReferrer, type NewPayout } from "@/lib/referrals/write";
 import { addRequest } from "@/lib/requests/add";
@@ -105,7 +105,6 @@ describe("referrals on Postgres", () => {
     // 1,50,000 less 13,120 credited came in, TDS and all; less 16,880 of costs is 1,20,000
     let r = await one(id);
     assert.deepEqual([owedTo(r), groupOf(r), r.workings[0]?.paidIso, r.workings[0]?.cameInPaise], [24_000_00, "owed", iso(6), 1_36_880_00]);
-    assert.equal(await h.run(countOwed(day(7))), 1);
     const seen = await h.run(loadInvoiceReferral(await invoiceOf(p, i)));
     assert.deepEqual([seen.referrer?.id, seen.working.sharePaise, seen.costs.map((c) => c.label)], [id, 24_000_00, ["Hosting"]]);
 

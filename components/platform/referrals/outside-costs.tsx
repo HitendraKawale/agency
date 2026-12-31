@@ -12,8 +12,8 @@ import { notSaved } from "@/lib/server/saved";
 import { CostForm } from "./cost-form";
 import "./referrals.css";
 
-/** On an issued invoice's page: what it cost us outside, and the referrer's 20% of the rest. */
-export function OutsideCosts({ costs, referrer, working }: InvoiceReferral) {
+/** On an issued invoice's page: what it cost us outside, and the referrer's cut of the rest. */
+export function OutsideCosts({ costs, referrer, working, before }: InvoiceReferral) {
   const [form, setForm] = useState({ open: false, key: 0 });
   return (
     <section className="pf-side-section pf-side-rows">
@@ -30,7 +30,7 @@ export function OutsideCosts({ costs, referrer, working }: InvoiceReferral) {
       {referrer && (
         <Link href={`/admin/referrals?peek=${referrer.id}`} className="pf-invoice-row">
           <span>{referrer.name}</span>
-          <span className="dim">{working.paidIso ? "referred them, 20%" : "referred them, counts once it is paid"}</span>
+          <span className="dim">{before ? "referred them, paid before it counted" : working.paidIso ? `referred them, ${working.pct}%` : "referred them, counts once it is paid"}</span>
           <span className="mono">{formatRupees(working.sharePaise)}</span>
         </Link>
       )}

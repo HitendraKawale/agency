@@ -26,6 +26,7 @@ const names = new Map(Object.entries({
   quote: "Ask about a quote",
   payout: "Tell a referrer about a payout",
   "referral-share": "Tell a referrer what they earned",
+  "referrer-link": "Email a referrer their joining link",
   "referral-invite": "Welcome someone a referrer invited",
   applicant: "Answer an applicant",
   broadcast: "Send a broadcast",

@@ -1,18 +1,20 @@
 // Everything the crew does about referrers, each as one transaction: add, edit and end one, tag a project to one, note what
 // an invoice cost us outside, record what we paid them, and email them what they've earned. What they're owed is worked
 // out here again under the referrer's lock, so the same money can't be paid out twice.
-import { and, desc, eq, isNull, like, notExists, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, like, notExists, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { Effect } from "effect";
-import { activity, audit, client, crew, invoice, outbox, outsideCost, payout, project, referrer } from "@/lib/db/schema";
+import { activity, audit, client, crew, invoice, outbox, outsideCost, payout, project, referralCut, referralInvite, referrer, referrerLink } from "@/lib/db/schema";
 import { enqueue, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { formatRupees, istDate } from "@/lib/platform/format";
 import type { Editor } from "@/lib/projects/edit";
 import { lockProject, refused, secondsSince, transact, type Outcome } from "@/lib/projects/transact";
 import { slug, type Tx } from "@/lib/requests/save";
+import { clientsOfPicks, creditsOf, linkPicks, lockClients, mark, oneAtATime, putCut, unmark } from "./credit";
 import { wrongReferrer, type ReferrerDetails } from "./details";
-import { payoutKey, readLedgers, shareKey, sqlShareKey } from "./load";
-import { owedTo, payoutMethods, type PayoutMethod } from "./share";
+import { payoutKey, readLedgers, readProjects, shareKey, sqlShareKey } from "./load";
+import { makeLink } from "./join";
+import { earned, isCut, owedTo, payoutMethods, type PayoutMethod, type Picked } from "./share";
 
 type Referrer = typeof referrer.$inferSelect;
 
@@ -52,14 +54,15 @@ async function clash(tx: Tx, d: ReferrerDetails, self: string | null): Promise<s
 /** Make a referrer and their link. The link is their name, and never changes: it may be printed somewhere. */
 export async function insertReferrer(tx: Tx, d: ReferrerDetails, by: string | null, now: Date) {
   const base = slug(d.name) || "friend";
-  const taken = new Set((await tx.select({ id: referrer.id }).from(referrer).where(or(eq(referrer.id, base), like(referrer.id, `${base}-%`)))).map((r) => r.id));
+  // nor one that was deleted: an old link or a 90-day cookie would credit the new person for the old one's work
+  const gone = await tx.select({ id: sql<string>`${audit.after}->>'referrerId'` }).from(audit).where(eq(audit.action, "delete referrer"));
+  const live = await tx.select({ id: referrer.id }).from(referrer).where(or(eq(referrer.id, base), like(referrer.id, `${base}-%`)));
+  const taken = new Set([...live, ...gone].map((r) => r.id));
   let id = base;
   for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
   await tx.insert(referrer).values({ id, ...stored(d), createdBy: by, createdAt: now });
   return id;
 }
-/** One at a time, so two people of one name don't get one link. */
-export const oneAtATime = (tx: Tx) => tx.execute(sql`select pg_advisory_xact_lock(hashtext('referrer-id'))`);
 
 export const addReferrer = Effect.fn("addReferrer")(function* (input: { details: ReferrerDetails; by: Editor; now?: Date }) {
   const { by } = input;
@@ -72,6 +75,36 @@ export const addReferrer = Effect.fn("addReferrer")(function* (input: { details:
     const id = await insertReferrer(tx, details, by.id, now);
     await tx.insert(audit).values({ crewId: by.id, projectId: null, action: "add referrer", before: {}, after: { referrerId: id, ...details }, at: now });
     return { kind: "done", id };
+  });
+});
+
+/**
+ * Add someone by name, with what they've brought and their cut of each, and the link they join with. Their email, card and photo are
+ * theirs to give (./join.ts).
+ */
+export const startReferrer = Effect.fn("startReferrer")(function* (input: { name: string; picks: readonly (Picked & { pct: number })[]; past: boolean; by: Editor; now?: Date }) {
+  const { picks, past, by, now = new Date() } = input;
+  const details: ReferrerDetails = { name: input.name.trim(), email: "", clientId: null, takes: "upi", note: "" };
+  return yield* transact(async (tx): Promise<Outcome<{ id: string; linkId: number; expiresAt: Date }>> => {
+    const wrong = wrongReferrer(details);
+    if (wrong) return refused(wrong);
+    if (picks.some((p) => !isCut(p.pct))) return refused("A cut is a whole percentage from 0 to 100.");
+    await lockClients(tx, await clientsOfPicks(tx, picks));
+    await oneAtATime(tx);
+    const id = await insertReferrer(tx, details, by.id, now);
+    const linked = await linkPicks(tx, { id, name: details.name, email: null, clientId: null }, picks, past, by, now);
+    // nothing of it stays: a refusal alone wouldn't take the new referrer back
+    if ("refused" in linked) {
+      await tx.delete(referrer).where(eq(referrer.id, id));
+      return refused(linked.refused);
+    }
+    // a client's cut is the cut of everything they have asked for so far
+    for (const p of picks) {
+      const theirs = p.kind === "project" ? [p.id] : (await readProjects(tx, p.id)).map((x) => x.p.id);
+      for (const projectId of theirs) await putCut(tx, { referrerId: id, projectId, pct: p.pct, fromOn: null }, by, now);
+    }
+    await tx.insert(audit).values({ crewId: by.id, projectId: null, action: "add referrer", before: {}, after: { referrerId: id, ...details }, at: now });
+    return { kind: "done", id, ...(await makeLink(tx, id, by, now)) };
   });
 });
 
@@ -116,6 +149,8 @@ export const editReferrer = Effect.fn("editReferrer")(function* (input: { id: st
       if (own) return refused(`${own.id} is tagged to them, and nobody refers themselves`);
     }
     await tx.update(referrer).set(stored(to)).where(eq(referrer.id, id));
+    // clearing the email later must not bring an old joining link back
+    if (to.email) await tx.update(referrerLink).set({ revokedAt: now }).where(and(eq(referrerLink.referrerId, id), isNull(referrerLink.usedAt), isNull(referrerLink.revokedAt)));
     await tx.insert(audit).values({ crewId: by.id, projectId: null, action: "edit referrer", before, after: { referrerId: id, ...to }, at: now });
     return { kind: "done" };
   });
@@ -135,18 +170,56 @@ export const endReferrer = Effect.fn("endReferrer")(function* (input: { id: stri
   });
 });
 
+/**
+ * Delete someone for good. Their projects and clients stay, credited to nobody, and their link's name is never given to
+ * anyone else. Refused once a payment to them is on record: end them instead, which keeps it.
+ */
+export const deleteReferrer = Effect.fn("deleteReferrer")(function* (input: { id: string; by: Editor; now?: Date }) {
+  const { id, by, now = new Date() } = input;
+  return yield* transact(async (tx): Promise<Outcome<object>> => {
+    const tagged = () => tx.select().from(project).where(eq(project.referrerId, id)).orderBy(asc(project.id));
+    const clientIds = [...new Set((await tagged()).map((p) => p.clientId))];
+    await lockClients(tx, clientIds);
+    const theirs = await tagged();
+    await oneAtATime(tx);
+    const r = await lockReferrer(tx, id);
+    if (!r) return refused("They've been deleted already.");
+    if ((await tagged()).some((p) => !clientIds.includes(p.clientId))) return { kind: "stale", by: null, secondsAgo: null };
+    const [paid] = await tx.select({ id: payout.id }).from(payout).where(eq(payout.referrerId, id)).limit(1);
+    if (paid) return refused("We have a payment to them on record, so they can be ended but not deleted.");
+    const about = sql`${outbox.payload}->>'referrerId' = ${id}`;
+    const invites = await tx.select({ id: referralInvite.id }).from(referralInvite).where(eq(referralInvite.invitedBy, id));
+    const sending = invites.length ? await tx.select({ id: outbox.id }).from(outbox).where(and(inArray(outbox.key, invites.map((i) => `referral-invite:${i.id}`)), isNull(outbox.doneAt), isNull(outbox.deadAt))) : [];
+    if (sending.length) return refused("Someone they invited is being emailed. Try again in a minute.");
+    const earnedPaise = earned((await readLedgers(tx, istDate(now))).of(id));
+    const before = await creditsOf(tx, clientIds);
+    for (const p of theirs) await unmark(tx, p, r.name, by, now);
+    // one that followed theirs must not pass to whoever an earlier project is credited to
+    const passed = [...(await creditsOf(tx, clientIds))].filter(([projectId, c]) => c.referrerId !== id && before.get(projectId)?.referrerId === id).map(([projectId]) => projectId);
+    for (const p of passed.length ? await tx.select().from(project).where(inArray(project.id, passed)) : []) await unmark(tx, p, r.name, by, now);
+    await tx.delete(outbox).where(and(inArray(outbox.kind, ["referrer-link", "referral-share", "referral-invite"]), about, isNull(outbox.doneAt)));
+    await tx.delete(referralInvite).where(eq(referralInvite.invitedBy, id));
+    await tx.update(referralInvite).set({ referrerId: null }).where(eq(referralInvite.referrerId, id));
+    await tx.delete(referrerLink).where(eq(referrerLink.referrerId, id));
+    await tx.delete(referralCut).where(eq(referralCut.referrerId, id));
+    await tx.delete(referrer).where(eq(referrer.id, id));
+    await tx.insert(audit).values({ crewId: by.id, projectId: null, action: "delete referrer", before: detailsOf(r), after: { referrerId: id, earnedPaise, projects: [...theirs.map((p) => p.id), ...passed] }, at: now });
+    return { kind: "done" };
+  });
+});
+
 /** Say who brought a project, or that nobody did (`to` null). `from` is who it said when they pressed. */
 export const tagProject = Effect.fn("tagProject")(function* (input: { projectId: string; from: string | null; to: string | null; by: Editor; now?: Date }) {
   const { projectId, from, to, by } = input;
   const now = input.now ?? new Date();
-  return yield* transact(async (tx): Promise<Outcome<object>> => {
+  return yield* transact(async (tx): Promise<Outcome<{ auditIds: number[] }>> => {
     const p = await lockProject(tx, projectId);
     if (!p) return refused(`no project ${projectId}`);
     if (p.referrerId !== from) {
       const [last] = await tx.select({ name: crew.name, at: audit.at }).from(audit).innerJoin(crew, eq(crew.id, audit.crewId)).where(and(eq(audit.projectId, projectId), eq(audit.action, "refer"))).orderBy(desc(audit.id)).limit(1);
       return { kind: "stale", by: last?.name ?? null, secondsAgo: last ? secondsSince(last.at, now) : null };
     }
-    if (from === to) return { kind: "done" };
+    if (from === to) return { kind: "done", auditIds: [] };
     const was = from ? await lockReferrer(tx, from) : null;
     const next = to ? await lockReferrer(tx, to) : null;
     if (to && (!next || next.endedAt)) return refused(`${to} isn't a referrer now`);
@@ -155,16 +228,12 @@ export const tagProject = Effect.fn("tagProject")(function* (input: { projectId:
       const [own] = await tx.select({ id: project.id }).from(project).innerJoin(client, eq(client.id, project.clientId)).where(and(eq(project.id, projectId), theirs));
       if (own) return refused("nobody refers themselves");
     }
-    let name = next?.name ?? null;
-    if (!next) {
-      // the name typed when it was filed comes back
-      const [first] = await tx.select({ before: audit.before }).from(audit).where(and(eq(audit.projectId, projectId), eq(audit.action, "refer"))).orderBy(audit.id).limit(1);
-      name = first && first.before.referrerId === null && typeof first.before.referrer === "string" ? first.before.referrer : null;
-    }
-    await tx.update(project).set({ referrerId: to, referrer: name, rev: p.rev + 1 }).where(eq(project.id, projectId));
-    await tx.insert(activity).values({ projectId, initials: by.initials, text: next ? `${by.name} tagged it to ${next.name}` : `${by.name} took ${was?.name ?? "the referrer"} off it`, at: now });
-    await tx.insert(audit).values({ crewId: by.id, projectId, action: "refer", before: { referrerId: from, referrer: p.referrer }, after: { referrerId: to, referrer: name }, at: now });
-    return { kind: "done" };
+    // it may be theirs already, by following an earlier one: what it earned stays
+    const held = next && (await creditsOf(tx, [p.clientId])).get(p.id);
+    const auditId = next
+      ? await mark(tx, p, { referrerId: next.id, referrer: next.name, referralScope: "client", creditedFrom: held && held.referrerId === next.id ? held.from : istDate(now) }, `${by.name} linked it to ${next.name}`, by, now)
+      : await unmark(tx, p, was?.name ?? "the referrer", by, now);
+    return { kind: "done", auditIds: [auditId] };
   });
 });
 

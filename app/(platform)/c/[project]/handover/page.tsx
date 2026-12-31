@@ -6,7 +6,7 @@ import { Avatar } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { fileCount, hostOf } from "@/lib/handover/handover";
 import { shortDate } from "@/lib/platform/format";
-import { linkText, linkUrl, SHARE_PCT } from "@/lib/referrals/share";
+import { linkText, linkUrl } from "@/lib/referrals/share";
 import { openProject } from "@/lib/server/portal";
 import "@/components/platform/handover/handover.css";
 
@@ -75,7 +75,7 @@ export default async function HandoverPage({ params }: Props) {
         <section className="pf-c-section" aria-label="Your referral link">
           <h2 className="pf-c-h">Your referral link</h2>
           <p className="pf-c-text">
-            If someone you send our way becomes a client, you get {SHARE_PCT}% of our profit on every invoice they pay, for as long as they work with us. {link.takes === "credit" ? "It comes as credit on your invoices. If you'd rather be paid, tell us." : "We pay it to you by UPI or bank transfer."}
+            If someone you send our way becomes a client, you get a share of our profit on every invoice they pay, for as long as they work with us. {link.takes === "credit" ? "It comes as credit on your invoices. If you'd rather be paid, tell us." : "We pay it to you by UPI or bank transfer."}
           </p>
           <dl className="pf-ho-link">
             <CopyRow label="Your referral link" value={linkText(link.id)} copy={linkUrl(link.id)} />

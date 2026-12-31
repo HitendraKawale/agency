@@ -18,6 +18,8 @@ export async function broughtBy(tx: Tx, id: string | null | undefined, email: st
   const [r] = await tx
     .select({ id: referrer.id, name: referrer.name })
     .from(referrer)
-    .where(and(eq(referrer.id, id), isNull(referrer.endedAt), or(isNull(referrer.email), sql`lower(${referrer.email}) <> lower(${email})`)));
+    .where(and(eq(referrer.id, id), isNull(referrer.endedAt), or(isNull(referrer.email), sql`lower(${referrer.email}) <> lower(${email})`)))
+    // held until the request is filed, so a delete can't slip in between
+    .for("key share");
   return r ?? null;
 }

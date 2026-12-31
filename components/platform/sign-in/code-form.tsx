@@ -15,6 +15,7 @@ const problem: Record<Trouble, string> = {
   over: "This sign-in ran out. Start again to get a new one.",
   limited: "Too many tries. Wait a few minutes, then start again.",
   failed: "It didn't go through. Try again.",
+  refused: "It didn't go through. Try again.",
   offline: "You're offline. Try again once you're connected.",
 };
 

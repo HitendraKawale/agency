@@ -2,13 +2,14 @@
 // for crew who added one in Settings. Crew can also ask themselves for a code from an authenticator app (second-step.ts). A crew invite
 // is finished with an emailed link instead, which `blank sign-in-link` makes too. Both leave a 30-day session cookie. Only an address on a `crew` row, a client's contact
 // address while one of their projects is shared (lib/db/portal.ts), a referrer's who hasn't ended, or an address on an open crew invite
-// (lib/crew/invites.ts), gets an email or an account; anyone else sees
+// (lib/crew/invites.ts) or on a referrer's joining link in the browser that typed it there (lib/referrals/join.ts), gets an email or an account; anyone else sees
 // the same "check your email" and nothing is sent, so the form doesn't tell a stranger who is crew or a client.
 // `makeAuth` is the whole setup and takes its database and mail sender, so the server (lib/auth/server.ts) and
 // the database tests each build one on their own.
 import { passkey } from "@better-auth/passkey";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { betterAuth } from "better-auth/minimal";
+import { APIError } from "better-auth/api";
 import { nextCookies } from "better-auth/next-js";
 import { magicLink } from "better-auth/plugins/magic-link";
 import { twoFactor } from "better-auth/plugins/two-factor";
@@ -17,6 +18,7 @@ import { acceptClaim, openClaim } from "@/lib/crew/invites";
 import type { Database } from "@/lib/db/db";
 import { sharedWith } from "@/lib/db/portal";
 import { authAccount, authPasskey, authRateLimit, authSession, authTwoFactor, authUser, authVerification, crew, referrer } from "@/lib/db/schema";
+import { acceptJoining, JOIN_COOKIE, openJoining } from "@/lib/referrals/join";
 import { codeLimit, emailCode, UNUSED_CODE_PATHS } from "./email-code";
 import { JOIN_PATH, LINK_MINUTES } from "./link";
 import { secondStep } from "./second-step";
@@ -70,6 +72,8 @@ export function authOrigins(env = process.env) {
   return { baseURL, trustedOrigins };
 }
 
+const refusedJoin = () => new APIError("FORBIDDEN", { code: "JOIN_REFUSED", message: "This link can't be used any more" });
+
 export type AuthDeps = {
   db: Database;
   /** Send `url` to `email`. Only called for an address that may sign in (`whoIs`) or is `joining` the crew on an invite. */
@@ -88,6 +92,17 @@ export type AuthDeps = {
 };
 
 export function makeAuth({ db, sendLink, sendCode, secret, baseURL, github, trustedOrigins = [], log = console.info }: AuthDeps) {
+  /**
+   * A code was right, in a browser that opened a referrer's joining link and typed this address on it: they join as the
+   * session is made. Someone who can't, and is nobody here yet, gets no session: it would sign them in as nobody.
+   */
+  const joinHere = async (userId: string, token: string | null | undefined) => {
+    if (!token) return;
+    const [user] = await db.select({ email: authUser.email }).from(authUser).where(eq(authUser.id, userId));
+    if (!user) return;
+    if (await openJoining(db, token, user.email)) await acceptJoining(db, token, user.email);
+    if (!(await whoIs(db, user.email))) throw refusedJoin();
+  };
   return betterAuth({
     appName: "Blank",
     secret,
@@ -111,9 +126,11 @@ export function makeAuth({ db, sendLink, sendCode, secret, baseURL, github, trus
       user: {
         create: {
           // the second guard: no account for an address that isn't crew or a client, whatever asked for it
-          before: async (user) => {
+          before: async (user, ctx) => {
             const who = await whoIs(db, user.email);
-            const name = who ? (who.kind === "crew" ? who.member.name : who.name) : (await openClaim(db, user.email))?.name;
+            const name = who ? (who.kind === "crew" ? who.member.name : who.name) : ((await openClaim(db, user.email)) ?? (await openJoining(db, ctx?.getCookie(JOIN_COOKIE), user.email)))?.name;
+            // the link stopped between the code and typing it
+            if (!name && ctx?.path === "/sign-in/email-otp" && ctx.getCookie(JOIN_COOKIE)) throw refusedJoin();
             if (!name) return false;
             return { data: { ...user, email: user.email.toLowerCase(), name } };
           },
@@ -125,6 +142,7 @@ export function makeAuth({ db, sendLink, sendCode, secret, baseURL, github, trus
           // join page: anyone holding an invite can write any address on it, and a client signing in to /c must not
           // become crew because someone wrote theirs.
           before: async (session, ctx) => {
+            if (ctx?.path === "/sign-in/email-otp") return joinHere(session.userId, ctx.getCookie(JOIN_COOKIE));
             if (ctx?.path !== "/magic-link/verify" || ctx.query?.callbackURL !== JOIN_PATH) return;
             const [user] = await db.select({ email: authUser.email }).from(authUser).where(eq(authUser.id, session.userId));
             if (user) await acceptClaim(db, user.email);
@@ -150,8 +168,8 @@ export function makeAuth({ db, sendLink, sendCode, secret, baseURL, github, trus
         },
       }),
       codeLimit(db),
-      emailCode(async (email, code) => {
-        const who = await whoIs(db, email);
+      emailCode(async (email, code, ctx) => {
+        const who = (await whoIs(db, email)) ?? ((await openJoining(db, ctx?.getCookie(JOIN_COOKIE), email)) && { kind: "joining as a referrer" });
         if (who) await sendCode(email, code);
         log(who ? `sign-in: code sent to ${email} (${who.kind})` : `sign-in: an address at ${email.split("@")[1] ?? "?"} is not crew or a client with a shared project, nothing sent`);
       }, secret),

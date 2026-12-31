@@ -3515,3 +3515,82 @@ a.pf-invoice-row:hover {
 .pf-c-me-invite {
   margin-top: 16px;
 }
+
+/* the referrer's half of the home: their link to send on, and how far along each person they sent is */
+.pf-c-share {
+  margin-top: 24px;
+  padding: 18px;
+  border-radius: 14px;
+  background: var(--color-raised);
+}
+.pf-c-share h3 {
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+.pf-c-share p {
+  margin-top: 6px;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-2);
+}
+.pf-c-share .pf-c-share-link {
+  margin-top: 12px;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  color: var(--color-ink-1);
+  overflow-wrap: anywhere;
+}
+.pf-c-share > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.pf-c-sent-one {
+  padding: 16px 0;
+}
+.pf-c-sent-one > div:first-child {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--text-md);
+}
+.pf-c-sent-one strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--font-weight-medium);
+  color: var(--color-ink);
+}
+.pf-c-sent-one .mono {
+  color: var(--color-ink);
+}
+.pf-c-sent-one .mono[data-none] {
+  color: var(--color-ink-3);
+}
+.pf-c-sent-one p {
+  margin-top: 8px;
+  font-size: var(--text-md);
+  line-height: var(--leading-normal);
+  color: var(--color-ink-2);
+}
+.pf-c-stages {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+  margin-top: 12px;
+}
+.pf-c-stages i {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-raised-hover);
+}
+.pf-c-stages i[data-at="past"] {
+  background: var(--color-ink-3);
+}
+.pf-c-stages i[data-at="now"] {
+  background: linear-gradient(90deg, #8bbccd, #e8ce76, #e86634);
+}

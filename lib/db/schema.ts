@@ -150,6 +150,14 @@ export const project = pgTable(
     heldAt: at("held_at"),
     /** whose link or word brought it; `referrer` keeps the name as it was given */
     referrerId: text().references((): AnyPgColumn => referrer.id),
+    /**
+     * How far a referrer's credit goes (`creditOf`, lib/referrals/share.ts). With `referrer_id`: 'client' covers what this client
+     * asks for later too, 'project' only this one. Without it: 'client' follows an earlier project of theirs, 'none' was taken
+     * off by hand and follows nothing.
+     */
+    referralScope: text({ enum: ["client", "project", "none"] }).notNull().default("client"),
+    /** only invoices paid from this day count for the referrer; null counts them all */
+    creditedFrom: date({ mode: "string" }),
     /** its icon (`icon.hash`); null draws the neutral tile */
     icon: text().references(() => icon.hash),
     /** where the icon came from, as R9 says it: a domain ("lumenclinics.in"), or who uploaded it ("uploaded by Aryan") */
@@ -807,7 +815,7 @@ export const handover = pgTable("handover", {
 
 /* ---- Referrals (lib/referrals) ---- */
 
-/** Someone who brings us work. `id` is the slug of their link, /r/<id>. They earn 20% of the profit on each paid invoice. */
+/** Someone who brings us work. `id` is the slug of their link, /r/<id>. What they earn on each paid invoice is `referral_cut`. */
 export const referrer = pgTable("referrer", {
   id: text().primaryKey(),
   name: text().notNull(),
@@ -820,6 +828,53 @@ export const referrer = pgTable("referrer", {
   createdAt: at("created_at").notNull().defaultNow(),
   endedAt: at("ended_at"),
 });
+
+/**
+ * A referrer's cut of one project in whole percent, from a day on. An invoice takes the cut of the day it was paid, so a new
+ * one never changes what was earned before it (`cutOn`, lib/referrals/share.ts). A project with no row is 20%.
+ */
+export const referralCut = pgTable(
+  "referral_cut",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    referrerId: text()
+      .notNull()
+      .references(() => referrer.id),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    pct: integer().notNull(),
+    /** null is from the start */
+    fromOn: date({ mode: "string" }),
+    createdBy: text().references(() => crew.id),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("referral_cut_referrer").on(t.referrerId), check("referral_cut_pct", sql`${t.pct} between 0 and 100`)],
+);
+
+/**
+ * The private link a referrer joins with, /refer/<token> (lib/referrals/join.ts). The token is this row's id, signed, so it
+ * isn't kept anywhere and copying it again gives the same one. It works once, while the referrer has no email.
+ */
+export const referrerLink = pgTable(
+  "referrer_link",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    referrerId: text()
+      .notNull()
+      .references(() => referrer.id),
+    createdBy: text()
+      .notNull()
+      .references(() => crew.id),
+    createdAt: at("created_at").notNull().defaultNow(),
+    expiresAt: at("expires_at").notNull(),
+    /** the lowercase address typed on it, until a code proves it */
+    claimedEmail: text(),
+    usedAt: at("used_at"),
+    revokedAt: at("revoked_at"),
+  },
+  (t) => [index("referrer_link_referrer").on(t.referrerId)],
+);
 
 /** What an invoice cost us outside (hosting, licences, contractors), taken off before a referrer's share. */
 export const outsideCost = pgTable(

@@ -127,6 +127,13 @@
       "when": 1798683922333,
       "tag": "0017_people_and_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798693202209,
+      "tag": "0018_referral_cuts_and_links",
+      "breakpoints": true
     }
   ]
 }

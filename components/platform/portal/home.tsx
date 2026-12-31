@@ -11,8 +11,7 @@ import { inviteAction } from "@/app/(platform)/c/actions";
 import { Button, IconButton } from "@/components/platform/button";
 import { pfPortal } from "@/components/platform/fonts";
 import { PassFace } from "@/components/platform/join/pass";
-import { Avatar, Field, ProjectIcon, PropRow } from "@/components/platform/primitives";
-import { StatusGlyph } from "@/components/platform/status-glyph";
+import { Avatar, Field, ProjectIcon } from "@/components/platform/primitives";
 import { toast } from "@/components/platform/toast";
 import { passStyles, styleLabel, type PassStyle } from "@/lib/crew/pass";
 import type { Me } from "@/lib/people/person";
@@ -20,7 +19,6 @@ import { formatRupees, shortDate } from "@/lib/platform/format";
 import { wrongInvite } from "@/lib/referrals/invite-rules";
 import type { Home as HomeData, HomeReferrals } from "@/lib/server/home";
 import { saveMe, shrink } from "../people/shrink";
-import { CopyRow } from "./actions";
 import { LinkRow } from "./parts";
 
 const offline = "You're offline. Try again once you're connected.";
@@ -144,64 +142,71 @@ function MyCard({ me }: { me: Me }) {
   );
 }
 
+/** What they've earned, their link to send on, and how each person they sent is doing. */
 function Referrals({ r }: { r: HomeReferrals }) {
+  const url = `https://www.${r.link}`;
+  const [copied, setCopied] = useState(false);
+  const copy = () =>
+    void navigator.clipboard.writeText(url).then(
+      () => setCopied(true),
+      () => toast(`Couldn't copy it. It is ${r.link}`),
+    );
   return (
     <>
       <section className="pf-c-section">
         <h2 className="pf-c-h">Your referrals</h2>
-        <p className="pf-c-big">{formatRupees(r.earnedYearPaise)} earned</p>
-        <p className="pf-c-small">{r.yearLabel}</p>
-        <div className="pf-c-figs">
-          <PropRow label="Owed to you">
-            <span className="mono">{formatRupees(r.owedPaise)}</span>
-            {r.credit && r.owedPaise > 0 && <span className="dim">as credit on your next invoice</span>}
-          </PropRow>
-          <PropRow label="Paid to you">
-            <span className="mono">{formatRupees(r.paidPaise)}</span>
-          </PropRow>
+        <p className="pf-c-big">You&apos;ve earned {formatRupees(r.earnedPaise)}</p>
+        <div className="pf-c-share">
+          <h3>Know someone who needs us?</h3>
+          <p>Send them your link. You get a cut of what they pay us, for as long as they stay.</p>
+          <p className="pf-c-share-link">{r.link}</p>
+          <div>
+            <a className="btn" data-pf="Button" data-tone="primary" data-size="md" href={`https://wa.me/?text=${encodeURIComponent(`These are the people I'd trust with your site or app: ${url}`)}`} target="_blank" rel="noopener noreferrer">
+              <span>Share on WhatsApp</span>
+            </a>
+            <Button size="md" onClick={copy}>
+              {copied ? "Copied" : "Copy link"}
+            </Button>
+          </div>
         </div>
-        <dl className="pf-c-figs">
-          <CopyRow label="Your link" value={r.link} copy={`https://www.${r.link}`} />
-        </dl>
-        <p className="pf-c-small">
-          Anyone who writes to us through your link is counted as yours. You get {r.share}% of what&apos;s left after outside costs on every invoice they pay, for as long as they stay.
-        </p>
+      </section>
+      {r.sent.length > 0 && (
+        <section className="pf-c-section">
+          <h2 className="pf-c-h">
+            People you sent <span>{r.sent.length}</span>
+          </h2>
+          {r.sent.map((c) => (
+            <div key={c.clientId} className="pf-c-sent-one">
+              <div>
+                <ProjectIcon src={c.icon} />
+                <strong>{c.name}</strong>
+                <span className="mono" data-none={c.sharePaise ? undefined : ""}>
+                  {c.sharePaise ? formatRupees(c.sharePaise) : "Nothing yet"}
+                </span>
+              </div>
+              <div className="pf-c-stages" aria-hidden>
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <i key={n} data-at={n === c.stage ? "now" : n < c.stage ? "past" : undefined} />
+                ))}
+              </div>
+              <p>{c.line}</p>
+            </div>
+          ))}
+        </section>
+      )}
+      <section className="pf-c-section">
+        <h2 className="pf-c-h">Know someone else who&apos;d refer people?</h2>
         <Invite />
         {r.invites.map((i) => (
           <p key={i.id} className="pf-c-small">
             {i.answer === null
-              ? `You invited ${i.name} to refer people too, on ${shortDate(i.atIso)}. They get their own link once our crew says yes.`
+              ? `You invited ${i.name} on ${shortDate(i.atIso)}. They get their own link once our crew says yes.`
               : i.answer === "yes"
                 ? `${i.name} has their own link now. You invited them on ${shortDate(i.atIso)}.`
                 : `Our crew said no to inviting ${i.name} this time.`}
           </p>
         ))}
       </section>
-      {r.sent.length > 0 && (
-        <section className="pf-c-section">
-          <h2 className="pf-c-h">
-            People you sent us <span>{r.sent.length}</span>
-          </h2>
-          <div className="pf-c-people">
-            {r.sent.map((c) => (
-              <div key={c.clientId} className="pf-c-person">
-                <span className="pf-c-person-lead">
-                  <ProjectIcon src={c.icon} />
-                </span>
-                <span className="pf-c-person-words">
-                  <span className="pf-c-person-name">{c.name}</span>
-                  <span className="pf-c-person-meta pf-c-status">
-                    <StatusGlyph state={c.glyph} />
-                    {c.line}
-                  </span>
-                  {c.note && <span className="pf-c-person-meta">{c.note}</span>}
-                </span>
-                <span className="mono">{formatRupees(c.sharePaise)}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
     </>
   );
 }
@@ -244,7 +249,7 @@ function Invite() {
               <Dialog.Title className="pf-c-icon-title">Invite someone to refer people</Dialog.Title>
               <IconButton icon="close" label="Close" onClick={() => setOpen(false)} />
             </div>
-            <Dialog.Description className="pf-c-icon-what">They get their own link and card, and 20% of what&apos;s left after outside costs on what the people they send us pay. Our crew says yes first.</Dialog.Description>
+            <Dialog.Description className="pf-c-icon-what">They get their own link and card, and a cut of what the people they send us pay. Our crew says yes first.</Dialog.Description>
             <form className="pf-c-person-form" onSubmit={send}>
               <Field tone="client" label="Their name" name="name" inputMode="text" autoComplete="off" required value={form.name} onChange={(v) => (setForm((f) => ({ ...f, name: v.slice(0, 80) })), setError(null))} />
               <Field tone="client" label="Their email" name="email" inputMode="email" autoComplete="off" required value={form.email} onChange={(v) => (setForm((f) => ({ ...f, email: v.slice(0, 120) })), setError(null))} />

@@ -18,7 +18,7 @@ import { may } from "@/lib/crew/access";
 import { inboxData } from "@/lib/server/inbox";
 import { invoicesData } from "@/lib/server/invoices";
 import { pipelineData } from "@/lib/server/pipeline";
-import { owedReferrers } from "@/lib/server/referrals";
+import { waitingReferrers } from "@/lib/server/referrals";
 
 /** Time for a write to stay and send its email once the 10 seconds of its undo are over (lib/server/runtime.ts). */
 export const maxDuration = 60;
@@ -38,7 +38,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
     inbox: buildInbox(inbox.items, "mine", me.id).reduce((n, g) => n + g.items.length, 0),
     invoices: invoices.filter((i) => i.state === "overdue").length,
     // someone is owed their share
-    referrals: may(me, "money") ? await owedReferrers() : 0,
+    referrals: may(me, "money") ? await waitingReferrers() : 0,
   };
   // folded or not is each person's choice, kept in a cookie so a folded sidebar is folded from the first paint
   const rail = (await cookies()).get(RAIL_COOKIE)?.value === "rail";

@@ -6,14 +6,15 @@
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { Db, type Database } from "@/lib/db/db";
-import { audit, client, crew, referralInvite, referrer } from "@/lib/db/schema";
+import { audit, client, crew, referralCut, referralInvite, referrer } from "@/lib/db/schema";
 import { enqueue, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { istDate } from "@/lib/platform/format";
 import type { Editor } from "@/lib/projects/edit";
 import { refused, transact, type Outcome } from "@/lib/projects/transact";
 import type { Tx } from "@/lib/requests/save";
 import { inviteKey, MAX_WAITING, wrongInvite, type InviteAnswer, type SentInvite } from "./invite-rules";
-import { insertReferrer, oneAtATime } from "./write";
+import { oneAtATime } from "./credit";
+import { insertReferrer } from "./write";
 
 export { inviteKey, MAX_WAITING, wrongInvite, type InviteAnswer, type SentInvite };
 
@@ -121,6 +122,7 @@ export const undoInviteAnswer = Effect.fn("undoInviteAnswer")(function* (input: 
     if (i.answer === "yes") {
       if (!(await stopJob(tx, inviteKey(i.id)))) return refused("The email has gone already.");
       await tx.update(referralInvite).set({ answer: null, answeredBy: null, answeredAt: null, referrerId: null }).where(eq(referralInvite.id, i.id));
+      if (i.referrerId) await tx.delete(referralCut).where(eq(referralCut.referrerId, i.referrerId));
       if (i.referrerId) await tx.delete(referrer).where(eq(referrer.id, i.referrerId));
     } else {
       await tx.update(referralInvite).set({ answer: null, answeredBy: null, answeredAt: null }).where(eq(referralInvite.id, i.id));

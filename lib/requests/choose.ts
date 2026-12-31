@@ -14,7 +14,7 @@ import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { Effect } from "effect";
 import { isSilent, wake } from "@/lib/chase/wake";
 import type { Database } from "@/lib/db/db";
-import { activity, client, crew, message, note, outbox, project, proposal, request } from "@/lib/db/schema";
+import { activity, client, crew, message, note, outbox, project, referralCut, proposal, request } from "@/lib/db/schema";
 import { firstName, istDate, shortDate } from "@/lib/platform/format";
 import { personOn } from "@/lib/projects/people";
 import { lockProject, moveTo, refused, transact, type Outcome } from "@/lib/projects/transact";
@@ -154,7 +154,8 @@ export const addRequestTo = Effect.fn("addRequestTo")(function* (input: { token:
         await sp.delete(outbox).where(and(eq(outbox.key, `icon:${p.id}`), isNull(outbox.doneAt)));
         await sp.delete(activity).where(eq(activity.projectId, p.id));
         await sp.delete(request).where(eq(request.id, r.id));
-        await sp.delete(project).where(eq(project.id, p.id));
+        await sp.delete(referralCut).where(eq(referralCut.projectId, p.id));
+          await sp.delete(project).where(eq(project.id, p.id));
       });
     } catch (e) {
       const code = (e as { cause?: { code?: string }; code?: string }).cause?.code ?? (e as { code?: string }).code;

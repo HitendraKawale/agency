@@ -3,7 +3,7 @@
 // times at each, from many places at once, so this counts the codes asked for per address: at most 21 guesses an hour out of a million.
 // It counts whoever's address it is, so being told to wait says nothing about who is crew.
 import { createHash, createHmac } from "node:crypto";
-import type { BetterAuthPlugin } from "better-auth";
+import type { BetterAuthPlugin, GenericEndpointContext } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { emailOTP } from "better-auth/plugins/email-otp";
 import { sql } from "drizzle-orm";
@@ -18,14 +18,14 @@ const SEND = "/email-otp/send-verification-otp";
 /** The plugin's other uses for a code; none is ours. */
 export const UNUSED_CODE_PATHS = ["/email-otp/check-verification-otp", "/email-otp/verify-email", "/email-otp/request-password-reset", "/email-otp/reset-password", "/forget-password/email-otp", "/email-otp/request-email-change", "/email-otp/change-email"];
 
-export const emailCode = (send: (email: string, code: string) => Promise<void>, secret: string) =>
+export const emailCode = (send: (email: string, code: string, ctx?: GenericEndpointContext) => Promise<void>, secret: string) =>
   emailOTP({
     otpLength: 6,
     expiresIn: CODE_MINUTES * 60,
     allowedAttempts: 3,
     // a plain hash of six digits is undone in a second by whoever has the table
     storeOTP: { hash: async (code) => createHmac("sha256", secret).update(`email-code:${code}`).digest("base64url") },
-    sendVerificationOTP: ({ email, otp }) => send(email, otp),
+    sendVerificationOTP: ({ email, otp }, ctx) => send(email, otp, ctx),
   });
 
 /** Counts the codes asked for per address, and refuses any that isn't for signing in. */

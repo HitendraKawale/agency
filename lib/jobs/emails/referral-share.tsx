@@ -8,7 +8,7 @@ export type ReferralShareProps = {
   base: string;
   name: string;
   /** the paid invoices it comes from, newest first */
-  workings: Pick<Working, "number" | "clientName" | "paidIso" | "cameInPaise" | "costsPaise" | "sharePaise">[];
+  workings: Pick<Working, "number" | "clientName" | "paidIso" | "cameInPaise" | "costsPaise" | "sharePaise" | "pct">[];
   owedPaise: number;
   earnedPaise: number;
   paidPaise: number;
@@ -32,14 +32,14 @@ export default function ReferralShareEmail({ base, name, workings, owedPaise, ea
   const cameIn = workings.reduce((sum, w) => sum + w.cameInPaise, 0);
   const fields = [...(only && workings.length === 1 ? [["From invoice", only.number] as const] : [["Invoices", String(workings.length)] as const]), ...(only?.paidIso ? [["Paid on", shortDate(only.paidIso)] as const] : []), ["Earned so far", formatRupees(earnedPaise)] as const];
   return (
-    <Letter base={base} preview="Your 20% is ready. Tell us how you'd like it." about="Referrals" statement={`You earned ${formatRupees(owedPaise)}.`} lead={lead} signature={sign} foot={link ? `Your link stays the same: ${link}` : undefined}>
-      <Card base={base} name={formatRupees(owedPaise)} sub={`Your 20% from ${clients(workings)}`} fields={fields} icon={null} art={artOf(base, cameIn > 0 ? 1 - owedPaise / cameIn : 0, cameIn > 0 ? owedPaise / cameIn : 1)} />
+    <Letter base={base} preview="Your share is ready. Tell us how you'd like it." about="Referrals" statement={`You earned ${formatRupees(owedPaise)}.`} lead={lead} signature={sign} foot={link ? `Your link stays the same: ${link}` : undefined}>
+      <Card base={base} name={formatRupees(owedPaise)} sub={`Your share from ${clients(workings)}`} fields={fields} icon={null} art={artOf(base, cameIn > 0 ? 1 - owedPaise / cameIn : 0, cameIn > 0 ? owedPaise / cameIn : 1)} />
       {workings.map((w) => (
         <Facts key={w.number} heading={workings.length > 1 ? w.clientName : undefined}>
           <Fact label={`Invoice ${w.number}`} value={formatRupees(w.cameInPaise)} tone="item" />
           {w.costsPaise > 0 && <Fact label="Outside costs on it" value={`−${formatRupees(w.costsPaise)}`} tone="item" />}
           {w.costsPaise > 0 && <Fact label="Profit" value={formatRupees(w.cameInPaise - w.costsPaise)} tone="item" />}
-          <Fact label="Your 20%" value={formatRupees(w.sharePaise)} tone="total" />
+          <Fact label={`Your ${w.pct}%`} value={formatRupees(w.sharePaise)} tone="total" />
         </Facts>
       ))}
       {paidPaise > 0 && <Small>So far you&apos;ve earned {formatRupees(earnedPaise)}, of which {formatRupees(paidPaise)} is already paid.</Small>}

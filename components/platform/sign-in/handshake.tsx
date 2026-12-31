@@ -21,14 +21,10 @@ const LOOP_END = 3.45;
 /** when the line starts, once the hand is nearly there */
 const SPEAK = 1.5;
 
-/** Fetch both clips ahead, while the card is being picked. */
+/** Fetch both clips ahead, while the card is being picked: only the kind this browser will play, or it would download both. */
 export function warmHandshake() {
-  for (const clip of ["reach", "shake"]) {
-    if (document.querySelector(`link[data-clip="${clip}"]`)) continue;
-    const link = Object.assign(document.createElement("link"), { rel: "preload", as: "fetch", href: `${CLIP}/${clip}.mp4` });
-    link.dataset.clip = clip;
-    document.head.append(link);
-  }
+  const kind = document.createElement("video").canPlayType("video/webm") ? "webm" : "mp4";
+  for (const clip of ["reach", "shake"]) void fetch(`${CLIP}/${clip}.${kind}`, { cache: "force-cache" }).catch(() => null);
 }
 
 export type Signature = { name: string; picture: string };

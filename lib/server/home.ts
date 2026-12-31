@@ -10,29 +10,23 @@ import { stepOf } from "@/lib/db/pipeline";
 import { client, project, referrer } from "@/lib/db/schema";
 import { readHandedOver } from "@/lib/handover/load";
 import { iconPath } from "@/lib/icons/store";
-import { yearOf } from "@/lib/invoices/number";
 import { meOf, type Me } from "@/lib/people/person";
-import { istDate, shortDate } from "@/lib/platform/format";
+import { istDate } from "@/lib/platform/format";
 import { isOpen, stepGlyph, stepWord, type Step } from "@/lib/platform/pipeline";
 import { loadFacts } from "@/lib/proposals/load";
 import { readInvitesBy } from "@/lib/referrals/invite";
 import type { SentInvite } from "@/lib/referrals/invite-rules";
 import { readLedgers } from "@/lib/referrals/load";
-import { earned, linkText, owedTo, paidOut, SHARE_PCT } from "@/lib/referrals/share";
+import { earned, linkText } from "@/lib/referrals/share";
 import { hasDatabase, run } from "./runtime";
 
 export type HomeProject = { id: string; name: string; icon: string | null; glyph: GlyphState; line: string };
-export type SentClient = { clientId: string; name: string; icon: string | null; glyph: GlyphState; line: string; sharePaise: number; note: string | null };
+/** Someone they sent, by how far along the newest of their projects is: `stage` of five, 0 when it isn't going ahead. */
+export type SentClient = { clientId: string; name: string; icon: string | null; stage: number; line: string; sharePaise: number };
 export type HomeReferrals = {
   id: string;
   link: string;
-  yearLabel: string;
-  earnedYearPaise: number;
-  owedPaise: number;
-  paidPaise: number;
-  share: number;
-  /** they take it as credit on their own invoices */
-  credit: boolean;
+  earnedPaise: number;
   sent: SentClient[];
   invites: SentInvite[];
 };
@@ -69,46 +63,35 @@ async function readHome(db: Database, viewer: Extract<Viewer, { kind: "client" }
   return { me, projects, referrals: viewer.referrerId ? await readReferrals(db, viewer.referrerId, now) : null };
 }
 
+const going: Record<Step, readonly [number, string]> = {
+  request: [1, "We're talking to them."],
+  proposal: [2, "They're reading our proposal."],
+  revision: [2, "We're changing the proposal with them."],
+  accepted: [3, "They said yes. We start soon."],
+  active: [4, "We're working on it."],
+  paused: [0, "It's on hold."],
+  closed: [0, "It isn't going ahead."],
+};
+
 async function readReferrals(db: Database, referrerId: string, now: Date): Promise<HomeReferrals | null> {
   const todayIso = istDate(now);
   const [r] = await db.select().from(referrer).where(eq(referrer.id, referrerId));
   if (!r) return null;
   const { projects, by, of } = await readLedgers(db, todayIso);
   const ledger = of(referrerId);
-  const theirs = projects.filter(({ p }) => by.get(p.id) === referrerId && p.clientId !== r.clientId);
+  const theirs = projects.filter(({ p }) => by.get(p.id) === referrerId);
   const stepped = await stepsOf(db, theirs, todayIso);
   const clients = new Map<string, Row[]>();
   for (const row of theirs) clients.set(row.p.clientId, [...(clients.get(row.p.clientId) ?? []), row]);
-  const sent = [...clients.entries()].map(([clientId, rows]): SentClient => {
-    const first = rows[0]!;
-    const newest = rows.at(-1)!;
+  const sent = [...clients.values()].flatMap((rows): SentClient[] => {
+    const newest = rows.at(-1);
+    if (!newest) return [];
     const s = stepped(newest);
+    const [stage, line] = s.glyph === "done" ? ([5, "It's done."] as const) : going[s.step];
     const ids = new Set(rows.map((x) => x.p.id));
-    const sharePaise = ledger.workings.filter((w) => ids.has(w.projectId)).reduce((n, w) => n + w.sharePaise, 0);
-    const started = rows.find((x) => x.p.startedAt)?.p.startedAt;
-    return {
-      clientId,
-      name: first.clientName,
-      icon: iconPath(newest.p.icon),
-      glyph: s.glyph,
-      line: started && s.step === "active" ? `Working with us since ${shortDate(istDate(started)).replace(/^\d+ /, "")}` : s.word,
-      sharePaise,
-      note: sharePaise === 0 ? `Came in on ${shortDate(istDate(first.p.createdAt))}. You earn once they start and pay.` : null,
-    };
+    return [{ clientId: newest.p.clientId, name: newest.clientName, icon: iconPath(newest.p.icon), stage, line, sharePaise: ledger.workings.reduce((n, w) => n + (ids.has(w.projectId) ? w.sharePaise : 0), 0) }];
   });
-  const year = yearOf(todayIso);
-  return {
-    id: r.id,
-    link: linkText(r.id),
-    yearLabel: `April ${year} to March ${year + 1}`,
-    earnedYearPaise: earned(ledger, year),
-    owedPaise: Math.max(0, owedTo(ledger)),
-    paidPaise: paidOut(ledger),
-    share: SHARE_PCT,
-    credit: r.takes === "credit",
-    sent,
-    invites: await readInvitesBy(db, referrerId, now),
-  };
+  return { id: r.id, link: linkText(r.id), earnedPaise: earned(ledger), sent, invites: await readInvitesBy(db, referrerId, now) };
 }
 
 /** The signed-in client's or referrer's home, or null without a database. */

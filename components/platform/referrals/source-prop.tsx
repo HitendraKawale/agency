@@ -2,21 +2,29 @@
 
 import { Menu } from "@base-ui/react/menu";
 import { useState } from "react";
-import { sourceAction } from "@/app/(platform)/admin/referrals/actions";
+import { sourceAction, tagProjectAction, undoCreditAction } from "@/app/(platform)/admin/referrals/actions";
 import { useMay } from "@/components/platform/access";
 import { pfPortal } from "@/components/platform/fonts";
 import { Icon } from "@/components/platform/icon";
 import { Chip } from "@/components/platform/primitives";
+import { toast } from "@/components/platform/toast";
 import type { PipelineRow } from "@/lib/platform/pipeline";
 import { notSaved } from "@/lib/server/saved";
-import { tag } from "./tag-form";
 import "./referrals.css";
+
+/** Say who brought a project, with an Undo. */
+async function tag({ projectId, from, to, said, about }: { projectId: string; from: string | null; to: string | null; said: string; about: string }) {
+  const result = await tagProjectAction({ projectId, from, to }).catch(() => notSaved());
+  if (!result.ok) return toast(result.message);
+  const undo = () => void undoCreditAction(result.auditIds).catch(() => notSaved()).then((r) => toast(r.ok ? "Put back" : r.message));
+  toast(said, { about, undo });
+}
 
 type Source = Extract<Awaited<ReturnType<typeof sourceAction>>, { ok: true }>;
 
 /**
  * The Source property: how a project came in and who brought it. Whoever sees prices picks the referrer here, since it
- * decides who gets 20%. The list is read when it opens.
+ * decides who gets a cut of it. The list is read when it opens.
  */
 export function SourceValue({ row }: { row: PipelineRow }) {
   const priced = useMay("money");
@@ -35,7 +43,7 @@ export function SourceValue({ row }: { row: PipelineRow }) {
   const pick = (to: string | null) => {
     if (!source || to === source.current) return;
     const name = source.referrers.find((r) => r.id === to)?.name;
-    void tag({ projectId: row.id, from: source.current, to, said: name ? `Tagged to ${name}` : "No referrer", about: row.name });
+    void tag({ projectId: row.id, from: source.current, to, said: name ? `Linked to ${name}` : "No referrer", about: row.name });
   };
   return (
     <Menu.Root onOpenChange={(open) => open && void load()}>

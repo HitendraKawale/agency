@@ -97,7 +97,8 @@ export async function readLink(db: Reader, projectId: string): Promise<Link | nu
     .innerJoin(referrer, or(eq(referrer.clientId, client.id), sql`lower(${referrer.email}) = lower(${client.contactEmail})`))
     .where(eq(project.id, projectId));
   const theirs = rows.find((r) => r.clientId !== null) ?? rows[0];
-  return theirs && !theirs.endedAt ? { id: theirs.id, takes: theirs.takes } : null;
+  if (!theirs || theirs.endedAt) return null;
+  return { id: theirs.id, takes: theirs.takes };
 }
 
 /** The day each of `projectIds` was handed over; one that wasn't isn't there. */

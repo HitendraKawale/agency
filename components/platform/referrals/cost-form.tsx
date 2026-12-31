@@ -30,7 +30,7 @@ export function CostForm({ working: w, referrer, open, onOpenChange }: { working
       onSaved={({ costId }) => toast("Cost added", { about: `${formatRupees(paise ?? 0)} on ${w.number}`, undo: () => undo(costId) })}
       error={error}
       onError={setError}
-      foot={referrer && w.paidIso ? `${referrer} gets ${formatRupees(shareOf(w.cameInPaise, w.costsPaise + (paise ?? 0)))}` : undefined}
+      foot={referrer && w.paidIso ? `${referrer} gets ${formatRupees(shareOf(w.cameInPaise, w.costsPaise + (paise ?? 0), w.pct))}` : undefined}
     >
       <Field label="Hosting, a licence, a contractor" inputMode="text" required maxLength={80} autoComplete="off" value={label} onChange={setLabel} />
       <AmountField label="Amount" exact required paise={paise} onChange={setPaise} />

@@ -1,15 +1,17 @@
 "use server";
 
-// The crew's writes about referrers (lib/referrals/write.ts). All of it is money, and what is emailed to a referrer takes
-// writing to clients as well. Each answers with a result the page can act on, never a throw (lib/server/saved.ts).
+// The crew's writes about referrers (lib/referrals/write.ts, credit.ts, join.ts and invite.ts). All of it is money. Each answers with a result the page can act on, never a throw (lib/server/saved.ts).
 import { Effect, Schema } from "effect";
 import { revalidatePath } from "next/cache";
-import { allowed, allowedToSend } from "@/lib/auth/server";
+import { authOrigins } from "@/lib/auth/auth";
+import { allowed } from "@/lib/auth/server";
+import { istDate } from "@/lib/platform/format";
+import { linkProjects, setCut, undoCredit, unlinkProject } from "@/lib/referrals/credit";
 import { ReferrerDetails } from "@/lib/referrals/details";
 import { answerInvite, undoInviteAnswer } from "@/lib/referrals/invite";
+import { emailJoining, joiningLink, joinPath, stopJoiningEmail } from "@/lib/referrals/join";
 import { loadSource } from "@/lib/referrals/load";
-import { payoutMethods } from "@/lib/referrals/share";
-import { addCost, addReferrer, editReferrer, endReferrer, MAX_COST_LABEL, recordPayout, removeCost, removePayout, resendReferral, tagProject, tellReferrer, untellReferrer } from "@/lib/referrals/write";
+import { addCost, deleteReferrer, editReferrer, endReferrer, MAX_COST_LABEL, removeCost, startReferrer, tagProject } from "@/lib/referrals/write";
 import { cut } from "@/lib/requests/body";
 import { hasDatabase, run } from "@/lib/server/runtime";
 import { NOT_YOURS, notSaved, saved, type Saved } from "@/lib/server/saved";
@@ -20,15 +22,93 @@ const fresh = <A>(result: A): A => {
 };
 const id = Schema.Number.check(Schema.isInt());
 
-const Add = Schema.Struct({ details: ReferrerDetails });
+const percent = Schema.Number.check(Schema.isInt());
+const Picked = Schema.Struct({ kind: Schema.Literals(["project", "client"]), id: Schema.String });
+const said = (reason: string) => reason;
+type Made = { id: string; url: string; untilIso: string };
+const urlOf = (linkId: number) => `${authOrigins().baseURL}${joinPath(linkId)}`;
 
-export async function addReferrerAction(input: unknown): Promise<Saved<{ id: string }>> {
+const Start = Schema.Struct({ name: cut(80), past: Schema.Boolean, picks: Schema.Array(Schema.Struct({ kind: Schema.Literals(["project", "client"]), id: Schema.String, pct: percent })) });
+
+/** Add someone by name, with what they brought and their cut of each. Answers with the link they join with. */
+export async function startReferrerAction(input: unknown): Promise<Saved<Made>> {
   const by = await allowed("money");
   if (!by) return notSaved(NOT_YOURS);
-  const decoded = Schema.decodeUnknownExit(Add)(input);
+  const decoded = Schema.decodeUnknownExit(Start)(input);
   if (!hasDatabase() || decoded._tag === "Failure") return notSaved();
-  const add = addReferrer({ ...decoded.value, by }).pipe(Effect.map(({ id }) => ({ id })));
-  return fresh(await run(saved(add, { refused: "Someone with that email or client is a referrer already." })));
+  const start = startReferrer({ ...decoded.value, by }).pipe(Effect.map(({ id, linkId, expiresAt }) => ({ id, url: urlOf(linkId), untilIso: istDate(expiresAt) })));
+  return fresh(await run(saved(start, { refused: said })));
+}
+
+/** The joining link of someone who hasn't joined: the one that works, or a new one. */
+export async function joiningLinkAction(referrerId: unknown): Promise<Saved<Made>> {
+  const by = await allowed("money");
+  if (!by) return notSaved(NOT_YOURS);
+  if (!hasDatabase() || typeof referrerId !== "string") return notSaved();
+  const link = joiningLink({ referrerId, by }).pipe(Effect.map(({ linkId, expiresAt }) => ({ id: referrerId, url: urlOf(linkId), untilIso: istDate(expiresAt) })));
+  return fresh(await run(saved(link, { refused: said })));
+}
+
+const Mail = Schema.Struct({ referrerId: Schema.String, to: cut(254) });
+
+export async function emailJoiningAction(input: unknown): Promise<Saved<{ key: string }>> {
+  const by = await allowed("money");
+  if (!by) return notSaved(NOT_YOURS);
+  const decoded = Schema.decodeUnknownExit(Mail)(input);
+  if (!hasDatabase() || decoded._tag === "Failure") return notSaved("Didn't send. Try again.");
+  return fresh(await run(saved(emailJoining({ ...decoded.value, by }).pipe(Effect.map(({ key }) => ({ key }))), { refused: said })));
+}
+
+export async function stopJoiningEmailAction(key: unknown): Promise<Saved> {
+  const by = await allowed("money");
+  if (!by) return notSaved(NOT_YOURS);
+  if (!hasDatabase() || typeof key !== "string") return notSaved();
+  return fresh(await run(saved(stopJoiningEmail(key).pipe(Effect.as({})), { refused: said })));
+}
+
+const Link = Schema.Struct({ referrerId: Schema.String, past: Schema.Boolean, picks: Schema.Array(Picked), pct: percent });
+
+export async function linkProjectsAction(input: unknown): Promise<Saved<{ auditIds: number[] }>> {
+  const by = await allowed("money");
+  if (!by) return notSaved(NOT_YOURS);
+  const decoded = Schema.decodeUnknownExit(Link)(input);
+  if (!hasDatabase() || decoded._tag === "Failure") return notSaved();
+  return fresh(await run(saved(linkProjects({ ...decoded.value, by }).pipe(Effect.map(({ auditIds }) => ({ auditIds }))), { refused: said })));
+}
+
+const Unlink = Schema.Struct({ referrerId: Schema.String, projectId: Schema.String });
+
+export async function unlinkProjectAction(input: unknown): Promise<Saved<{ auditIds: number[] }>> {
+  const by = await allowed("money");
+  if (!by) return notSaved(NOT_YOURS);
+  const decoded = Schema.decodeUnknownExit(Unlink)(input);
+  if (!hasDatabase() || decoded._tag === "Failure") return notSaved();
+  return fresh(await run(saved(unlinkProject({ ...decoded.value, by }).pipe(Effect.map(({ auditIds }) => ({ auditIds }))), { refused: said })));
+}
+
+export async function undoCreditAction(auditIds: unknown): Promise<Saved> {
+  const by = await allowed("money");
+  if (!by) return notSaved(NOT_YOURS);
+  const decoded = Schema.decodeUnknownExit(Schema.Array(id))(auditIds);
+  if (!hasDatabase() || decoded._tag === "Failure") return notSaved();
+  return fresh(await run(saved(undoCredit({ auditIds: decoded.value, by }).pipe(Effect.as({})), { refused: said })));
+}
+
+const NewCut = Schema.Struct({ referrerId: Schema.String, projectId: Schema.String, pct: percent });
+
+export async function setCutAction(input: unknown): Promise<Saved> {
+  const by = await allowed("money");
+  if (!by) return notSaved(NOT_YOURS);
+  const decoded = Schema.decodeUnknownExit(NewCut)(input);
+  if (!hasDatabase() || decoded._tag === "Failure") return notSaved();
+  return fresh(await run(saved(setCut({ ...decoded.value, by }).pipe(Effect.as({})), { refused: said })));
+}
+
+export async function deleteReferrerAction(referrerId: unknown): Promise<Saved> {
+  const by = await allowed("money");
+  if (!by) return notSaved(NOT_YOURS);
+  if (!hasDatabase() || typeof referrerId !== "string") return notSaved();
+  return fresh(await run(saved(deleteReferrer({ id: referrerId, by }).pipe(Effect.as({})), { refused: said })));
 }
 
 const Edit = Schema.Struct({ id: Schema.String, from: ReferrerDetails, to: ReferrerDetails });
@@ -38,7 +118,7 @@ export async function editReferrerAction(input: unknown): Promise<Saved> {
   if (!by) return notSaved(NOT_YOURS);
   const decoded = Schema.decodeUnknownExit(Edit)(input);
   if (!hasDatabase() || decoded._tag === "Failure") return notSaved();
-  return fresh(await run(saved(editReferrer({ ...decoded.value, by }).pipe(Effect.as({})), { refused: "Another referrer has that email or client, or that client is one they sent us." })));
+  return fresh(await run(saved(editReferrer({ ...decoded.value, by }).pipe(Effect.as({})), { refused: "Another referrer has that email, or it belongs to a client they sent us." })));
 }
 
 const End = Schema.Struct({ id: Schema.String, ended: Schema.Boolean });
@@ -62,12 +142,12 @@ export async function sourceAction(projectId: unknown): Promise<Saved<{ current:
 
 const Tag = Schema.Struct({ projectId: Schema.String, from: Schema.NullOr(Schema.String), to: Schema.NullOr(Schema.String) });
 
-export async function tagProjectAction(input: unknown): Promise<Saved> {
+export async function tagProjectAction(input: unknown): Promise<Saved<{ auditIds: number[] }>> {
   const by = await allowed("money");
   if (!by) return notSaved(NOT_YOURS);
   const decoded = Schema.decodeUnknownExit(Tag)(input);
   if (!hasDatabase() || decoded._tag === "Failure") return notSaved();
-  return fresh(await run(saved(tagProject({ ...decoded.value, by }).pipe(Effect.as({})), { refused: "Nobody can refer themselves, and it can't go to someone who has ended." })));
+  return fresh(await run(saved(tagProject({ ...decoded.value, by }).pipe(Effect.map(({ auditIds }) => ({ auditIds }))), { refused: "Nobody can refer themselves, and it can't go to someone who has ended." })));
 }
 
 const NewCost = Schema.Struct({ invoiceId: id, label: cut(MAX_COST_LABEL), paise: id });
@@ -88,66 +168,6 @@ export async function removeCostAction(input: unknown): Promise<Saved> {
   const decoded = Schema.decodeUnknownExit(OldCost)(input);
   if (!hasDatabase() || decoded._tag === "Failure") return notSaved("Didn't remove it. Try again.");
   return fresh(await run(saved(removeCost({ ...decoded.value, by }).pipe(Effect.as({})), { refused: "It was already removed." })));
-}
-
-const Payout = Schema.Struct({
-  referrerId: Schema.String,
-  owedPaise: id,
-  email: Schema.Boolean,
-  paid: Schema.Struct({ paise: id, method: Schema.Literals(payoutMethods), reference: cut(60), onIso: Schema.String }),
-});
-
-export async function recordPayoutAction(input: unknown): Promise<Saved<{ payoutId: number }>> {
-  const by = await allowed("money");
-  if (!by) return notSaved(NOT_YOURS);
-  const decoded = Schema.decodeUnknownExit(Payout)(input);
-  if (!hasDatabase() || decoded._tag === "Failure") return notSaved();
-  if (decoded.value.email && !(await allowedToSend())) return notSaved(NOT_YOURS);
-  const record = recordPayout({ ...decoded.value, by }).pipe(Effect.map(({ payoutId }) => ({ payoutId })));
-  return fresh(await run(saved(record, { then: "Check what is owed and record it again." })));
-}
-
-const OldPayout = Schema.Struct({ payoutId: id, undo: Schema.Boolean });
-
-export async function removePayoutAction(input: unknown): Promise<Saved> {
-  const by = await allowed("money");
-  if (!by) return notSaved(NOT_YOURS);
-  const decoded = Schema.decodeUnknownExit(OldPayout)(input);
-  if (!hasDatabase() || decoded._tag === "Failure") return notSaved("Didn't remove it. Try again.");
-  const refused = decoded.value.undo ? "Too late to undo. The email has gone." : "It was already removed.";
-  return fresh(await run(saved(removePayout({ ...decoded.value, by }).pipe(Effect.as({})), { refused })));
-}
-
-const NOT_SENT = "Didn't send. Try again.";
-const Tell = Schema.Struct({ referrerId: Schema.String, owedPaise: id });
-
-export async function tellReferrerAction(input: unknown): Promise<Saved<{ auditId: number }>> {
-  const by = await allowedToSend();
-  if (!by) return notSaved(NOT_YOURS);
-  const decoded = Schema.decodeUnknownExit(Tell)(input);
-  if (!hasDatabase() || decoded._tag === "Failure") return notSaved(NOT_SENT);
-  const tell = tellReferrer({ ...decoded.value, by }).pipe(Effect.map(({ auditId }) => ({ auditId })));
-  return fresh(await run(saved(tell, { then: "Check what is owed and when they were last emailed.", refused: NOT_SENT })));
-}
-
-const Untell = Schema.Struct({ auditId: id });
-
-export async function untellReferrerAction(input: unknown): Promise<Saved> {
-  const by = await allowedToSend();
-  if (!by) return notSaved(NOT_YOURS);
-  const decoded = Schema.decodeUnknownExit(Untell)(input);
-  if (!hasDatabase() || decoded._tag === "Failure") return notSaved();
-  return fresh(await run(saved(untellReferrer({ ...decoded.value, by }).pipe(Effect.as({})), { refused: "Too late to undo. The email has gone." })));
-}
-
-const Again = Schema.Struct({ what: Schema.Union([Schema.Struct({ payoutId: id }), Schema.Struct({ auditId: id })]) });
-
-export async function resendReferralAction(input: unknown): Promise<Saved> {
-  const by = await allowedToSend();
-  if (!by) return notSaved(NOT_YOURS);
-  const decoded = Schema.decodeUnknownExit(Again)(input);
-  if (!hasDatabase() || decoded._tag === "Failure") return notSaved(NOT_SENT);
-  return fresh(await run(saved(resendReferral({ ...decoded.value, by }).pipe(Effect.as({})), { refused: NOT_SENT })));
 }
 
 const Answer = Schema.Struct({ id, answer: Schema.Literals(["yes", "no"]) });

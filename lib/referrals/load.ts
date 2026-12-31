@@ -3,16 +3,14 @@
 import { and, asc, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { Db, type Database } from "@/lib/db/db";
-import { stepOf } from "@/lib/db/pipeline";
-import { audit, client, crew, invoice, outbox, outsideCost, payout, project, referralInvite, referrer, request } from "@/lib/db/schema";
+import { audit, client, crew, invoice, outbox, outsideCost, payout, person as personTable, project, referralCut, referralInvite, referrer, referrerLink, request } from "@/lib/db/schema";
+import { iconPath } from "@/lib/icons/store";
 import { readInvoices } from "@/lib/invoices/load";
 import type { EmailState, InvoiceRecord, Person } from "@/lib/invoices/record";
 import { firstName, formatRupees, istDate } from "@/lib/platform/format";
-import { isDone, stepGlyph, stepWord, type ActivityEntry } from "@/lib/platform/pipeline";
-import { readHandedOver } from "@/lib/handover/load";
-import { loadFacts } from "@/lib/proposals/load";
+import type { ActivityEntry } from "@/lib/platform/pipeline";
 import { initials } from "@/lib/requests/save";
-import { creditedTo, methodLabel, owedTo, workingOf, type Cost, type Ledger, type PayoutRecord, type ReferrerRecord, type Taggable, type TaggedRow, type Working } from "./share";
+import { cameIn, creditOf, cutOn, methodLabel, workingOf, type Cost, type Cut, type Ledger, type Linkable, type PayoutRecord, type ReferrerRecord, type Working } from "./share";
 
 type Reader = Pick<Database, "select">;
 
@@ -22,7 +20,7 @@ export const shareKey = (auditId: number) => `referral-share:${auditId}`;
 export const sqlShareKey = sql<string>`'referral-share:' || ${audit.id}`;
 
 /** Every project but the spam ones, or one client's, with whose client it is. */
-const readProjects = (db: Reader, clientId?: string) =>
+export const readProjects = (db: Reader, clientId?: string) =>
   db
     .select({ p: project, clientName: client.name })
     .from(project)
@@ -37,6 +35,14 @@ async function readCosts(db: Reader, invoiceIds: number[]): Promise<Map<number, 
   return by;
 }
 
+/** Every cut the crew has set, by referrer. */
+export async function readCuts(db: Reader, referrerId?: string): Promise<(id: string) => Cut[]> {
+  const rows = await db.select().from(referralCut).where(referrerId === undefined ? undefined : eq(referralCut.referrerId, referrerId));
+  const by = new Map<string, Cut[]>();
+  for (const { referrerId: r, id, projectId, pct, fromOn } of rows) by.set(r, [...(by.get(r) ?? []), { id, projectId, pct, fromOn }]);
+  return (id) => by.get(id) ?? [];
+}
+
 /** An invoice that has gone out and still stands: a draft or one credited in full earns nobody anything. */
 const counts = (i: InvoiceRecord) => i.kind === "invoice" && i.number !== null && i.state !== "credited";
 
@@ -46,43 +52,50 @@ type StoredLedger = Pick<Ledger, "workings"> & { payouts: (typeof payout.$inferS
 export async function readLedgers(db: Reader, todayIso: string) {
   // one after the other: inside a write this is a single connection
   const projects = await readProjects(db);
-  const by = creditedTo(projects.map(({ p }) => p));
-  const invoices = by.size ? await readInvoices(db, todayIso) : [];
+  const credits = creditOf(projects.map(({ p }) => p));
+  const by = new Map([...credits].map(([id, c]) => [id, c.referrerId]));
+  const cuts = await readCuts(db);
+  const invoices = projects.length ? await readInvoices(db, todayIso) : [];
   const theirs = invoices.filter((i) => counts(i) && by.has(i.project.id));
   const costs = await readCosts(db, theirs.map((i) => i.id));
   const payouts = await db.select().from(payout).orderBy(desc(payout.paidOn), desc(payout.id));
   const workings = new Map<string, Working[]>();
   for (const i of theirs) {
-    const id = by.get(i.project.id);
-    if (id) workings.set(id, [...(workings.get(id) ?? []), workingOf(i, costs.get(i.id) ?? [])]);
+    const credit = credits.get(i.project.id);
+    if (!credit) continue;
+    const id = credit.referrerId;
+    const w = workingOf(i, costs.get(i.id) ?? [], (day) => cutOn(cuts(id), i.project.id, day), todayIso);
+    // paid before the day the crew counted from
+    if (w.paidIso && credit.from && w.paidIso < credit.from) continue;
+    workings.set(id, [...(workings.get(id) ?? []), w]);
   }
   const of = (id: string): StoredLedger => ({
     workings: workings.get(id) ?? [],
     payouts: payouts.filter((x) => x.referrerId === id).map((x) => ({ ...x, onIso: x.paidOn })),
   });
-  return { projects, by, of };
+  return { projects, by, of, credits, cuts, invoices };
 }
 
 /** A string out of an audit row's fields, or null. */
 const str = (v: unknown) => (typeof v === "string" ? v : null);
 const num = (v: unknown) => (typeof v === "number" ? v : null);
 
-export type ReferralsData = { referrers: ReferrerRecord[]; tagged: TaggedRow[]; taggable: Taggable[]; clients: { id: string; name: string; contactName: string; contactEmail: string }[] };
+export type ReferralsData = { referrers: ReferrerRecord[]; linkable: Linkable[] };
 
 /** Everything /admin/referrals shows. */
 export const loadReferrals = Effect.fn("loadReferrals")(function* (now: Date = new Date()) {
   const { use } = yield* Db;
   const todayIso = istDate(now);
   return yield* use(async (db): Promise<ReferralsData> => {
-    const { projects, by, of } = await readLedgers(db, todayIso);
-    const [rows, clients, people, log, asked, creditNotes] = await Promise.all([
+    const { projects, by, of, cuts, invoices } = await readLedgers(db, todayIso);
+    const [rows, clients, people, log, asked, creditNotes, links, faces] = await Promise.all([
       db.select().from(referrer).orderBy(asc(referrer.name)),
       db.select().from(client).orderBy(asc(client.name)),
       db.select({ id: crew.id, name: crew.name, initials: crew.initials }).from(crew),
       db
         .select()
         .from(audit)
-        .where(inArray(audit.action, ["refer", "end referrer", "reopen referrer", "remove payout", "tell referrer", "undo tell referrer"]))
+        .where(inArray(audit.action, ["refer", "end referrer", "reopen referrer", "referrer joined", "set cut", "remove payout", "tell referrer", "undo tell referrer"]))
         .orderBy(asc(audit.id)),
       db.select({ projectId: request.projectId }).from(request),
       db
@@ -91,9 +104,11 @@ export const loadReferrals = Effect.fn("loadReferrals")(function* (now: Date = n
         .innerJoin(project, eq(project.id, invoice.projectId))
         .where(and(eq(invoice.kind, "credit"), isNotNull(invoice.number)))
         .orderBy(desc(invoice.id)),
+      db.select().from(referrerLink).where(isNull(referrerLink.revokedAt)).orderBy(asc(referrerLink.id)),
+      db.select({ email: personTable.email, pass: personTable.pass }).from(personTable),
     ]);
-    const facts = await loadFacts(db, [...by.keys()], todayIso);
-    const handed = await readHandedOver(db, [...by.keys()]);
+    const own = await readCosts(db, invoices.filter(counts).map((i) => i.id));
+    const paidOf = (projectId: string) => invoices.filter((i) => counts(i) && i.state === "paid" && i.project.id === projectId).reduce((n, i) => n + Math.max(0, cameIn(i) - (own.get(i.id) ?? []).reduce((m, c) => m + c.paise, 0)), 0);
     const jobs = await db.select({ key: outbox.key, doneAt: outbox.doneAt, deadAt: outbox.deadAt }).from(outbox).where(inArray(outbox.kind, ["payout", "referral-share"]));
     const emailOf = (key: string): EmailState | null => {
       const job = jobs.find((j) => j.key === key);
@@ -110,7 +125,10 @@ export const loadReferrals = Effect.fn("loadReferrals")(function* (now: Date = n
 
     const referred = projects.flatMap(({ p, clientName }) => {
       const referrerId = by.get(p.id);
-      return referrerId ? [{ p, referrerId, shown: { id: p.id, clientId: p.clientId, clientName, name: p.name, summary: p.summary, createdIso: istDate(p.createdAt), tagged: p.referrerId !== null } }] : [];
+      if (!referrerId) return [];
+      const theirs = cuts(referrerId);
+      const earnedPaise = of(referrerId).workings.reduce((n, w) => n + (w.projectId === p.id ? w.sharePaise : 0), 0);
+      return [{ p, referrerId, shown: { id: p.id, clientId: p.clientId, clientName, name: p.name, summary: p.summary, createdIso: istDate(p.createdAt), tagged: p.referrerId !== null, icon: iconPath(p.icon), pct: cutOn(theirs, p.id, todayIso), earnedPaise } }];
     });
 
     /** Whose link a request came through: the first time it was tagged by hand says what it was before. */
@@ -133,8 +151,10 @@ export const loadReferrals = Effect.fn("loadReferrals")(function* (now: Date = n
           const by = person(a.crewId);
           const who = by?.name ?? "Someone";
           const said = (text: string) => [{ at: a.at, initials: by?.initials ?? "", text: `${who} ${text}` }];
-          const what = projects.find(({ p }) => p.id === a.projectId)?.p.name ?? "a request";
+          const what = projects.find(({ p }) => p.id === (a.projectId ?? str(a.after.about)))?.p.name ?? "a request";
           if (a.action === "refer") return said(a.after.referrerId === r.id ? `tagged ${what} to ${first}` : `took ${what} off ${first}`);
+          if (a.action === "referrer joined") return [{ at: a.at, initials: initials(r.name), text: `${first} joined` }];
+          if (a.action === "set cut") return said(`set ${first}'s cut of ${what} to ${num(a.after.pct)}%`);
           if (a.action === "end referrer") return said("ended it");
           if (a.action === "reopen referrer") return said("started it again");
           if (a.action === "remove payout") return said(`removed the payout of ${formatRupees(num(a.before.paise) ?? 0)}`);
@@ -152,6 +172,9 @@ export const loadReferrals = Effect.fn("loadReferrals")(function* (now: Date = n
         .map((e, n) => ({ ...e, n }))
         .sort((a, b) => b.at.getTime() - a.at.getTime() || b.n - a.n)
         .map((e): ActivityEntry => ({ initials: e.initials, text: e.text, whenIso: istDate(e.at) }));
+      const link = links.findLast((l) => l.referrerId === r.id && !l.usedAt && l.expiresAt > now);
+      const joined = links.findLast((l) => l.referrerId === r.id && l.usedAt);
+      const clash = link?.claimedEmail ? rows.find((o) => o.id !== r.id && o.email?.toLowerCase() === link.claimedEmail) : undefined;
       const told = mine.findLast((a) => a.action === "tell referrer" && !undone.has(a.id));
       return {
         id: r.id,
@@ -163,6 +186,9 @@ export const loadReferrals = Effect.fn("loadReferrals")(function* (now: Date = n
         note: r.note,
         createdIso: istDate(r.createdAt),
         endedIso: r.endedAt ? istDate(r.endedAt) : null,
+        pass: faces.find((f) => f.email === r.email?.toLowerCase())?.pass ?? null,
+        link: !r.email && !r.endedAt && link ? { untilIso: istDate(link.expiresAt), clash: clash?.name ?? null } : null,
+        joinedIso: r.email && joined?.usedAt ? istDate(joined.usedAt) : null,
         projects: referred.filter((x) => x.referrerId === r.id).map((x) => x.shown),
         workings: ledger.workings,
         payouts: ledger.payouts.map((p): PayoutRecord => ({ id: p.id, paise: p.paise, method: p.method, reference: p.reference, onIso: p.onIso, by: person(p.recordedBy), email: emailOf(payoutKey(p.id)) })),
@@ -174,15 +200,12 @@ export const loadReferrals = Effect.fn("loadReferrals")(function* (now: Date = n
 
     return {
       referrers,
-      tagged: referred
-        .map(({ p, referrerId, shown }): TaggedRow => {
-          const { step } = stepOf(p, facts.get(p.id));
-          const at = { step, handedIso: handed.get(p.id) };
-          return { ...shown, referrerId, referrerName: rows.find((r) => r.id === referrerId)?.name ?? "", glyph: isDone(at) ? "done" : stepGlyph[step], stepName: stepWord(at) };
+      linkable: projects
+        .map(({ p, clientName }): Linkable => {
+          const theirs = by.get(p.id);
+          return { id: p.id, name: p.name, clientId: p.clientId, clientName, icon: iconPath(p.icon), sentBy: theirs ? { id: theirs, name: rows.find((r) => r.id === theirs)?.name ?? "" } : null, paidPaise: paidOf(p.id) };
         })
         .reverse(),
-      taggable: projects.filter(({ p }) => !by.has(p.id)).map(({ p, clientName }) => ({ id: p.id, clientId: p.clientId, label: p.summary && p.summary.length <= 48 ? `${clientName}, ${p.summary}` : clientName })).reverse(),
-      clients: clients.map((c) => ({ id: c.id, name: c.name, contactName: c.contactName, contactEmail: c.contactEmail ?? "" })),
     };
   });
 });
@@ -193,9 +216,14 @@ export const loadInvoiceReferral = Effect.fn("loadInvoiceReferral")(function* (i
   return yield* use(async (db) => {
     const costs = (await readCosts(db, [i.id])).get(i.id) ?? [];
     const projects = await readProjects(db, i.project.clientId);
-    const referrerId = creditedTo(projects.map(({ p }) => p)).get(i.project.id);
+    const credit = creditOf(projects.map(({ p }) => p)).get(i.project.id);
+    const referrerId = credit?.referrerId;
+    const cuts = referrerId ? (await readCuts(db, referrerId))(referrerId) : [];
     const [r] = referrerId ? await db.select({ id: referrer.id, name: referrer.name }).from(referrer).where(eq(referrer.id, referrerId)) : [];
-    return { costs, referrer: r ?? null, working: workingOf(i, costs) };
+    const working = workingOf(i, costs, (day) => cutOn(cuts, i.project.id, day), istDate(new Date()));
+    // paid before the day it counts from: it is theirs, and earns nothing
+    const before = working.paidIso !== null && credit?.from != null && working.paidIso < credit.from;
+    return { costs, referrer: r ?? null, working: before ? { ...working, sharePaise: 0 } : working, before };
   });
 });
 export type InvoiceReferral = Effect.Success<ReturnType<typeof loadInvoiceReferral>>;
@@ -216,13 +244,12 @@ export const loadSource = Effect.fn("loadSource")(function* (projectId: string) 
   });
 });
 
-/** How many referrers are owed something, plus the invites waiting for the crew: the sidebar's count. */
-export const countOwed = Effect.fn("countOwed")(function* (now: Date = new Date()) {
+/** How many people referrers have asked us to add: the sidebar's count. */
+export const countInvites = Effect.fn("countInvites")(function* () {
   const { use } = yield* Db;
   return yield* use(async (db) => {
-    const { by, of } = await readLedgers(db, istDate(now));
     const [waiting] = await db.select({ n: sql<number>`count(*)::int` }).from(referralInvite).where(isNull(referralInvite.answer));
-    return [...new Set(by.values())].filter((id) => owedTo(of(id)) > 0).length + (waiting?.n ?? 0);
+    return waiting?.n ?? 0;
   });
 });
 

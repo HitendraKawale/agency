@@ -5,7 +5,7 @@ import { Link } from "react-email";
 import { fileCount, type FileLink } from "@/lib/handover/handover";
 import type { Link as Referral } from "@/lib/handover/load";
 import { firstName, shortDate } from "@/lib/platform/format";
-import { linkText, linkUrl, SHARE_PCT } from "@/lib/referrals/share";
+import { linkText, linkUrl } from "@/lib/referrals/share";
 import { Action, artOf, Card, Letter, Say, Small, Typed, type Signed } from "./parts";
 
 type Words = { words: string; name: string; role: string };
@@ -67,7 +67,7 @@ export function HandoverEmail(p: { base: string; contact: string; title: string;
       {link && (
         <div style={{ marginTop: 40 }}>
           <p style={heading}>If you know someone</p>
-          <Say gap={8}>Send them your link. If they become a client, you get {SHARE_PCT}% of our profit on every invoice they pay, as credit or as a payout.</Say>
+          <Say gap={8}>Send them your link. If they become a client, you get a share of our profit on every invoice they pay, as credit or as a payout.</Say>
           <Say gap={8}>
             <Link href={linkUrl(link.id)} className="m-ink" style={ink}>
               {linkText(link.id)}

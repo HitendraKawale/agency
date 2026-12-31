@@ -35,6 +35,7 @@ export async function signInWithCode(email: string, code: string): Promise<CodeA
   if (res.ok) return ((await res.json().catch(() => null)) as { appCode?: boolean } | null)?.appCode ? "app" : "in";
   if (res.status === 429) return "limited";
   const why = await codeOf(res);
+  if (why === "JOIN_REFUSED") return "refused";
   return why === "INVALID_OTP" ? "wrong" : why === "OTP_EXPIRED" || why === "TOO_MANY_ATTEMPTS" ? "over" : "failed";
 }
 
@@ -58,7 +59,7 @@ export async function signInWithGithub(next: string): Promise<"going" | "limited
   return "going";
 }
 
-export type CodeAnswer = "in" | "wrong" | "over" | "limited" | "failed";
+export type CodeAnswer = "in" | "wrong" | "over" | "limited" | "failed" | "refused";
 
 /** Finish a sign-in that stopped at /sign-in/code. */
 export async function sendAppCode(code: string, recovery: boolean): Promise<CodeAnswer> {

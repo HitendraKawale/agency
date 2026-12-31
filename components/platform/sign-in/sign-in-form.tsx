@@ -165,6 +165,7 @@ export function SignInForm({ next, github, failed }: { next: string; github: boo
       return router.push(`/sign-in/code?next=${encodeURIComponent(next)}`);
     }
     hold(null);
+    if (answer === "refused") return setTrouble("failed");
     setTrouble(answer);
     if (answer === "failed" || answer === "limited") return; // the code may be fine: it stays, to be tried again
     await shake();
