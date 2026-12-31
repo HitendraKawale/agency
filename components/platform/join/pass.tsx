@@ -14,9 +14,11 @@ export type PassDetails = {
   unnamed?: string;
   /** false while the name is still being typed, when the card is only as alive as the name is long */
   whole?: boolean;
+  /** how alive the card is, 0 to 1, where the name isn't what says so */
+  life?: number;
 };
 
-export const lifeOf = ({ name, whole = true }: PassDetails) => (whole && name.trim() ? 1 : burnt(name));
+export const lifeOf = ({ name, whole = true, life }: PassDetails) => life ?? (whole && name.trim() ? 1 : burnt(name));
 
 /**
  * The finished card at rest as a 288 by 408 PNG with its corners rounded, the way the emails a crew member sends sign with it
@@ -39,9 +41,9 @@ export async function passPng({ name, title, city, style }: Pick<PassDetails, "n
 }
 
 /** A card, flat and at rest: Settings, the picker, /join where there is no 3D badge, and a client's or referrer's in /c. */
-export function PassFace({ className, name, title, city, style, unnamed = "Your name", whole, label }: PassDetails & { className?: string; label?: string }) {
+export function PassFace({ className, name, title, city, style, unnamed = "Your name", whole, life, label }: PassDetails & { className?: string; label?: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const fill = lifeOf({ name, style, whole });
+  const fill = lifeOf({ name, style, whole, life });
   useEffect(() => {
     let gone = false;
     if (canvas.current) void drawStill(canvas.current, { style, name, title: title ?? "", city: city ?? "", unnamed, fill }, () => gone);

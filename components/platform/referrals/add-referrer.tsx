@@ -22,6 +22,7 @@ type Chosen = Pick & { pct: number };
 
 export function AddReferrer({ open, onOpenChange, linkable, referrers, live, link, onOpenPerson, opener }: { open: boolean; onOpenChange: (open: boolean) => void; linkable: Linkable[]; referrers: ReferrerRecord[]; live: boolean; /** show this link instead of the form */ link: Made | null; onOpenPerson: (id: string) => void; opener: RefObject<HTMLButtonElement | null> }) {
   const [name, setName] = useState("");
+  const [naming, setNaming] = useState(true); // a short name brings the card all the way once its field is left
   const [picks, setPicks] = useState<Chosen[]>([]);
   const [past, setPast] = useState(false);
   const [made, setMade] = useState<Made | null>(null);
@@ -35,6 +36,7 @@ export function AddReferrer({ open, onOpenChange, linkable, referrers, live, lin
 
   const reset = () => {
     setName("");
+    setNaming(true);
     setPicks([]);
     setPast(false);
     setMade(null);
@@ -58,7 +60,7 @@ export function AddReferrer({ open, onOpenChange, linkable, referrers, live, lin
           <Dialog.Backdrop className="pf-scrim" />
           <Dialog.Popup className="pf-overlay pop pf-invite pf-ref-add" data-pf-modal finalFocus={opener}>
             <div className="pf-invite-pass">
-              <PassFace name={firstName((shown?.name ?? name).trim())} title="Referrer" style="black" unnamed="Name" whole={Boolean(shown)} label="Their card" />
+              <PassFace name={firstName((shown?.name ?? name).trim())} title="Referrer" style="black" unnamed="Name" whole={Boolean(shown) || !naming} label="Their card" />
             </div>
             <div className="pf-invite-side">
               <div className="pf-invite-close">
@@ -71,7 +73,9 @@ export function AddReferrer({ open, onOpenChange, linkable, referrers, live, lin
                   <Dialog.Title>Add a referrer</Dialog.Title>
                   <Dialog.Description>You get a link to send them. They add their own email, photo and card.</Dialog.Description>
                   <form onSubmit={(e) => void make(e)}>
-                    <Field label="Their name" inputMode="text" autoFocus autoComplete="off" value={name} onChange={(v) => (setName(v.slice(0, 80)), setState({ busy: false, error: null }))} />
+                    <div onBlur={() => setNaming(false)}>
+                      <Field label="Their name" inputMode="text" autoFocus autoComplete="off" value={name} onChange={(v) => (setNaming(true), setName(v.slice(0, 80)), setState({ busy: false, error: null }))} />
+                    </div>
                     {same && (
                       <p className="pf-ref-same">
                         {same.name} is a referrer already.{" "}

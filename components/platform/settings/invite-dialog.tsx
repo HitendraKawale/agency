@@ -8,6 +8,7 @@ import { pfPortal } from "@/components/platform/fonts";
 import { PassFace } from "@/components/platform/join/pass";
 import { Field } from "@/components/platform/primitives";
 import { usual, type Ability } from "@/lib/crew/access";
+import { burnt } from "@/lib/crew/pass";
 import { Can } from "./can";
 
 type Made = { url: string; until: string };
@@ -65,7 +66,7 @@ export function InviteDialog({ open, onOpenChange, live, opener }: { open: boole
           <Dialog.Backdrop className="pf-scrim" />
           <Dialog.Popup className="pf-overlay pop pf-invite" data-pf-modal finalFocus={opener}>
             <div className="pf-invite-pass">
-              <PassFace name="" title={title} style="black" />
+              <PassFace name="" title={title} style="black" life={made ? 1 : burnt(title)} />
             </div>
             <div className="pf-invite-side">
               <div className="pf-invite-close">

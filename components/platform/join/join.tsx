@@ -87,6 +87,7 @@ const Words = ({ children }: { children: ReactNode }) => <span className="text-[
 export function Join({ token, invite }: { token: string; invite: Invite | null }) {
   const [step, setStep] = useState<Step>("details");
   const [name, setName] = useState("");
+  const [naming, setNaming] = useState(true); // a short name brings the card all the way once its field is left
   const [title, setTitle] = useState(invite?.title ?? "");
   const [city, setCity] = useState("");
   const [email, setEmail] = useState("");
@@ -97,8 +98,8 @@ export function Join({ token, invite }: { token: string; invite: Invite | null }
   // the card is issued the day it is made, which is today
   const [issued] = useState(() => new Date().toISOString());
   const face = useMemo<BadgeFace>(
-    () => ({ name, title, city, style, email, issued, whole: step !== "details", unnamed: invite ? undefined : "", back: invite ? [`${invite.invitedBy} invited you.`, `Works once, until ${day(invite.expiresIso)}.`] : ["This invite is used up."] }),
-    [name, title, city, style, email, issued, step, invite],
+    () => ({ name, title, city, style, email, issued, whole: step !== "details" || !naming, life: invite ? undefined : 0.3, unnamed: invite ? undefined : "", back: invite ? [`${invite.invitedBy} invited you.`, `Works once, until ${day(invite.expiresIso)}.`] : ["This invite is used up."] }),
+    [name, title, city, style, email, issued, step, naming, invite],
   );
   const { canvas, slot, badge, flat } = useBadge(face);
 
@@ -169,7 +170,7 @@ export function Join({ token, invite }: { token: string; invite: Invite | null }
             <div className="mt-9 grid gap-3.5">
               <Line>
                 <Words>Hi, my name is</Words>
-                <Gap label="your name" name="name" autoComplete="name" required maxLength={40} value={name} onChange={typed(setName)} />
+                <Gap label="your name" name="name" autoComplete="name" required maxLength={40} value={name} onChange={(e) => (setNaming(true), typed(setName)(e))} onBlur={() => setNaming(false)} />
               </Line>
               <Line>
                 <Words>and I do</Words>

@@ -1,5 +1,5 @@
 // The Black card. A true black card with the BI mark raised out of it in black lacquer: you see it because light crosses it.
-// Typing pulls a long studio light across the relief, edged in our heat while it moves; at rest it cools to plain white.
+// With no name on it there is only the black; the mark comes out of it as the name is typed. Typing also pulls a long studio light across the relief, edged in our heat while it moves; at rest it cools to plain white.
 //
 import { heat, PASS } from "@/lib/crew/pass";
 import { BI } from "@/lib/mark/bi-icon";
@@ -52,7 +52,7 @@ const field = () => (solved ??= solve());
 const HEAT = heat.map((h) => `vec3(${[1, 3, 5].map((i) => ((parseInt(h.slice(i, i + 2), 16) / 255) ** 2.2).toFixed(4)).join()})`).join();
 const FS = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D t; uniform sampler2D ao; in vec2 uv; uniform float at, power, heat, paint, k, eps; out vec4 o;
+uniform sampler2D t; uniform sampler2D ao; in vec2 uv; uniform float at, power, heat, paint, k, eps, out_; out vec4 o;
 float ht(ivec2 p){float u=texelFetch(t,clamp(p,ivec2(0),ivec2(${PW - 1},${PH - 1})),0).r;return k*(sqrt(2.*u+eps)-sqrt(eps));}
 vec3 ramp(float x){vec3 c[9]=vec3[9](${HEAT});x=clamp(x,0.,1.)*8.;int i=int(min(x,7.));return mix(c[i],c[i+1],x-float(i));}
 void main(){
@@ -85,8 +85,9 @@ void main(){
   float a=texture(ao,(vec2(p)+.5)/vec2(${PW}.,${PH}.)).r;
   float pool=exp(-pow(length((P-vec2(mix(-120.,230.,at),40.))/vec2(210.,260.)),2.));
   float ground=.00030+.00026*pool*power;
-  ground*=mix(1.,.1,a);
-  vec3 col=mix(vec3(ground),L*paint+.00006,m);
+  // how far the mark is out of the black
+  ground*=mix(1.,.1,a*out_);
+  vec3 col=mix(vec3(ground),L*paint+.00006,m*out_);
   col=1.-exp(-col*1.5);
   col=pow(col,vec3(1./2.2));
   float n=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -122,7 +123,7 @@ export async function blackArt(k: Kit): Promise<Art | null> {
     gl.uniform1f(lamp.at("paint"), 1);
     return [high, near];
   });
-  const [uAt, uPower, uHeat] = [lamp.at("at"), lamp.at("power"), lamp.at("heat")];
+  const [uAt, uPower, uHeat, uOut] = [lamp.at("at"), lamp.at("power"), lamp.at("heat"), lamp.at("out_")];
   // the light is on a spring: how much of the name is there says where it rests, and each letter gives it a push
   const l = { at: 0, v: 0, heat: 0, time: -1 };
   return {
@@ -143,6 +144,7 @@ export async function blackArt(k: Kit): Promise<Art | null> {
       gl.uniform1f(uAt, l.at + Math.max(-0.9, Math.min(0.9, tilt)) * 0.5);
       gl.uniform1f(uPower, 0.55 + 0.45 * fill);
       gl.uniform1f(uHeat, l.heat);
+      gl.uniform1f(uOut, fill);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
       return moving;
     },
