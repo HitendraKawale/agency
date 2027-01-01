@@ -6,6 +6,7 @@
 import type { PassStyle } from "@/lib/crew/pass";
 import { BI } from "@/lib/mark/bi-icon";
 import { PASS, styleLabel } from "@/lib/crew/pass";
+import { PAPER, SEA } from "./mclovin";
 
 /** Each glyph is seven rows of five: 1 is a dot. */
 const GLYPHS: Record<string, string> = {
@@ -89,6 +90,8 @@ const RATINGS: Record<PassStyle, readonly [string, string, string]> = {
   rain: ["GRAVITY: 9.81 M/S²", "DITHER: 8 X 8", "KEEP UPRIGHT"],
   sign: ["INPUT: 230V~ 50HZ", "POWER: 12W LED", "USE AFTER DARK"],
   bunker: ["WALLS: GLASS BLOCK", "LIGHT: RED", "OPEN ALL NIGHT"],
+  sf: ["SPAN: 1280 M", "COLOUR: INTL ORANGE", "FOG: LIKELY"],
+  mclovin: ["VALID IN: HAWAII", "AGE: 25", "ONE NAME ONLY"],
 };
 
 const pitch = 1;
@@ -135,15 +138,17 @@ function union(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
   c.restore();
 }
 
-/** Each card's stripes, top to bottom. The Adam back prints every colour but red as grey (badge.ts), so it is given greys. */
+/** Each card's stripes, top to bottom. */
 const grey = ["#3a3a3a", "#5a5a5a", "#7d7d7d", "#a4a4a4", "#cfcfcf"];
 const STRIPES: Record<PassStyle, readonly string[]> = {
   black: grey,
-  adam: grey,
+  adam: ["#4454c4", "#2fb2f4", "#5ef56f", "#fba636", "#d23105"],
   car: ["#2b75dd", "#8bbccd", "#e8ce76", "#f39e51", "#db3d25"],
   rain: ["#5c1800", "#8f2600", "#c23300", "#e63c00", "#ff4300"],
   sign: ["rgba(255,255,255,.18)", "rgba(255,255,255,.34)", "rgba(255,255,255,.52)", "rgba(255,255,255,.74)", "#fff"],
   bunker: ["#F4D9B8", "#e8a07c", "#ff6a3d", "#ff2a12", "#b81400"],
+  sf: ["#12568f", "#3b97c4", "#fff1e2", "#ffb27a", "#f2502a"],
+  mclovin: ["#c6d0e6", "#9fafd3", "#788ebf", "#576fa6", "#37508a"],
 };
 
 /** A day as 30.12.2026, India time. */
@@ -153,7 +158,7 @@ const stamp = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "2-digit"
  * when the card was given, as an ISO date. */
 export function backMicro(b: CanvasRenderingContext2D, style: PassStyle, issued: string) {
   b.save();
-  b.fillStyle = b.strokeStyle = style === "bunker" ? "rgb(222,200,172)" : "rgb(190,190,190)";
+  b.fillStyle = b.strokeStyle = style === "mclovin" ? SEA : style === "bunker" ? "rgb(222,200,172)" : "rgb(190,190,190)";
   const top = 170;
 
   lines(b, LEFT, top, ["DESIGNED BY BLANK", "IN INDIA AND THE UK"]);
@@ -172,7 +177,7 @@ export function backMicro(b: CanvasRenderingContext2D, style: PassStyle, issued:
   b.fill(new Path2D(BI.path), "evenodd");
   b.restore();
   india(b, RIGHT + 40, y, 32, 20);
-  union(b, RIGHT + 82, y, 40, 20, PASS.ground);
+  union(b, RIGHT + 82, y, 40, 20, style === "mclovin" ? PAPER : PASS.ground);
 
   lines(b, LEFT, top + 83, ["ONE PERSON ONLY", "NOT TRANSFERABLE"]);
   lines(b, RIGHT, top + 83, ["ISSUED", stamp(issued)]);

@@ -12,7 +12,7 @@
 import type * as Three from "three";
 import { PASS, passStyles, sceneStyles, type PassStyle } from "@/lib/crew/pass";
 import { wordmark } from "@/lib/mark/wordmark";
-import { backMark } from "./cards/back";
+import { backInk, backMark } from "./cards/back";
 import { backMicro } from "./cards/micro";
 import { drawWords, family, FRONT, makeArt, readyWords, stillOf } from "./cards/front";
 import type { Art } from "./cards/gl";
@@ -119,11 +119,19 @@ const VERTEX = /* glsl */ `
   }
 `;
 const GROUND = (parseInt(PASS.ground.slice(1, 3), 16) / 255).toFixed(4);
-const CUT = 172 / PASS.height; // how far above the hands, on the front, the back's wordmark is
+/** Cards whose back wordmark is a window onto the front's picture: how far down the front it looks, and the colour that stands in
+ * where the picture is too dark to read a letter in. */
+const WINDOW: Partial<Record<PassStyle, { down: number; low: readonly [number, number, number] }>> = {
+  adam: { down: 172, low: [0.33, 0.3, 0.86] }, // the hands
+  sf: { down: 106, low: [0.16, 0.47, 0.9] }, // the tower, the road and the fog
+};
+/** The window is only ever in the wordmark: below this the back's own colours are printed as they are. */
+const SILL = (1 - 130 / PASS.height).toFixed(4);
 const LACQUER = /* glsl */ `
   uniform sampler2D uArt, uWords; // the picture, and the print over it with its alpha multiplied in
   uniform float uBack;
-  uniform float uCut; // the back of the Adam card: its red print is cut out of the black, and shows the picture
+  uniform float uCut; // how far down the picture a back's wordmark looks (WINDOW), or less than 0 where it is only print
+  uniform vec3 uLow;
   uniform vec4 uLeg;
   centroid varying vec3 vAt, vN, vX, vLocal;
   varying vec2 vUv;
@@ -134,9 +142,12 @@ const LACQUER = /* glsl */ `
     float side = 1. - smoothstep(.72, .97, normalize(vLocalN()).z);
     vec4 ink = texture2D(uWords, vUv);
     vec3 print = texture2D(uArt, vUv).rgb * (1. - ink.a) + ink.rgb;
-    // the back is black. What is printed there in red is cut out of it, and shows the front's picture behind
-    vec3 cut = texture2D(uArt, vec2(vUv.x, vUv.y - ${CUT.toFixed(4)})).rgb * (ink.r - ink.g);
-    print = mix(print, vec3(${GROUND}) * (1. - ink.a) + mix(ink.rgb, ink.ggg + cut, uCut), uBack);
+    // the back is black. A wordmark printed there in red is cut out of it, and shows the front's picture behind
+    vec3 seen = texture2D(uArt, vec2(vUv.x, vUv.y - max(uCut, 0.))).rgb;
+    seen = mix(uLow, seen, smoothstep(.34, .6, max(seen.r, max(seen.g, seen.b))));
+    vec3 cut = seen * (ink.r - ink.g);
+    float open = step(0., uCut) * step(${SILL}, vUv.y);
+    print = mix(print, vec3(${GROUND}) * (1. - ink.a) + mix(ink.rgb, ink.ggg + cut, open), uBack);
     print = mix(print / 12.92, pow((print + .055) / 1.055, vec3(2.4)), step(.04045, print));
     vec3 look = looking(vAt);
     float facing = clamp(-dot(look, n), 0., 1.);
@@ -345,7 +356,8 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
         uArt: art,
         uWords: { value: words },
         uBack: { value: mirrored ? 1 : 0 },
-        uCut: { value: 0 },
+        uCut: { value: -1 },
+        uLow: { value: new THREE.Vector3() },
         uLeg: { value: new THREE.Vector4(s * legX, legTop, s * legX * 0.55, CARD.h / 2 - SLOT.top - 0.01) },
       },
       vertexShader: VERTEX.replace("varying vec2 vUv;", "varying vec2 vUv;\ncentroid varying float vOut;").replace("vUv = uv;", "vUv = uv;\nvOut = normal.z;"),
@@ -796,7 +808,7 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
     const tilt = Math.sin(yaw - REST - side * Math.PI);
     if (!wants && fill === goal && Math.abs(tilt - drawnAt.tilt) < 0.002) return;
     // nobody sees it with its back turned, unless the back shows it too
-    if (Math.cos(yaw) < 0 && shown.style !== "adam") return;
+    if (Math.cos(yaw) < 0 && !WINDOW[shown.style]) return;
     fill += (goal - fill) * (1 - Math.exp(-Math.min(100, ms - drawnAt.ms) / 110));
     if (Math.abs(goal - fill) < 0.004) fill = goal;
     const into = shown.style === "black" ? large : living;
@@ -808,7 +820,7 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
   const printed = { front: "", back: "" };
   const print = async (f: BadgeFace) => {
     const mine = ++job;
-    const next = await ready(f.style);
+    const [next] = await Promise.all([ready(f.style), readyWords(f.style)]);
     const still = next ? null : await stillOf(f.style, 1).catch(() => null);
     if (mine !== job || !alive) return;
     const words = { name: f.name, title: f.title ?? "", city: f.city ?? "", unnamed: f.unnamed ?? "Your name" };
@@ -840,10 +852,13 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
       b.setTransform(TEX, 0, 0, TEX, 0, 0);
       b.clearRect(0, 0, PASS.width, PASS.height);
       b.globalAlpha = 1;
-      (backMesh.material as Three.ShaderMaterial).uniforms.uCut!.value = f.style === "adam" ? 1 : 0;
+      const glass = (backMesh.material as Three.ShaderMaterial).uniforms;
+      const window_ = WINDOW[f.style];
+      glass.uCut!.value = window_ ? window_.down / PASS.height : -1;
+      if (window_) (glass.uLow!.value as Three.Vector3).set(...window_.low);
       backMark(b, f.style, TEX);
       backMicro(b, f.style, f.issued);
-      b.fillStyle = "#fff";
+      b.fillStyle = backInk(f.style);
       b.textAlign = "left";
       const mail = f.email.trim() || "Your email";
       b.globalAlpha = f.email.trim() ? 1 : 0.3;

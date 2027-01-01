@@ -5,6 +5,7 @@ import { heat, PASS } from "@/lib/crew/pass";
 import { BI } from "@/lib/mark/bi-icon";
 import type { Words } from "./front";
 import { pause, type Art, type Kit } from "./gl";
+import { printName } from "./words";
 
 const { width: W, height: H } = PASS;
 const S = 4, PW = W * S, PH = H * S;
@@ -153,15 +154,4 @@ export async function blackArt(k: Kit): Promise<Art | null> {
   };
 }
 
-export function blackWords(c: CanvasRenderingContext2D, d: Words, font: string) {
-  const parts = (d.name.trim() || d.unnamed).split(/\s+/), L = parts.length > 1 ? [parts[0]!, parts.slice(1).join(" ")] : parts;
-  c.textBaseline = "alphabetic"; c.textAlign = "left";
-  c.font = `600 100px ${font}`; c.letterSpacing = "-4.5px";
-  const size = Math.min(L.length > 1 ? 54 : 70, 26400 / Math.max(1, ...L.map((x) => c.measureText(x).width)));
-  c.font = `600 ${size}px ${font}`; c.letterSpacing = `${-size * 0.045}px`; c.fillStyle = "#fff"; c.globalAlpha = d.name.trim() ? 1 : 0.3;
-  const y = (i: number) => 46 + size * 0.71 + i * size * 0.97;
-  L.forEach((x, i) => c.fillText(x, 18 - size * 0.05, y(i)));
-  c.globalAlpha = 1;
-  c.font = `500 15px ${font}`; c.letterSpacing = "-.2px"; c.fillStyle = "#a3a3a3";
-  c.fillText([d.title.trim(), d.city.trim()].filter(Boolean).join(", "), 18, y(L.length - 1) + 27);
-}
+export const blackWords = (c: CanvasRenderingContext2D, d: Words, font: string) => printName(c, d, font, { name: "#fff", role: "#a3a3a3" });

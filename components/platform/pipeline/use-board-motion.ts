@@ -2,14 +2,18 @@
 
 import { useCallback, useLayoutEffect, useRef, type RefObject } from "react";
 import { spring, table } from "@/lib/platform/motion";
-import type { Group, PipelineRow } from "@/lib/platform/pipeline";
+
+/** A column and its cards, top to bottom. */
+type Column<Row> = { key: string; rows: readonly Row[] };
+const always = () => true;
 
 /**
- * What happens to the board when its data changes: a card that changed column or order travels there and the ones
+ * What happens to a board (the Pipeline's, Social's) when its data changes: a card that changed column or order travels there and the ones
  * it passes make room; one a colleague changed pulses once. The list's version is use-list-motion.ts. Call what it
- * returns when a drag has just put its card down: everything is already where it belongs, so nothing travels.
+ * returns when a drag has just put its card down: everything is already where it belongs, so nothing travels. A card stands in a wrapper
+ * marked `data-row-id`.
  */
-export function useBoardMotion(scroller: RefObject<HTMLElement | null>, groups: readonly Group[], shape: string, isMine: (row: PipelineRow) => boolean) {
+export function useBoardMotion<Row extends { id: string | number; rev?: number }>(scroller: RefObject<HTMLElement | null>, groups: readonly Column<Row>[], shape: string, isMine: (row: Row) => boolean = always) {
   const landed = useRef(false);
   const last = useRef<{ shape: string; order: string; width: number; spots: Map<string, { x: number; y: number }>; revs: Map<string, number | undefined> } | null>(null);
   useLayoutEffect(() => {
@@ -27,7 +31,7 @@ export function useBoardMotion(scroller: RefObject<HTMLElement | null>, groups: 
     );
     const was = last.current;
     const rows = groups.flatMap((g) => g.rows);
-    last.current = { shape, order, width: box.width, spots, revs: new Map(rows.map((r) => [r.id, r.rev])) };
+    last.current = { shape, order, width: box.width, spots, revs: new Map(rows.map((r) => [String(r.id), r.rev])) };
     const placed = landed.current;
     landed.current = false;
     if (!was || was.shape !== shape) return;
@@ -50,8 +54,9 @@ export function useBoardMotion(scroller: RefObject<HTMLElement | null>, groups: 
       }
     }
     for (const r of rows) {
-      if (!was.revs.has(r.id) || was.revs.get(r.id) === r.rev || isMine(r)) continue;
-      el.querySelector(`[data-row-id="${CSS.escape(r.id)}"] [data-card]`)?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: table.liveUpdate, easing: "ease-out", pseudoElement: "::after" });
+      const id = String(r.id);
+      if (!was.revs.has(id) || was.revs.get(id) === r.rev || isMine(r)) continue;
+      el.querySelector(`[data-row-id="${CSS.escape(id)}"] [data-card]`)?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: table.liveUpdate, easing: "ease-out", pseudoElement: "::after" });
     }
   }, [scroller, groups, shape, isMine]);
   return useCallback(() => {

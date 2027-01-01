@@ -9,6 +9,7 @@ import { Button, IconButton } from "@/components/platform/button";
 import { Cursor, useSwap } from "@/components/platform/cursor";
 import { Icon } from "@/components/platform/icon";
 import { MorphSheet } from "@/components/platform/morph-sheet";
+import { useRowMotion } from "@/components/platform/pipeline/use-list-motion";
 import { usePresence } from "@/components/platform/pipeline/use-presence";
 import { PropRow, StateNotice } from "@/components/platform/primitives";
 import { SidePanel } from "@/components/platform/side-panel";
@@ -68,6 +69,7 @@ export function JobsView({ jobs, totals, nowIso }: JobsData) {
     act(ids, dismissAction, (n) => (n === 1 ? "Dismissed" : `${n} dismissed`), () => act(ids, restoreAction, (n) => (n === 1 ? "Back in Dead" : `${n} back in Dead`)));
   };
 
+  useRowMotion(scroller, jobs, "jobs");
   useEffect(() => {
     if (focusId) scroller.current?.querySelector(`[data-row-id="${focusId}"]`)?.scrollIntoView({ block: "nearest" });
   }, [focusId]);
@@ -161,7 +163,7 @@ export function JobsView({ jobs, totals, nowIso }: JobsData) {
                   const rows = jobs.filter((j) => j.group === g);
                   if (rows.length === 0) return null;
                   return (
-                    <div key={g} role="group" aria-label={groupLabel[g]}>
+                    <div key={g} data-group-key={g} role="group" aria-label={groupLabel[g]}>
                       <div className="gh" data-pf="GroupHeader">
                         <span className="ghg">
                           <StatusGlyph state={groupGlyph[g]} />

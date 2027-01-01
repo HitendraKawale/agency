@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { newBroadcastAction } from "@/app/(platform)/admin/broadcasts/actions";
 import { Button } from "@/components/platform/button";
 import { Cursor } from "@/components/platform/cursor";
+import { useRowMotion } from "@/components/platform/pipeline/use-list-motion";
 import { Icon } from "@/components/platform/icon";
 import { StateNotice } from "@/components/platform/primitives";
 import { StatusGlyph, type GlyphState } from "@/components/platform/status-glyph";
@@ -63,6 +64,7 @@ export function BroadcastsView({ data, starting, nowIso }: { data: { broadcasts:
 
   const [focusId, setFocusId] = useState<number | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  useRowMotion(scroller, order, "all");
   useEffect(() => {
     if (focusId) scroller.current?.querySelector(`[data-row-id="${focusId}"]`)?.scrollIntoView({ block: "nearest" });
   }, [focusId]);
@@ -131,7 +133,7 @@ export function BroadcastsView({ data, starting, nowIso }: { data: { broadcasts:
               <span className="when">Date</span>
             </div>
             {shown.map((g) => (
-              <div key={g.state} role="group" aria-label={g.label}>
+              <div key={g.state} data-group-key={g.state} role="group" aria-label={g.label}>
                 <div className="gh" data-pf="GroupHeader">
                   <span className="ghg">
                     <StatusGlyph state={broadcastGlyph[g.state]} />

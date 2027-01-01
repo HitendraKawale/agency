@@ -13,6 +13,7 @@ import { PassFace } from "@/components/platform/join/pass";
 import { Field, ProjectIcon, StateNotice, TextArea } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { toast } from "@/components/platform/toast";
+import { useRowMotion } from "@/components/platform/pipeline/use-list-motion";
 import { useKey } from "@/components/platform/use-key";
 import { useRefresh } from "@/components/platform/use-refresh";
 import { styleOf } from "@/lib/crew/pass";
@@ -56,6 +57,8 @@ export function ReferralsView({ referrers, linkable, invites, live, initialPeek,
   const button = useRef<HTMLButtonElement>(null);
   const joined = referrers.filter((r) => r.email || r.endedIso);
   const waiting = referrers.filter((r) => !joined.includes(r));
+  const list = useRef<HTMLDivElement>(null);
+  useRowMotion(list, useMemo(() => [...referrers, ...invites], [referrers, invites]), "referrers");
   const add = () => setAdding({ open: true, link: null });
   useKey("c", (e: KeyboardEvent) => (e.preventDefault(), add()), [], live);
   const commands = useMemo(() => (live ? { group: "Referrers", commands: [{ id: "page-add", group: "Referrers", label: "Add a referrer", lead: { kind: "icon" as const, name: "plus" as const }, keys: ["C"], run: { kind: "page" as const, id: "add" } }], hides: [] } : null), [live]);
@@ -84,7 +87,7 @@ export function ReferralsView({ referrers, linkable, invites, live, initialPeek,
             <StateNotice lead={<Icon name="referral" />} title="No referrers yet" body="Someone who sends you a client gets a cut of what that client pays, and you set it for each project. Add them and send them their link." action={live && <Button onClick={add}>Add a referrer</Button>} />
           </div>
         ) : (
-          <div className="pf-set pf-crew">
+          <div className="pf-set pf-crew" ref={list}>
             {invites.length > 0 && (
               <Group title="Asking to join" count={invites.length}>
                 {invites.map((i) => (
@@ -131,7 +134,7 @@ export function ReferralsView({ referrers, linkable, invites, live, initialPeek,
 
 function Group({ title, count, quiet = false, children }: { title: string; count: number; /** the page is called this already */ quiet?: boolean; children: ReactNode }) {
   return (
-    <section aria-label={title}>
+    <section data-group-key={title} aria-label={title}>
       {!quiet && (
         <h2>
           {title} <span>{count}</span>
@@ -154,7 +157,7 @@ function Asking({ invite: i }: { invite: WaitingInvite }) {
       toast(said === "yes" ? `Emailing ${i.name} their link` : `No thanks to ${i.name}. ${by} sees it on their home`, { about: i.email, undo, ms: 10_000 });
     });
   return (
-    <div className="pf-invited">
+    <div className="pf-invited" data-row-id={`invite-${i.id}`}>
       <StatusGlyph state="waiting" />
       <div>
         <strong>{i.name}</strong>
@@ -222,7 +225,7 @@ function Person({ r, linkable, live, open, onOpen, onSend }: { r: ReferrerRecord
 
   const about = r.endedIso ? `Ended on ${shortDate(r.endedIso)}. ${brought(r)}` : r.email ? brought(r) : `Hasn't joined${r.projects.length ? `. ${brought(r)}` : ""}`;
   return (
-    <div className="pf-person" data-open={open}>
+    <div className="pf-person" data-row-id={r.id} data-open={open}>
       <button type="button" className="pf-person-row pf-ref-person" aria-expanded={open} aria-controls={`ref-${r.id}`} onClick={onOpen}>
         <PassFace {...face} />
         <span>

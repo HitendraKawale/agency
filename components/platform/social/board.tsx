@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import { newPostAction } from "@/app/(platform)/admin/social/actions";
 import { Button } from "@/components/platform/button";
 import { Icon } from "@/components/platform/icon";
+import { useBoardMotion } from "@/components/platform/pipeline/use-board-motion";
 import { Avatar, StateNotice } from "@/components/platform/primitives";
 import { StatusGlyph, type GlyphState } from "@/components/platform/status-glyph";
 import { toast } from "@/components/platform/toast";
@@ -30,7 +31,8 @@ export const socialGlyph: Record<SocialState, GlyphState> = { drafted: "draft", 
 export function SocialBoard({ posts, starting, todayIso }: { posts: PostRecord[] | null; starting: boolean; todayIso: string }) {
   const router = useRouter();
   const live = posts !== null;
-  const columns = useMemo(() => states.map((state) => (posts ?? []).filter((p) => p.state === state)), [posts]);
+  const groups = useMemo(() => states.map((state) => ({ key: state, rows: (posts ?? []).filter((p) => p.state === state) })), [posts]);
+  const columns = useMemo(() => groups.map((g) => g.rows), [groups]);
   const moves = useMoves();
   useRefresh(live);
   useEffect(() => router.refresh(), [router]);
@@ -56,8 +58,9 @@ export function SocialBoard({ posts, starting, todayIso }: { posts: PostRecord[]
   const [focusId, setFocusId] = useState<number | null>(null);
   const focused = posts?.find((p) => p.id === focusId);
   const board = useRef<HTMLDivElement>(null);
+  useBoardMotion(board, groups, "social");
   useEffect(() => {
-    if (focusId) board.current?.querySelector(`[data-post="${focusId}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (focusId) board.current?.querySelector(`[data-row-id="${focusId}"]`)?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [focusId]);
   const move = (down: number, across: number) => (e: KeyboardEvent) => {
     e.preventDefault();
@@ -130,7 +133,9 @@ export function SocialBoard({ posts, starting, todayIso }: { posts: PostRecord[]
                 {stateLabel[state]} <span>{columns[i]?.length ?? 0}</span>
               </h2>
               {columns[i]?.map((p) => (
-                <Card key={p.id} post={p} moves={moves} focused={p.id === focusId} todayIso={todayIso} />
+                <div key={p.id} data-row-id={p.id}>
+                  <Card post={p} moves={moves} focused={p.id === focusId} todayIso={todayIso} />
+                </div>
               ))}
             </section>
           ))}
@@ -147,7 +152,7 @@ function Card({ post: p, moves, focused, todayIso }: { post: PostRecord; moves: 
   const when = p.goesOn && (p.state === "posted" ? agoLabel(p.goesOn, todayIso) : dueLabel(p.goesOn, todayIso));
   const who = p.state === "drafted" ? p.by : (p.approvedBy ?? p.by);
   return (
-    <article className="pf-post" data-post={p.id} data-focused={focused}>
+    <article className="pf-post" data-focused={focused}>
       <Link href={`/admin/social/${p.id}`} prefetch={false}>
         <span className="pf-post-top">
           <strong>{name}</strong>

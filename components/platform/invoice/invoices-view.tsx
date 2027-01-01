@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/platform/button";
 import { Choice } from "@/components/platform/choice";
 import { Cursor } from "@/components/platform/cursor";
+import { useRowMotion } from "@/components/platform/pipeline/use-list-motion";
 import { Icon } from "@/components/platform/icon";
 import { StateNotice } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
@@ -47,6 +48,7 @@ export function InvoicesView({ invoices, toBill, view, year, todayIso, live, ini
   const [focusId, setFocusId] = useState<number | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const focused = order.find((i) => i.id === focusId);
+  useRowMotion(scroller, order, `${view} ${year}`);
   useEffect(() => {
     if (focusId) scroller.current?.querySelector(`[data-row-id="${focusId}"]`)?.scrollIntoView({ block: "nearest" });
   }, [focusId]);
@@ -142,7 +144,7 @@ export function InvoicesView({ invoices, toBill, view, year, todayIso, live, ini
             </div>
             {groups.length === 0 && <p className="pf-empty">{view === "unpaid" ? "Nothing is unpaid." : view === "credit" ? `No credit notes in ${yearLabel(year)}.` : `Nothing in ${yearLabel(year)}.`}</p>}
             {groups.map((g) => (
-              <div key={g.state} role="group" aria-label={view === "credit" ? "Credit notes" : stateLabel[g.state]}>
+              <div key={g.state} data-group-key={g.state} role="group" aria-label={view === "credit" ? "Credit notes" : stateLabel[g.state]}>
                 {view !== "credit" && (
                   <div className="gh" data-pf="GroupHeader">
                     <span className="ghg">

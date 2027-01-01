@@ -1,0 +1,61 @@
+{
+  "depth": [
+    "#30123b",
+    "#4040a1",
+    "#466be3",
+    "#4193fe",
+    "#28bbeb",
+    "#17dcc2",
+    "#32f197",
+    "#6dfd62",
+    "#a4fc3b",
+    "#caed33",
+    "#ecd139",
+    "#fcae34",
+    "#fb8022",
+    "#ec520e",
+    "#d23005",
+    "#ac1601",
+    "#7a0402"
+  ],
+  "heat": [
+    {
+      "name": "Blue",
+      "hex": "#186add"
+    },
+    {
+      "name": "Sky",
+      "hex": "#9bbfd3"
+    },
+    {
+      "name": "Mint",
+      "hex": "#86d9a6"
+    },
+    {
+      "name": "Yellow",
+      "hex": "#f6da75"
+    },
+    {
+      "name": "Red",
+      "hex": "#d72f21"
+    }
+  ],
+  "neutral": [
+    {
+      "name": "White",
+      "hex": "#ffffff"
+    },
+    {
+      "name": "Sandpaper",
+      "hex": "#f1efeb"
+    },
+    {
+      "name": "Noir",
+      "hex": "#0e0e0e"
+    },
+    {
+      "name": "Black",
+      "hex": "#000000"
+    }
+  ]
+}

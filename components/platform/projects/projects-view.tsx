@@ -6,12 +6,14 @@ import { useMemo, useRef, useState } from "react";
 import { eraseProjectsAction } from "@/app/(platform)/admin/projects/actions";
 import { useMay } from "@/components/platform/access";
 import { Button } from "@/components/platform/button";
+import { Cursor } from "@/components/platform/cursor";
 import { FormDialog } from "@/components/platform/form-dialog";
 import { IconPicker } from "@/components/platform/icon-picker";
 import { toast } from "@/components/platform/toast";
 import { companyDomain } from "@/content/contact";
 import { Avatar, Kbd, ProjectIcon } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
+import { useRowMotion } from "@/components/platform/pipeline/use-list-motion";
 import { useKey } from "@/components/platform/use-key";
 import { LinkTabs } from "@/components/platform/view-tabs";
 import type { InvoiceRecord } from "@/lib/invoices/record";
@@ -50,8 +52,12 @@ export function ProjectsView({ data, deleted, invoices, view }: { data: Pipeline
   const [showClosed, setShowClosed] = useState(false);
   const unfolded = showClosed || words !== "";
   const rows = [...found.filter((r) => (view === "deleted" ? true : view === "all" ? r.step !== "closed" : isOpen(r.step) && inView(r, view))), ...(unfolded ? closed : [])];
-  const ours = all.filter((r) => r.ball === "us" && r.step !== "closed" && r.step !== "paused").sort((a, b) => a.dueIso.localeCompare(b.dueIso));
+  const needsUs = all.filter((r) => r.ball === "us" && r.step !== "closed" && r.step !== "paused").sort((a, b) => a.dueIso.localeCompare(b.dueIso));
   const unpaid = invoices.filter((i) => isUnpaid(i.state));
+
+  // a search or another view is a different list; anything else that changes it travels
+  const shape = `${view} ${words}`;
+  useRowMotion(list, rows, shape);
 
   const go = (to: number) => {
     const i = Math.max(0, Math.min(rows.length - 1, to));
@@ -79,10 +85,10 @@ export function ProjectsView({ data, deleted, invoices, view }: { data: Pipeline
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="mx-auto grid max-w-[1240px] gap-2.5 px-6 pb-20 pt-3 max-md:px-4">
           {view !== "deleted" && current.length + unpaid.length > 0 && <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-            <Panel title="Needs us" note={ours.length || undefined} className="col-span-2">
-              {ours.length === 0 && <None>{current.length ? "Nothing. Every open project is with its client." : "Nothing is open."}</None>}
+            <Panel title="Needs us" note={needsUs.length || undefined} className="col-span-2">
+              {needsUs.length === 0 && <None>{current.length ? "Nothing. Every open project is with its client." : "Nothing is open."}</None>}
               <ul className="-mx-2 -mb-2 grid sm:grid-cols-2 sm:gap-x-4">
-                {ours.slice(0, 6).map((r) => (
+                {needsUs.slice(0, 6).map((r) => (
                   <li key={r.id}>
                     <Link href={sectionHref(r.id, "overview")} className="flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] transition-colors duration-150 hover:bg-raised hover:duration-0">
                       <StatusGlyph state={rowGlyph(r)} />
@@ -150,14 +156,15 @@ export function ProjectsView({ data, deleted, invoices, view }: { data: Pipeline
             <Kbd k="/" />
           </label>
 
-          <div className="min-w-0 rounded-2xl bg-overlay p-1.5">
+          <div className="relative isolate min-w-0 rounded-2xl bg-overlay p-1.5 [&>.pf-cursor]:inset-x-1.5! [&>.pf-cursor]:rounded-xl!">
+            <Cursor at={rows[at] ? `[data-row-id="${rows[at].id}"]` : null} shape={shape} />
             {rows.length === 0 && <p className="px-3 py-10 text-center text-[13px] text-faint">{words ? `Nothing matches "${find.trim()}".` : view === "deleted" ? "Nothing is deleted." : view === "needs-us" ? "Nothing needs us." : view === "waiting" ? "Nothing is waiting on a client." : "No open projects."}</p>}
             <ul ref={list}>
               {rows.map((r, i) => {
                 const owner = crew.find((c) => c.id === r.ownerId);
                 const last = r.activity[0];
                 return (
-                  <li key={r.id} onPointerMove={() => at !== i && at >= 0 && setAt(-1)} className={cn("group relative grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-xl px-3 py-3 transition-colors duration-150 hover:bg-raised hover:duration-0", i === at && "bg-raised")}>
+                  <li key={r.id} data-row-id={r.id} onPointerMove={() => at !== i && at >= 0 && setAt(-1)} className="group relative grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-xl px-3 py-3 transition-colors duration-150 hover:bg-raised hover:duration-0">
                     <span className="relative z-[1] flex">
                       {r.deletedIso ? <ProjectIcon src={r.favicon} size="lg" /> : <IconPicker key={r.favicon} projectId={r.id} name={r.name} src={r.favicon} source={r.iconSource ?? null} domain={r.contact.email ? companyDomain(r.contact.email) : null} live={live} size="lg" onLocal={live ? undefined : (favicon) => setPicked((p) => new Map(p).set(r.id, { ...r, favicon }))} />}
                     </span>

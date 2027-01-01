@@ -16,6 +16,7 @@ import { SidePanel } from "@/components/platform/side-panel";
 import { useIsPhone, useKey } from "@/components/platform/use-key";
 import { useRefresh } from "@/components/platform/use-refresh";
 import { Cursor, useSwap } from "@/components/platform/cursor";
+import { useRowMotion } from "@/components/platform/pipeline/use-list-motion";
 import { LinkTabs, SwitchTabs } from "@/components/platform/view-tabs";
 import { Composer, EventLine, Message, UpdatePost } from "@/components/platform/thread";
 import { Icon } from "@/components/platform/icon";
@@ -117,10 +118,13 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   const reading = useRef<HTMLDivElement>(null);
   useSwap(reading, focused?.id, focused ? order.indexOf(focused) : 0);
 
+  const scroller = useRef<HTMLDivElement>(null);
+  useRowMotion(scroller, order, view);
+
   // keep the cursor's row in view, and show the newest entry of the thread it opens
   const focusedId = focused?.id;
   useEffect(() => {
-    if (focusedId) document.querySelector(`[data-item-id="${CSS.escape(focusedId)}"]`)?.scrollIntoView({ block: "nearest" });
+    if (focusedId) scroller.current?.querySelector(`[data-row-id="${CSS.escape(focusedId)}"]`)?.scrollIntoView({ block: "nearest" });
   }, [focusedId]);
   const entryCount = thread?.entries.length ?? 0;
   useEffect(() => {
@@ -315,8 +319,8 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
             })}
           />
         </header>
-        <div className="pf-scroll" role="listbox" aria-label="Inbox items">
-          <Cursor at={focused ? `[data-item-id="${focused.id}"]` : null} shape={view} />
+        <div className="pf-scroll" ref={scroller} role="listbox" aria-label="Inbox items">
+          <Cursor at={focused ? `[data-row-id="${focused.id}"]` : null} shape={view} />
           {groups.length === 0 ? (
             <div className="pf-notice">
               {view === "spam" ? (
@@ -327,7 +331,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
             </div>
           ) : (
             groups.map((g) => (
-              <div key={g.id} role="group" aria-label={g.label}>
+              <div key={g.id} data-group-key={g.id} role="group" aria-label={g.label}>
                 <div className="gh" data-pf="GroupHeader">
                   <span className="ghg">
                     <StatusGlyph state={g.glyph} />
@@ -539,7 +543,7 @@ function useInboxKey(combo: string, fn: () => void, deps: unknown[], enabled: bo
 
 function InboxRow({ item, focused, owner, meta, onPick }: { item: InboxItem; focused: boolean; owner: Crew | undefined; meta: string; onPick: () => void }) {
   return (
-    <div className="lr" data-pf="ListRow" data-item-id={item.id} data-state="rest" data-focused={focused ? "true" : "false"} role="option" aria-selected={focused} onClick={onPick}>
+    <div className="lr" data-pf="ListRow" data-row-id={item.id} data-state="rest" data-focused={focused ? "true" : "false"} role="option" aria-selected={focused} onClick={onPick}>
       <span className="lrs" />
       <span className="lrl">{item.sender ? <Avatar initials={item.sender.initials} /> : item.glyph && <StatusGlyph state={item.glyph} />}</span>
       <span className="lrt">{item.title}</span>

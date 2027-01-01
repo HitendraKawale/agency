@@ -1,13 +1,14 @@
 // basement's nav, shared by every page: the wordmark, the page links with their counts, Online and
 // Contact Us. `current` marks the page the visitor is on.
 // Intro order (lib/motion/choreography.ts): logo .15s; links from 1.15s, 70ms apart; the right side 1.5s.
+// The wordmark goes home, and opens the brand menu on a right-click or Shift and a click.
 // Page links are next/link, so moving between pages keeps the layout (and the cursor synth's audio)
 // running instead of reloading.
 import Link from "next/link";
 import { site } from "@/content/home";
 import { showcase } from "@/content/showcase";
 import { getPosts } from "@/lib/blog/posts";
-import { HeatMark } from "@/components/ui/heat-mark";
+import { LogoMenu } from "@/components/brand/logo-menu";
 import { MusicToggle } from "./music-toggle";
 import { Online } from "./online";
 import s from "./nav.module.css";
@@ -19,7 +20,7 @@ export async function Nav({ current }: { current?: (typeof site.nav)[number]["la
   const counts: Partial<Record<string, number>> = { Showcase: showcase.projects.length, Blog: (await getPosts()).length };
   return (
     <nav className={s.nav}>
-      <HeatMark
+      <LogoMenu
         className={s.mark}
         href="/"
         aria-label={site.name}

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/platform/button";
 import { Cursor } from "@/components/platform/cursor";
+import { useRowMotion } from "@/components/platform/pipeline/use-list-motion";
 import { Icon } from "@/components/platform/icon";
 import { Avatar, StateNotice } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
@@ -36,6 +37,7 @@ export function DecisionsView({ data, view }: { data: DecisionsData; view: View 
   const [focusId, setFocusId] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
+  useRowMotion(scroller, order, view);
   useEffect(() => {
     if (focusId) scroller.current?.querySelector(`[data-row-id="${focusId}"]`)?.scrollIntoView({ block: "nearest" });
   }, [focusId]);
@@ -90,7 +92,7 @@ export function DecisionsView({ data, view }: { data: DecisionsData; view: View 
               <span className="when">Updated</span>
             </div>
             {groups.map((g) => (
-              <div key={g.id} role="group" aria-label={g.label}>
+              <div key={g.id} data-group-key={g.id} role="group" aria-label={g.label}>
                 <div className="gh" data-pf="GroupHeader">
                   <span className="ghg" />
                   <span className="ghl">{g.label}</span>
