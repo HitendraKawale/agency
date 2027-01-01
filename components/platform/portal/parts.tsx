@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ButtonLink } from "@/components/platform/button";
 import { Icon, type IconName } from "@/components/platform/icon";
 import { Avatar } from "@/components/platform/primitives";
+import { PdfMenu } from "@/components/platform/pdf-menu";
 import { proposalPdfHref } from "@/lib/proposals/content";
 
 // The client's pages (/c), drawn on the Doop "Client (/c)" page: C2 Project and its sub-pages. Phone first; on a
@@ -54,14 +54,9 @@ export function SubHeader({ back, href, client, title, children }: { back: strin
   );
 }
 
-/** Opens version `version` of a project's proposal as a PDF, in a tab of its own. Never prefetched: that would draw it. */
+/** Version `version` of a project's proposal as a PDF, to see or to download, in colour or black and white. */
 export function ProposalPdfLink({ projectId, version, size }: { projectId: string; version: number; size?: "sm" | "md" }) {
-  return (
-    <ButtonLink href={proposalPdfHref(projectId, version)} size={size} target="_blank" prefetch={false} aria-label="Download PDF">
-      {/* the crew's header drops the first word when it is narrow (shell.css) */}
-      <span className="pf-wide">Download </span>PDF
-    </ButtonLink>
-  );
+  return <PdfMenu href={proposalPdfHref(projectId, version)} size={size} />;
 }
 
 /** A row that opens a sub-page, with one fact on the right (the Doop LinkRow). */

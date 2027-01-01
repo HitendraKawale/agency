@@ -121,6 +121,12 @@ export function rangeLabel(startIso: string | null, endIso: string | null): stri
 /** What isn't included, one thing each. */
 export const notIncludedItems = (c: Content): string[] => c.notIncluded.split("\n").map((s) => s.trim()).filter(Boolean);
 
+/** A PDF is noir with the heat colours, or black on white paper for a printer. */
+export type PdfLook = "colour" | "bw";
+/** What a PDF link asks for, out of its address. Anything unknown is the colour one, shown in the browser. */
+export const pdfAsk = (query: URLSearchParams): { look: PdfLook; save: boolean } => ({ look: query.get("look") === "bw" ? "bw" : "colour", save: query.has("save") });
+export const pdfName = (number: string, version: number, { look, save }: { look: PdfLook; save: boolean }) => `${save ? "attachment" : "inline"}; filename="${number}-v${version}${look === "bw" ? "-bw" : ""}.pdf"`;
+
 /** Where a sent version is a PDF. */
 export const proposalPdfHref = (projectId: string, version: number) => `/c/${projectId}/proposal/pdf?version=${version}`;
 

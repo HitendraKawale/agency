@@ -28,7 +28,8 @@ const nextConfig: NextConfig = {
     // issuing and crediting are server actions of the invoice's page, so they draw there
     "/admin/invoices/[id]": ["./lib/platform/pdf/fonts/**"],
     "/admin/invoices/[id]/pdf": ["./lib/platform/pdf/fonts/**"],
-    "/c/[project]/proposal/pdf": ["./lib/platform/pdf/fonts/**", "./lib/platform/pdf/proposal-cover.jpg"],
+    "/c/[project]/proposal/pdf": ["./lib/platform/pdf/fonts/**", "./lib/platform/pdf/proposal-cover*.jpg"],
+    "/admin/projects/[id]/contract/pdf": ["./lib/platform/pdf/fonts/**", "./lib/platform/pdf/proposal-cover*.jpg"],
     // an email card's art is cut from the same cover (app/email/art)
     "/email/art/[split]": ["./lib/platform/pdf/proposal-cover.jpg"],
   },

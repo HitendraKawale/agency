@@ -8,15 +8,14 @@ import type { ReactNode } from "react";
 import { addDays, daysBetween, formatRupees, shortDate } from "@/lib/platform/format";
 import { gstShort } from "@/lib/platform/tax";
 import { notIncludedItems, paymentAmounts, paymentLabel, phaseTotal, rangeLabel, span, total, type Content } from "@/lib/proposals/content";
+import type { PdfLook } from "@/lib/proposals/content";
 import type { ProposalPdf } from "@/lib/proposals/pdf";
 import { px } from "./geist";
-import { heat, noir as c, wordmark } from "./noir";
-
-const cover = path.join(process.cwd(), "lib/platform/pdf/proposal-cover.jpg");
+import { heat, noir, paper, wordmark } from "./noir";
 
 /** A type style of the frames: size, line height and tracking in em. */
 const type = (size: number, lineHeight: number, em: number, fontWeight: 400 | 500 | 600 = 400) => ({ fontSize: px(size), lineHeight, letterSpacing: px(size) * em, fontWeight });
-const s = StyleSheet.create({
+const stylesOf = (c: Record<keyof typeof noir, string>) => StyleSheet.create({
   page: { backgroundColor: c.ground, color: c.ink2, fontFamily: "Geist", ...type(17, 1.35, -0.015), paddingTop: px(112), paddingHorizontal: px(40), paddingBottom: px(76) },
   st: { ...type(76, 0.9, -0.045, 600), marginLeft: px(-4) },
   hd: { ...type(22, 1.1, -0.025, 600), color: c.ink },
@@ -33,6 +32,14 @@ const s = StyleSheet.create({
   main: { flex: 1 },
 });
 
+const picture = (file: string) => path.join(process.cwd(), "lib/platform/pdf", file);
+/** Everything that differs between the two looks: `lit` is the last phase on the calendar, `hot` its last day, `first` the first payment's bars. */
+const kits = {
+  colour: { c: noir, s: stylesOf(noir), cover: picture("proposal-cover.jpg"), lit: noir.ink, hot: [heat[2], heat[3], heat[5], heat[6], heat[8]], first: heat },
+  bw: { c: paper, s: stylesOf(paper), cover: picture("proposal-cover-bw.jpg"), lit: "#5e5e5e", hot: [paper.ink, paper.ink], first: [paper.ink, paper.ink] },
+} as const satisfies Record<PdfLook, unknown>;
+type Drawn = ProposalPdf & { look: PdfLook };
+
 /** Geist SemiBold's advance widths for a price, in em */
 const advance: Record<string, number> = { "0": 0.683, "1": 0.427, "2": 0.642, "3": 0.637, "4": 0.643, "5": 0.656, "6": 0.615, "7": 0.538, "8": 0.644, "9": 0.618, ",": 0.225, "₹": 0.7, ".": 0.225 };
 /** The largest size, up to `max`, at which a price fits `width` on one line. */
@@ -43,20 +50,21 @@ const words = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eig
 const longDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
 const fullDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
-const Wordmark = ({ width, opacity = 1 }: { width: number; opacity?: number }) => (
+const Wordmark = ({ look, width, opacity = 1 }: { look: PdfLook; width: number; opacity?: number }) => (
   <Svg viewBox="0 0 1030 240" style={{ width: px(width), height: px((width * 240) / 1030) }}>
-    <Path d={wordmark} fill={c.ink} fillRule="evenodd" opacity={opacity} />
+    <Path d={wordmark} fill={kits[look].c.ink} fillRule="evenodd" opacity={opacity} />
   </Svg>
 );
 
 /** One of the inner pages: the wordmark and the project's title above, the client and the page number below. */
-function Sheet({ p, foot = true, children }: { p: ProposalPdf; foot?: boolean; children: ReactNode }) {
+function Sheet({ p, foot = true, children }: { p: Drawn; foot?: boolean; children: ReactNode }) {
+  const { s } = kits[p.look];
   return (
     // the sign-off's wordmark reaches the page's edge, and react-pdf would add pages for it without end. A page that
     // doesn't wrap is only as tall as what is in it, so its body has the height of the sheet
     <Page size="A4" style={s.page} wrap={foot}>
       <View fixed style={{ position: "absolute", left: px(40), top: px(36) }}>
-        <Wordmark width={68.7} />
+        <Wordmark look={p.look} width={68.7} />
       </View>
       <Text fixed style={[s.sm, s.sb, { position: "absolute", right: px(40), top: px(35), width: px(560), textAlign: "right", maxLines: 1, textOverflow: "ellipsis" }]}>
         {p.content.title}
@@ -72,13 +80,14 @@ function Sheet({ p, foot = true, children }: { p: ProposalPdf; foot?: boolean; c
   );
 }
 
-function Cover({ p }: { p: ProposalPdf }) {
+function Cover({ p }: { p: Drawn }) {
+  const { c, s, cover } = kits[p.look];
   const longest = Math.max(...p.content.title.split(/\s+/).map((w) => w.length));
   const size = longest > 13 ? 28 : longest > 10 ? 34 : 40;
   return (
     <Page size="A4" style={{ ...s.page, padding: 0 }}>
       <View style={{ position: "absolute", left: px(40), top: px(40) }}>
-        <Wordmark width={714} />
+        <Wordmark look={p.look} width={714} />
       </View>
       {/* react-pdf's Image takes no alt text */}
       {/* eslint-disable-next-line jsx-a11y/alt-text */}
@@ -100,7 +109,8 @@ function Cover({ p }: { p: ProposalPdf }) {
   );
 }
 
-function Scope({ p }: { p: ProposalPdf }) {
+function Scope({ p }: { p: Drawn }) {
+  const { c, s } = kits[p.look];
   const phases = p.content.phases.filter((x) => x.lines.length > 0);
   return (
     <Sheet p={p}>
@@ -126,7 +136,8 @@ function Scope({ p }: { p: ProposalPdf }) {
 
 const CAL = 390;
 /** One row a week, Monday to Friday. The last phase is lit, and its last day is hot. */
-function Calendar({ content, height }: { content: Content; height: number }) {
+function Calendar({ look, content, height }: { look: PdfLook; content: Content; height: number }) {
+  const { c, s, lit: litFill, hot: hotStops } = kits[look];
   const { startIso, endIso } = span(content);
   if (!startIso || !endIso) return null;
   const monday = addDays(startIso, -((new Date(`${startIso}T00:00:00Z`).getUTCDay() + 6) % 7));
@@ -161,8 +172,8 @@ function Calendar({ content, height }: { content: Content; height: number }) {
         <Svg viewBox={`0 0 ${CAL} ${weeks * (h + gap)}`} style={{ position: "absolute", left: 0, top: 0, width: px(CAL), height: px(weeks * (h + gap)) }}>
           <Defs>
             <LinearGradient id="day" gradientUnits="userSpaceOnUse" x1={0} y1={top(hot)} x2={0} y2={top(hot) + h}>
-              {[heat[2], heat[3], heat[5], heat[6], heat[8]].map((color, i) => (
-                <Stop key={i} offset={i / 4} stopColor={color ?? c.ink} />
+              {hotStops.map((color, i) => (
+                <Stop key={i} offset={i / (hotStops.length - 1)} stopColor={color} />
               ))}
             </LinearGradient>
           </Defs>
@@ -170,7 +181,7 @@ function Calendar({ content, height }: { content: Content; height: number }) {
             const iso = addDays(monday, Math.floor(i / 5) * 7 + (i % 5));
             const inLast = last && dated.length > 1 && iso >= last.startIso && iso <= last.endIso;
             const working = dated.some((x) => iso >= x.startIso && iso <= x.endIso);
-            return <Rect key={iso} x={(i % 5) * (w + gap)} y={Math.floor(i / 5) * (h + gap)} width={w} height={h} rx={Math.min(6, h / 5)} fill={iso === hot ? "url(#day)" : inLast ? c.ink : working ? c.raised : c.surface} />;
+            return <Rect key={iso} x={(i % 5) * (w + gap)} y={Math.floor(i / 5) * (h + gap)} width={w} height={h} rx={Math.min(6, h / 5)} fill={iso === hot ? "url(#day)" : inLast ? litFill : working ? c.raised : c.surface} />;
           })}
         </Svg>
         {Array.from({ length: weeks * 5 }, (_, i) => {
@@ -210,7 +221,8 @@ function Calendar({ content, height }: { content: Content; height: number }) {
   );
 }
 
-function Dates({ p }: { p: ProposalPdf }) {
+function Dates({ p }: { p: Drawn }) {
+  const { s } = kits[p.look];
   const { startIso, endIso } = span(p.content);
   if (!startIso || !endIso) return null;
   const weeks = Math.max(1, Math.round((daysBetween(startIso, endIso) + 1) / 7));
@@ -221,13 +233,14 @@ function Dates({ p }: { p: ProposalPdf }) {
         {words[weeks] ?? weeks} {weeks === 1 ? "week" : "weeks"}, from {longDay(startIso)}.
       </Text>
       <View style={{ marginTop: px(40) }}>
-        <Calendar content={p.content} height={680} />
+        <Calendar look={p.look} content={p.content} height={680} />
       </View>
     </Sheet>
   );
 }
 
-function Needs({ p }: { p: ProposalPdf }) {
+function Needs({ p }: { p: Drawn }) {
+  const { c, s } = kits[p.look];
   const { needs, needsNote, revisions, afterLaunch } = p.content;
   const left = notIncludedItems(p.content);
   const terms = [
@@ -276,7 +289,8 @@ function Needs({ p }: { p: ProposalPdf }) {
 }
 
 /** The bars of the price page: a hundred stripes shared out as the payments are, the first in heat. */
-function PaymentBand({ shares }: { shares: number[] }) {
+function PaymentBand({ look, shares }: { look: PdfLook; shares: number[] }) {
+  const { c, first: stripes } = kits[look];
   const step = 8.36;
   const count = Math.floor(794 / step) + 1;
   const first = ((shares[0] ?? 0) / 100) * 794;
@@ -284,8 +298,8 @@ function PaymentBand({ shares }: { shares: number[] }) {
     <Svg viewBox="0 0 794 176" style={{ width: px(794), height: px(176) }}>
       {Array.from({ length: count }, (_, i) => {
         const x = i * step;
-        const at = Math.min(1, x / Math.max(1, first)) * (heat.length - 1);
-        return <Rect key={i} x={x} y={0} width={4} height={176} fill={x < first - 2 ? mix(heat[Math.floor(at)] ?? c.ink, heat[Math.ceil(at)] ?? c.ink, at % 1) : c.ink4} />;
+        const at = Math.min(1, x / Math.max(1, first)) * (stripes.length - 1);
+        return <Rect key={i} x={x} y={0} width={4} height={176} fill={x < first - 2 ? mix(stripes[Math.floor(at)] ?? c.ink, stripes[Math.ceil(at)] ?? c.ink, at % 1) : c.ink4} />;
       })}
     </Svg>
   );
@@ -295,7 +309,8 @@ function mix(a: string, b: string, t: number): string {
   return `#${[0, 1, 2].map((i) => Math.round(part(a, i) + (part(b, i) - part(a, i)) * t).toString(16).padStart(2, "0")).join("")}`;
 }
 
-function Price({ p }: { p: ProposalPdf }) {
+function Price({ p }: { p: Drawn }) {
+  const { c, s } = kits[p.look];
   const { content, signed } = p;
   const monthlyOnly = signed?.plan === "monthly" ? content.monthly : null;
   const price = formatRupees(monthlyOnly ? monthlyOnly.pricePaise : total(content));
@@ -314,7 +329,7 @@ function Price({ p }: { p: ProposalPdf }) {
       </Text>
       {!monthlyOnly && (
         <View style={{ marginTop: px(48), marginHorizontal: px(-40) }}>
-          <PaymentBand shares={content.payments.map((x) => x.share)} />
+          <PaymentBand look={p.look} shares={content.payments.map((x) => x.share)} />
         </View>
       )}
       {!monthlyOnly &&
@@ -371,7 +386,8 @@ function Price({ p }: { p: ProposalPdf }) {
   );
 }
 
-function SignOff({ p }: { p: ProposalPdf }) {
+function SignOff({ p }: { p: Drawn }) {
+  const { c, s } = kits[p.look];
   const { content, signed } = p;
   const { startIso } = span(content);
   const first = paymentAmounts(content)[0] ?? 0;
@@ -437,14 +453,15 @@ function SignOff({ p }: { p: ProposalPdf }) {
         <Text style={[s.md, s.g]} render={({ pageNumber }) => String(pageNumber)} />
       </View>
       <View style={{ position: "absolute", left: 0, top: px(957 - 112) }}>
-        <Wordmark width={714} opacity={0.77} />
+        <Wordmark look={p.look} width={714} opacity={0.77} />
       </View>
     </Sheet>
   );
 }
 
-/** The whole proposal: the cover, what they get, the dates, what we need and the terms, the price, and signing it. */
-export function ProposalDocument(p: ProposalPdf) {
+/** The whole proposal, in the noir style or black on white for a printer: the cover, what they get, the dates, what we need and the terms, the price, and signing it. */
+export function ProposalDocument(facts: ProposalPdf, look: PdfLook = "colour") {
+  const p: Drawn = { ...facts, look };
   return (
     <Document title={`${p.number}, ${p.content.title}`} author="Blank" subject={`Proposal for ${p.clientName}`} language="en-IN">
       <Cover p={p} />

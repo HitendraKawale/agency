@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 import { renderToBuffer } from "@react-pdf/renderer";
 import type { PortalProject, PortalProposal } from "@/lib/db/portal";
 import { ProposalDocument } from "@/lib/platform/pdf/proposal-document";
-import { starter, type Content } from "./content";
+import { pdfAsk, pdfName, starter, type Content } from "./content";
 import type { Signed } from "./load";
 import { proposalPdf } from "./pdf";
 
@@ -62,6 +62,19 @@ const pages = async (p: PortalProject) => {
 };
 
 describe("a proposal's PDF", () => {
+  test("is colour and shown unless the address asks for black and white, or to save it", async () => {
+    assert.deepEqual(pdfAsk(new URLSearchParams("version=2")), { look: "colour", save: false });
+    assert.deepEqual(pdfAsk(new URLSearchParams("look=bw&save")), { look: "bw", save: true });
+    assert.deepEqual(pdfAsk(new URLSearchParams("look=pink")), { look: "colour", save: false });
+    assert.equal(pdfName("LC-02", 3, { look: "bw", save: true }), 'attachment; filename="LC-02-v3-bw.pdf"');
+    // the same pages either way
+    const f = facts(project({ signed: signature }));
+    if (!f) throw new Error("nothing to draw");
+    const [colour, bw] = await Promise.all((["colour", "bw"] as const).map((look) => renderToBuffer(ProposalDocument(f, look))));
+    const count = (b: Buffer | undefined) => b?.toString("latin1").match(/\/Type \/Pages[\s\S]*?\/Count (\d+)/)?.[1];
+    assert.equal(count(bw), count(colour));
+  });
+
   test("is the newest version unless one is asked for, and nothing when there is no such version", () => {
     assert.equal(facts(project())?.version, 2);
     assert.equal(facts(project(), "1")?.version, 1);
