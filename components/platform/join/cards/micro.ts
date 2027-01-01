@@ -89,6 +89,7 @@ const RATINGS: Record<PassStyle, readonly [string, string, string]> = {
   rain: ["GRAVITY: 9.81 M/S²", "DITHER: 8 X 8", "KEEP UPRIGHT"],
   sign: ["INPUT: 230V~ 50HZ", "POWER: 12W LED", "USE AFTER DARK"],
   bunker: ["WALLS: GLASS BLOCK", "LIGHT: RED", "OPEN ALL NIGHT"],
+  sf: ["SPAN: 1280 M", "COLOUR: INTL ORANGE", "FOG: LIKELY"],
 };
 
 const pitch = 1;
@@ -135,15 +136,16 @@ function union(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
   c.restore();
 }
 
-/** Each card's stripes, top to bottom. The Adam back prints every colour but red as grey (badge.ts), so it is given greys. */
+/** Each card's stripes, top to bottom. */
 const grey = ["#3a3a3a", "#5a5a5a", "#7d7d7d", "#a4a4a4", "#cfcfcf"];
 const STRIPES: Record<PassStyle, readonly string[]> = {
   black: grey,
-  adam: grey,
+  adam: ["#4454c4", "#2fb2f4", "#5ef56f", "#fba636", "#d23105"],
   car: ["#2b75dd", "#8bbccd", "#e8ce76", "#f39e51", "#db3d25"],
   rain: ["#5c1800", "#8f2600", "#c23300", "#e63c00", "#ff4300"],
   sign: ["rgba(255,255,255,.18)", "rgba(255,255,255,.34)", "rgba(255,255,255,.52)", "rgba(255,255,255,.74)", "#fff"],
   bunker: ["#F4D9B8", "#e8a07c", "#ff6a3d", "#ff2a12", "#b81400"],
+  sf: ["#12568f", "#3b97c4", "#fff1e2", "#ffb27a", "#f2502a"],
 };
 
 /** A day as 30.12.2026, India time. */

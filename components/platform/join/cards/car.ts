@@ -7,6 +7,7 @@
 import { PASS } from "@/lib/crew/pass";
 import type { Words } from "./front";
 import { bitmap, pause, RAMP, type Art, type Kit } from "./gl";
+import { nameLines } from "./words";
 
 const W = PASS.width;
 
@@ -14,19 +15,6 @@ const W = PASS.width;
 
 const EDGE = 18;
 const LAST = 380; // baseline of the name's last line; a large name sits higher, so a y or g clears the line below
-
-/** One line for one word; otherwise the two lines that come out most even, so neither is longer than it must be. */
-export function nameLines(name: string): string[] {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  let best = [words.join(" ")];
-  let least = Infinity;
-  for (let i = 1; i < words.length; i++) {
-    const pair = [words.slice(0, i).join(" "), words.slice(i).join(" ")];
-    const longest = Math.max(...pair.map((l) => l.length));
-    if (longest < least) [best, least] = [pair, longest];
-  }
-  return best;
-}
 
 export function carWords(ctx: CanvasRenderingContext2D, d: Words, font: string) {
   ctx.textBaseline = "alphabetic";
