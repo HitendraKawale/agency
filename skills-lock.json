@@ -85,8 +85,8 @@
       "sourceType": "github"
     },
     "better-motion": {
-      "commit": "0a657eaee0c43cbc6ec32ccb92abe9a946c972a6",
-      "computedHash": "de38d38bc135d7b8a7a6ad3e146152e140a58954e7a1f50a39af63a95a382ce2",
+      "commit": "e52d6b0e8a73d7ada534e7db0130e9b2a3c4256c",
+      "computedHash": "0054b4a6ba14cf7b8827d1e8fb8330e9627621e1e4990b70c3e132dd70bbde75",
       "skillPath": "skills/better-motion/SKILL.md",
       "source": "jakubkrehel/skills",
       "sourceType": "github"
