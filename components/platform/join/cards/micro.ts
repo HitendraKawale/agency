@@ -90,6 +90,7 @@ const RATINGS: Record<PassStyle, readonly [string, string, string]> = {
   sign: ["INPUT: 230V~ 50HZ", "POWER: 12W LED", "USE AFTER DARK"],
   bunker: ["WALLS: GLASS BLOCK", "LIGHT: RED", "OPEN ALL NIGHT"],
   sf: ["SPAN: 1280 M", "COLOUR: INTL ORANGE", "FOG: LIKELY"],
+  mclovin: ["VALID IN: HAWAII", "AGE: 25", "ONE NAME ONLY"],
 };
 
 const pitch = 1;
@@ -146,6 +147,7 @@ const STRIPES: Record<PassStyle, readonly string[]> = {
   sign: ["rgba(255,255,255,.18)", "rgba(255,255,255,.34)", "rgba(255,255,255,.52)", "rgba(255,255,255,.74)", "#fff"],
   bunker: ["#F4D9B8", "#e8a07c", "#ff6a3d", "#ff2a12", "#b81400"],
   sf: ["#12568f", "#3b97c4", "#fff1e2", "#ffb27a", "#f2502a"],
+  mclovin: ["#f58963", "#e7c04b", "#3db06f", "#169dcc", "#5051a1"],
 };
 
 /** A day as 30.12.2026, India time. */

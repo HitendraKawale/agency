@@ -820,7 +820,7 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
   const printed = { front: "", back: "" };
   const print = async (f: BadgeFace) => {
     const mine = ++job;
-    const next = await ready(f.style);
+    const [next] = await Promise.all([ready(f.style), readyWords(f.style)]);
     const still = next ? null : await stillOf(f.style, 1).catch(() => null);
     if (mine !== job || !alive) return;
     const words = { name: f.name, title: f.title ?? "", city: f.city ?? "", unnamed: f.unnamed ?? "Your name" };

@@ -39,3 +39,12 @@ wordmark and have no other source.
 
 In both models the original lettering is replaced by the BLANK wordmark when the scene loads. `rain-*.webp`, `sign-*.webp` and
 `bunker-*.webp` are stills of the scenes as the cards frame them, rendered by the cards' own scene code.
+
+## The licence on the McLovin card
+
+`mclovin-photo.webp` is cut from a picture of the prop driving licence in **Superbad** (2007, Columbia Pictures) and shows the
+actor Christopher Mintz-Plasse. We hold **no licence for it**, neither for the film still nor for the use of his face, so
+**decide whether this file may ship before it goes to production**. Everything else on the card is drawn in code
+(`components/platform/join/cards/mclovin.ts`). `mclovin-bare.webp` and `mclovin.webp` are stills of the finished picture.
+
+`signature.woff2` is the Latin part of **Mrs Saint Delafield** from Google Fonts, under the SIL Open Font License 1.1.
