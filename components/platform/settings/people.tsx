@@ -2,12 +2,13 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import { useRouter } from "next/navigation";
-import { useOptimistic, useRef, useState, useTransition } from "react";
+import { useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { removePersonAction, resetSignInAction, revokeAction, setAccessAction, signOutPersonAction } from "@/app/(platform)/admin/settings/actions";
 import { Button } from "@/components/platform/button";
 import { pfPortal } from "@/components/platform/fonts";
 import { Icon } from "@/components/platform/icon";
 import { PassFace } from "@/components/platform/join/pass";
+import { useRowMotion } from "@/components/platform/pipeline/use-list-motion";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { toast } from "@/components/platform/toast";
 import { useKey } from "@/components/platform/use-key";
@@ -46,6 +47,8 @@ export function People({ members, invites: served, live, me, admin, inviting, no
   const button = useRef<HTMLButtonElement>(null);
   const [, start] = useTransition();
   const [invites, drop] = useOptimistic(served, (list, id: number) => list.filter((i) => i.id !== id));
+  const list = useRef<HTMLDivElement>(null);
+  useRowMotion(list, useMemo(() => [...members, ...invites], [members, invites]), "crew");
   // Cmd K can ask for the invite while this page is already open
   const [asked, setAsked] = useState(inviting);
   if (asked !== inviting) {
@@ -79,8 +82,8 @@ export function People({ members, invites: served, live, me, admin, inviting, no
         )}
       </SettingsHead>
       <div className="pf-scroll">
-        <div className="pf-set pf-crew">
-          <section aria-labelledby="crew-heading">
+        <div className="pf-set pf-crew" ref={list}>
+          <section data-group-key="crew" aria-labelledby="crew-heading">
             <h2 id="crew-heading">
               Crew <span>{members.length}</span>
             </h2>
@@ -91,13 +94,13 @@ export function People({ members, invites: served, live, me, admin, inviting, no
             </div>
           </section>
           {invites.length > 0 && (
-            <section aria-labelledby="invited-heading">
+            <section data-group-key="invited" aria-labelledby="invited-heading">
               <h2 id="invited-heading">
                 Invited <span>{invites.length}</span>
               </h2>
               <div className="pf-set-group">
                 {invites.map((i) => (
-                  <div key={i.id} className="pf-invited">
+                  <div key={i.id} data-row-id={`invite-${i.id}`} className="pf-invited">
                     <StatusGlyph state={i.claimedEmail ? "waiting" : "request"} />
                     <div>
                       <strong>{i.claimedName ?? i.title ?? "Someone new"}</strong>
@@ -163,7 +166,7 @@ function Person({ m, nowIso, open, onOpen, manage, you }: { m: Member; nowIso: s
     </>
   );
   return (
-    <div className="pf-person" data-open={open}>
+    <div className="pf-person" data-row-id={m.id} data-open={open}>
       <button type="button" className="pf-person-row" aria-expanded={open} aria-controls={`person-${m.id}`} onClick={onOpen}>
         {row}
         <span className="pf-person-turn">

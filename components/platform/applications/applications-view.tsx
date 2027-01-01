@@ -8,6 +8,7 @@ import { FormDialog } from "@/components/platform/form-dialog";
 import { Icon } from "@/components/platform/icon";
 import { MorphSheet } from "@/components/platform/morph-sheet";
 import { OwnerPicker } from "@/components/platform/pipeline/owner-picker";
+import { useRowMotion } from "@/components/platform/pipeline/use-list-motion";
 import { Avatar, StateNotice } from "@/components/platform/primitives";
 import { SidePanel } from "@/components/platform/side-panel";
 import { MorphGlyph, StatusGlyph } from "@/components/platform/status-glyph";
@@ -69,6 +70,7 @@ export function ApplicationsView({ data, view, me }: { data: ApplicationsData; v
   const composer = useRef<HTMLTextAreaElement>(null);
   const focused = order.find((a) => a.id === focusId);
 
+  useRowMotion(scroller, order, view);
   useEffect(() => {
     if (focusId) scroller.current?.querySelector(`[data-row-id="${focusId}"]`)?.scrollIntoView({ block: "nearest" });
   }, [focusId]);
@@ -264,7 +266,7 @@ export function ApplicationsView({ data, view, me }: { data: ApplicationsData; v
             <p className="pf-empty">None of them are yours.</p>
           ) : (
             groups.map((g) => (
-              <div key={g.step} role="group" aria-label={stepLabel[g.step]}>
+              <div key={g.step} data-group-key={g.step} role="group" aria-label={stepLabel[g.step]}>
                 <div className="gh" data-pf="GroupHeader">
                   <span className="ghg">
                     <StatusGlyph state={stepGlyph[g.step]} />

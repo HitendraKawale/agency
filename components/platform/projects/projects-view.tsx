@@ -26,9 +26,6 @@ import { None, Panel } from "./panel";
 import { usePick } from "./project-shell";
 import { StatusMenu } from "./status-menu";
 
-/** Nothing here changes by itself: every change on this page is one just made on it. */
-const ours = () => true;
-
 /** Every project: search, whose move it is, and one row each that says what it is, what last happened and where it stands. */
 export function ProjectsView({ data, deleted, invoices, view }: { data: PipelineData; /** what the crew deleted, out of every other list */ deleted: PipelineRow[]; invoices: InvoiceRecord[]; view: ViewId | "deleted" }) {
   const { crew, todayIso, live } = data;
@@ -60,7 +57,7 @@ export function ProjectsView({ data, deleted, invoices, view }: { data: Pipeline
 
   // a search or another view is a different list; anything else that changes it travels
   const shape = `${view} ${words}`;
-  useRowMotion(list, rows, shape, ours);
+  useRowMotion(list, rows, shape);
 
   const go = (to: number) => {
     const i = Math.max(0, Math.min(rows.length - 1, to));
