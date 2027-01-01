@@ -45,6 +45,8 @@ export const table = {
   peek: 340,
   /** a row moves to its new group: `spring.surface` */
   travel: 340,
+  /** a row that arrives among others waits this long, until the ones making room are off its place */
+  makeRoom: 120,
   /** X or click: the row's tone fades in; the bulk bar rises */
   select: 80,
   /** a property changes: applied at once, the glyph morphs; a server failure rolls it back with a toast */
