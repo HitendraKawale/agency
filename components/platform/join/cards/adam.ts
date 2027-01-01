@@ -1,17 +1,17 @@
-// The Adam card: the rare one. Every other card is black with our colours held in; this one is all colour with BLANK printed on
-// it in black. The picture is the two hands of the poster (public/reel/poster-gods-image.webp), and the gap between their
-// fingers is what the name closes: before there is one they are apart and pale, as it is typed the heat runs down both arms
-// and they reach, and when it is whole they almost touch, and breathe.
+// The Adam card: the two hands of the Creation as a depth camera sees them, near in red and far in violet, and the gap between
+// their fingers, which the name closes. Before there is a name they are far off and apart; as it is typed they come forward out
+// of the dark, the nearest parts first, and reach, and when it is whole they almost touch, and breathe.
 //
-// adam.webp is the hands as clay, a row each (Adam's above, God's below): shading on the left, silhouette on the right. The
-// model is coarse, so its mesh was subdivided three times (Loop) first and the outline is round. The shading is
-// smoothed inside it and the file is lossless: the colours below are steep, and show every ripple. The colour is made here.
+// adam.webp is the hands as depth, a row each (Adam's above, God's below): how near each point is on the left, the silhouette on
+// the right. The depth was read from a clay render of the model by Apple's Depth Pro 2 (public/platform/pass/CREDITS.md), and is
+// drawn in the map that model is always shown in, Turbo. It is real depth, so the hands also shift against themselves as the
+// card turns. The file is lossless: the colours are steep, and would show every ripple.
 //
 // Hands: "The Creation of Adam" by Loic Norgeot, CC BY 4.0,
 // https://sketchfab.com/3d-models/the-creation-of-adam-4d1727c7b83e4e6284bbadb63dbb537e
 import { PASS } from "@/lib/crew/pass";
 import type { Words } from "./front";
-import { bitmap, pause, RAMP, type Art, type Kit } from "./gl";
+import { bitmap, pause, type Art, type Kit } from "./gl";
 import { printMark, printName } from "./words";
 
 const { width: W, height: H } = PASS;
@@ -20,7 +20,7 @@ const { width: W, height: H } = PASS;
 const BOX = { w: 760, h: 380, pad: 228 } as const; // a hand's cell in the sheet and the room its glow gets round it, in its own units
 const SCALE = 0.385; // card units in one of those
 const TIPS = [[717, 233], [16, 57]] as const; // the end of each index finger, in its cell
-const GAP = { x: 150, y: 230, apart: 44, near: 6.5, breath: 1.1 } as const; // the middle of the gap, and how wide it is
+const GAP = { x: 150, y: 232, apart: 46, near: 7, breath: 1.1 } as const; // the middle of the gap, and how wide it is
 const TURN = { adam: [-0.2, -0.36], god: [-0.24, -0.175] } as const; // how each hand leans: apart, then reaching
 
 const HANDS = `#version 300 es
@@ -36,57 +36,45 @@ void main(){ vec2 box = vec2(${BOX.w}., ${BOX.h}.), q = (uv * (box + ${BOX.pad *
 const PICTURE = `#version 300 es
 precision highp float;
 uniform sampler2D S, B1, B2, B3, B4; uniform float reach, t, tilt; uniform vec4 tips; uniform vec2 turn; in vec2 uv; out vec4 o;
-${RAMP}
 const vec2 BOX = vec2(${BOX.w}., ${BOX.h}.);
 const float PAD = ${BOX.pad}.;
-// one hand at p: r its shading, g its silhouette, b how deep inside it, a the glow round it
-struct Hand { float shade, on, rim, deep, glow, along; };
+// Turbo, far to near: Anton Mikhailov's polynomial for it (Google, Apache 2.0)
+vec3 turbo(float x){ x = clamp(x, 0., 1.);
+  vec4 v4 = vec4(1., x, x * x, x * x * x); vec2 v2 = v4.zw * v4.z;
+  return clamp(vec3(
+    dot(v4, vec4(.13572138, 4.61539260, -42.66032258, 132.13108234)) + dot(v2, vec2(-152.94239396, 59.28637943)),
+    dot(v4, vec4(.09140261, 2.19418839, 4.84296658, -14.18503333)) + dot(v2, vec2(4.27729857, 2.82956604)),
+    dot(v4, vec4(.10667330, 12.64194608, -60.58204836, 110.36276771)) + dot(v2, vec2(-89.90310912, 27.34824973))), 0., 1.); }
+// one hand at p: how near its surface is there, its silhouette, and the room round it
+struct Hand { float near, on, round_; };
 Hand hand(vec2 p, vec2 tip, float turned, vec2 end, bool god){
   float c = cos(turned), s = sin(turned);
   vec2 d = (p - tip) / ${SCALE}, q = vec2(c * d.x + s * d.y, -s * d.x + c * d.y) + end;
-  vec2 u = q / BOX, w = (q + PAD) / (BOX + 2. * PAD);
-  vec4 sharp = texture(S, u); vec2 a = god ? sharp.ba : sharp.rg;
+  // what is near moves further across than what is far as the card turns
+  vec2 slide = vec2(c, -s) * tilt * 46.;
+  vec2 u0 = q / BOX; vec4 first = texture(S, clamp(u0, 0., 1.));
+  vec2 u = (q - slide * ((god ? first.b : first.r) - .5)) / BOX;
+  vec4 m = texture(S, u); vec2 a = god ? m.ba : m.rg;
   a.y *= step(0., u.x) * step(u.x, 1.) * step(0., u.y) * step(u.y, 1.);
-  vec4 b1 = texture(B1, w), b2 = texture(B2, w), b3 = texture(B3, w), b4 = texture(B4, w);
-  float along = length(d) * ${SCALE};
-  if (god) return Hand(a.x, a.y, b1.a, b2.a, mix(b3.a, b4.a, .4), along);
-  return Hand(a.x, a.y, b1.g, b2.g, mix(b3.g, b4.g, .4), along); }
+  vec2 w = (q + PAD) / (BOX + 2. * PAD);
+  vec4 b3 = texture(B3, w), b4 = texture(B4, w);
+  return Hand(a.x, a.y, god ? mix(b3.a, b4.a, .6) : mix(b3.g, b4.g, .6)); }
 void main(){
   vec2 p = vec2(uv.x * ${W}., (1. - uv.y) * ${H}.);
   Hand A = hand(p, tips.xy, turn.x, vec2(${TIPS[0].join(".,")}.), false), G = hand(p, tips.zw, turn.y, vec2(${TIPS[1].join(".,")}.), true);
-  // foil: turning the card slides its colours along
-  float foil = tilt * .24;
-  float y = p.y / ${H}. + .07 * sin(p.x / 95. + t * .23) + .05 * (p.x / ${W}. - .5) + foil * .9;
-
-  // the ground: soft blue, mint, and violet at the foot. Always light enough for black print
-  vec3 blue = vec3(.50, .70, .955), mint = vec3(.56, .87, .74), violet = vec3(.66, .58, .87);
-  vec3 ground = mix(blue, mint, smoothstep(.16, .52, y));
-  ground = mix(ground, violet, smoothstep(.62, .98, y));
-  vec3 quiet = mix(vec3(.72, .79, .885), vec3(.70, .73, .84), smoothstep(.1, 1., y));
-
-  // the heat comes down each arm to the fingertip; it takes the lit side first
-  float front = mix(178., -30., reach);
-  float hotA = smoothstep(front - 9., front + 9., A.along + 46. * (A.shade - .45)), hotG = smoothstep(front - 9., front + 9., G.along + 46. * (G.shade - .45));
-  float warmA = smoothstep(front - 34., front + 34., A.along), warmG = smoothstep(front - 34., front + 34., G.along);
-  vec3 col = mix(quiet, ground, smoothstep(0., .75, reach));
-
-  // round the hands the air is hot: red against the skin, yellow further out
-  float gA = A.glow * warmA, gG = G.glow * warmG, glow = 1. - (1. - gA) * (1. - gG);
-  float breath = sin(t * .8);
-  float near = length((p - vec2(${GAP.x}., ${GAP.y}.)) * vec2(1., 1.15));
-  // the gap itself is light, not red: that is where the picture is empty
-  float spark = smoothstep(.6, 1., reach) * exp(-near * near / (560. + 90. * breath));
-  float value = mix(mix(.58, .82, smoothstep(.2, .62, glow + .025 * breath)), .61, smoothstep(.1, .8, spark));
-  col = mix(col, ramp(value + foil * .15), max(smoothstep(.02, .42, glow), spark) * .97);
-
-  // the hands: red and blue where the light falls, through mint to yellow in the shade
-  float flowA = .035 * sin(A.along / 26. + t * .8), flowG = .035 * sin(G.along / 26. + t * .8);
+  // the far field, and the ground coming up towards you at the foot
+  float y = p.y / ${H}.;
+  float far = .004 + .125 * smoothstep(.56, 1.06, y + .02 * sin(p.x / 70. + t * .25));
+  // the air round the hands is a little nearer than the dark behind them
+  far += (.075 * max(A.round_, G.round_)) * smoothstep(0., .7, reach);
+  vec3 col = turbo(far);
   for (int i = 0; i < 2; i++) {
-    Hand h; float hot, flow; if (i == 0) { h = G; hot = hotG; flow = flowG; } else { h = A; hot = hotA; flow = flowA; }
-    float dark = 1. - smoothstep(.17, .74, h.shade);
-    float v = -.075 + .40 * dark + .16 * smoothstep(.55, 1., h.deep) - .05 * smoothstep(.9, .5, h.rim) * (1. - dark) + flow + foil;
-    vec3 lit = ramp(v), cold = mix(vec3(.36, .52, .80), vec3(.80, .87, .95), smoothstep(-.1, 1., 1. - dark) * .55 + .45 * smoothstep(.5, 1., h.rim) * dark);
-    col = mix(col, mix(cold, lit, hot), h.on);
+    Hand h; if (i == 0) h = G; else h = A;
+    // each comes forward, its nearest parts first, and then drifts a breath nearer and further
+    float come = smoothstep(0., 1., reach * 1.7 - (1. - h.near) * .7);
+    float breath = .018 * sin(t * .8 + float(i) * .9);
+    float value = mix(.07 + .09 * h.near, .30 + .655 * pow(h.near, .92) + breath, come);
+    col = mix(col, turbo(value), smoothstep(.2, .8, h.on));
   }
   // still, so it never shimmers: it only keeps slow fades from stepping
   col += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.;
@@ -161,9 +149,9 @@ export async function adamArt(k: Kit, hands: string): Promise<Art | null> {
   };
 }
 
-/* ---- the print: black, over everything ---- */
+/* ---- the print ---- */
 
 export function adamWords(c: CanvasRenderingContext2D, d: Words, font: string) {
-  printName(c, d, font, { name: "#000", role: "#000", unnamed: 0.34 });
-  printMark(c, "#000");
+  printName(c, d, font, { name: "#fff", role: "#fff" });
+  printMark(c, "#fff");
 }

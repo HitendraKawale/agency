@@ -34,7 +34,7 @@ const ASSETS = "/platform/pass/scenes";
 const CAMERA_POSITION = new THREE.Vector3(0.7507294368005816, -2, 8.688852630592953);
 const CAMERA_TARGET = new THREE.Vector3(0.1, 0.55, 0);
 /** The card's framing: a little wider than the scene's 10 degrees, the building moved right so the whole sign is in front. */
-const FRAME = { fov: 15, shift: [-0.32, 0.02] as const };
+const FRAME = { fov: 15, shift: [-0.32, -0.075] as const };
 const DURATION = 0.8 / ((1 + Math.sqrt(5)) / 2);
 const FULL_ROTATION = DURATION * 80;
 const AUTO_MOVE_MS = 2500;

@@ -1,5 +1,5 @@
 // The front of a crew card, whichever one it is: a picture (black.ts, car.ts, adam.ts, and the scene cards rain.ts, sign.ts,
-// bunker.ts, which copy a running scene in), drawn by the graphics card, with the
+// bunker.ts, sf.ts, which copy a running scene in), drawn by the graphics card, with the
 // words printed over it. The 3D badge draws the picture itself, every frame (badge.ts). `drawStill` is the same card at rest,
 // for Settings, the picker and wherever there is no badge.
 import { PASS, sceneStyles, type PassStyle } from "@/lib/crew/pass";
@@ -112,8 +112,7 @@ export async function drawStill(into: HTMLCanvasElement, d: Front, stale: () => 
   const b = bench.getContext("2d");
   if (!b) return;
   b.setTransform(1, 0, 0, 1, 0, 0);
-  // the Adam card is printed in black, so with no picture at all it still needs something light behind it
-  b.fillStyle = d.style === "adam" ? "#8fb6e6" : PASS.ground;
+  b.fillStyle = PASS.ground;
   b.fillRect(0, 0, FRONT.width, FRONT.height);
   const under = develop?.(d.fill) ?? still;
   if (under) b.drawImage(under, 0, 0, FRONT.width, FRONT.height);

@@ -1,8 +1,9 @@
 // The cards a crew member can pick, and what is true of all of them. What each looks like is in
 // components/platform/join/cards: Black (our mark raised out of a black card), Adam (the two hands
-// of the Creation, all colour, with BLANK printed over them in black), Car (the homepage's car, heating up under your name),
-// and three of our lab scenes running live in the card: Rain (Glyph Rain's dithered letters piling up), Sign (the Neon Sign
-// Scene's lightbox in a dark room) and Bunker (the Bunker Scene's building with red light through it).
+// of the Creation in depth camera colours, over BLANK in white), Car (the homepage's car, heating up under your name),
+// three of our lab scenes running live in the card: Rain (Glyph Rain's dithered letters piling up), Sign (the Neon Sign
+// Scene's lightbox in a dark room) and Bunker (the Bunker Scene's building with red light through it), and SF (the Golden Gate Bridge,
+// painted, which the name builds).
 
 /** The card, in its own units. */
 export const PASS = { width: 300, height: 424, ground: "#070707" } as const;
