@@ -9,6 +9,7 @@ import { carArt, carWords } from "./car";
 import { kit, type Art } from "./gl";
 import { bunkerArt, bunkerWords } from "./bunker";
 import { rainArt, rainWords } from "./rain";
+import { sfArt, sfWords } from "./sf";
 import { signArt, signWords } from "./sign";
 
 export type Words = {
@@ -44,14 +45,14 @@ function picture(file: string) {
   return p;
 }
 /** Each card settled without its words, before its name and with it: a finished card at rest is only a picture. */
-const stills: Record<PassStyle, readonly [string, string]> = { black: ["black", "black"], car: ["car-dark", "car-hot"], adam: ["adam-cold", "adam-hot"], rain: ["rain-empty", "rain-full"], sign: ["sign-dark", "sign-lit"], bunker: ["bunker-dark", "bunker-lit"] };
+const stills: Record<PassStyle, readonly [string, string]> = { black: ["black", "black"], car: ["car-dark", "car-hot"], adam: ["adam-cold", "adam-hot"], rain: ["rain-empty", "rain-full"], sign: ["sign-dark", "sign-lit"], bunker: ["bunker-dark", "bunker-lit"], sf: ["sf-water", "sf-bridge"] };
 export const stillOf = (style: PassStyle, fill: number) => picture(stills[style][fill >= 0.5 ? 1 : 0]);
 
 /** The picture of a card in a WebGL2 context, or null where it can't be made. `after` as in gl.ts. */
 export async function makeArt(gl: WebGL2RenderingContext, style: PassStyle, after?: () => void): Promise<Art | null> {
   const k = kit(gl, after);
   try {
-    const made = { black: () => blackArt(k), car: () => carArt(k, at("car")), adam: () => adamArt(k, at("adam")), rain: () => rainArt(k), sign: () => signArt(k), bunker: () => bunkerArt(k) };
+    const made = { black: () => blackArt(k), car: () => carArt(k, at("car")), adam: () => adamArt(k, at("adam")), rain: () => rainArt(k), sign: () => signArt(k), bunker: () => bunkerArt(k), sf: () => sfArt(k) };
     const art = await made[style]();
     if (!art) k.dispose();
     return art;
@@ -65,7 +66,7 @@ export async function makeArt(gl: WebGL2RenderingContext, style: PassStyle, afte
 export const family = () => getComputedStyle(document.documentElement).getPropertyValue("--font-geist") || "sans-serif";
 export const readyWords = () => Promise.all([500, 600].map((w) => document.fonts.load(`${w} 40px ${family()}`).catch(() => null)));
 
-const words = { black: blackWords, car: carWords, adam: adamWords, rain: rainWords, sign: signWords, bunker: bunkerWords };
+const words = { black: blackWords, car: carWords, adam: adamWords, rain: rainWords, sign: signWords, bunker: bunkerWords, sf: sfWords };
 /** The words alone, on nothing, over the whole of a canvas as big as FRONT. */
 export function drawWords(c: CanvasRenderingContext2D, style: PassStyle, d: Words) {
   c.setTransform(FRONT.width / PASS.width, 0, 0, FRONT.height / PASS.height, 0, 0);

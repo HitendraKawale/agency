@@ -30,9 +30,11 @@ type Ink = {
   unnamed?: number;
   /** the role under the name, or along the foot with the city at the other margin */
   roleAt?: "name" | "foot";
+  /** the name ends at the foot, where the picture needs the top */
+  at?: "top" | "foot";
 };
 
-export function printName(c: CanvasRenderingContext2D, d: Words, font: string, { name, role, unnamed = 0.3, roleAt = "name" }: Ink) {
+export function printName(c: CanvasRenderingContext2D, d: Words, font: string, { name, role, unnamed = 0.3, roleAt = "name", at = "top" }: Ink) {
   c.textBaseline = "alphabetic";
   c.textAlign = "left";
   const lines = nameLines(d.name.trim() || d.unnamed);
@@ -51,8 +53,9 @@ export function printName(c: CanvasRenderingContext2D, d: Words, font: string, {
   set(600, size, TRACK);
   c.fillStyle = name;
   c.globalAlpha = d.name.trim() ? 1 : unnamed;
-  const first = TOP + size * 0.71;
-  const last = first + (lines.length - 1) * size * 0.95;
+  const tall = (lines.length - 1) * size * 0.95;
+  const first = at === "top" ? TOP + size * 0.71 : PASS.height - EDGE - 27 - tall;
+  const last = first + tall;
   lines.forEach((l, i) => c.fillText(l, EDGE - ink(l).left, first + i * size * 0.95));
   c.globalAlpha = 1;
   set(500, 15, -0.013);

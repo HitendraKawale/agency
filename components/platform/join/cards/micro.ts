@@ -89,6 +89,7 @@ const RATINGS: Record<PassStyle, readonly [string, string, string]> = {
   rain: ["GRAVITY: 9.81 M/S²", "DITHER: 8 X 8", "KEEP UPRIGHT"],
   sign: ["INPUT: 230V~ 50HZ", "POWER: 12W LED", "USE AFTER DARK"],
   bunker: ["WALLS: GLASS BLOCK", "LIGHT: RED", "OPEN ALL NIGHT"],
+  sf: ["SPAN: 1280 M", "COLOUR: INTL ORANGE", "FOG: LIKELY"],
 };
 
 const pitch = 1;
@@ -144,6 +145,7 @@ const STRIPES: Record<PassStyle, readonly string[]> = {
   rain: ["#5c1800", "#8f2600", "#c23300", "#e63c00", "#ff4300"],
   sign: ["rgba(255,255,255,.18)", "rgba(255,255,255,.34)", "rgba(255,255,255,.52)", "rgba(255,255,255,.74)", "#fff"],
   bunker: ["#F4D9B8", "#e8a07c", "#ff6a3d", "#ff2a12", "#b81400"],
+  sf: ["#12568f", "#3b97c4", "#fff1e2", "#ffb27a", "#f2502a"],
 };
 
 /** A day as 30.12.2026, India time. */

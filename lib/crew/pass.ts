@@ -9,13 +9,13 @@ export const PASS = { width: 300, height: 424, ground: "#070707" } as const;
 
 export const heat = ["#2b75dd", "#6099da", "#8bbccd", "#94d1b3", "#b8da96", "#e8ce76", "#f39e51", "#e86634", "#db3d25"] as const;
 
-export const passStyles = ["black", "adam", "car", "rain", "sign", "bunker"] as const;
+export const passStyles = ["black", "adam", "car", "rain", "sign", "bunker", "sf"] as const;
 export type PassStyle = (typeof passStyles)[number];
-export const styleLabel: Record<PassStyle, string> = { black: "Black", adam: "Adam", car: "Car", rain: "Rain", sign: "Sign", bunker: "Bunker" };
+export const styleLabel: Record<PassStyle, string> = { black: "Black", adam: "Adam", car: "Car", rain: "Rain", sign: "Sign", bunker: "Bunker", sf: "SF" };
 /** The cards there were before any scene card: a name with no choice is given one of these, so adding a card changes nobody's. */
 const FIRST = ["black", "adam", "car"] as const satisfies readonly PassStyle[];
 /** Cards whose picture is a whole scene: they are made only when shown, and rest as stills everywhere else. */
-export const sceneStyles: readonly PassStyle[] = ["rain", "sign", "bunker"];
+export const sceneStyles: readonly PassStyle[] = ["rain", "sign", "bunker", "sf"];
 
 export const isStyle = (v: unknown): v is PassStyle => passStyles.includes(v as PassStyle);
 
