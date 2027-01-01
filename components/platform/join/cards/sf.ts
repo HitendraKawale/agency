@@ -9,4 +9,4 @@ import { printName } from "./words";
 export const sfWords = (c: CanvasRenderingContext2D, d: Words, font: string) => printName(c, d, font, { name: "#fff", role: "#fff", unnamed: 0.5, at: "foot" });
 
 export const sfArt = (k: Kit) =>
-  sceneArt(k, { width: FRONT.width * 0.6, height: FRONT.height * 0.6 }, async (width, height) => (await import("./scenes/sf-scene")).startSfScene(width, height));
+  sceneArt(k, { width: FRONT.width / 2, height: FRONT.height / 2 }, async (width, height) => (await import("./scenes/sf-scene")).startSfScene(width, height));

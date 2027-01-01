@@ -302,8 +302,36 @@ void main(){
 const SOFTEN = /* glsl */ `
 uniform sampler2D tex; uniform vec2 dir; varying vec2 uv0;
 void main(){ vec3 s = vec3(0.); float n = 0.; for (int i = -5; i <= 5; i++) { float x = float(i), k = exp(-x * x / 9.); s += texture2D(tex, uv0 + dir * x).rgb * k; n += k; } gl_FragColor = vec4(s / n, 1.); }`;
+/** The brush: points spread evenly over a disc (a sunflower's), each with its share in the eight petals round the middle. They
+ * are worked out once, here, so the shader only reads the picture and adds up. */
+const BRISTLES = (() => {
+  const count = 60;
+  const [zeta, eta] = [0.22, 1.2];
+  const row = (n: readonly number[]) => `vec4(${n.map((x) => x.toFixed(5)).join()})`;
+  const [at, even, odd]: [string[], string[], string[]] = [[], [], []];
+  for (let i = 0; i < count; i++) {
+    const r = Math.sqrt((i + 0.5) / count);
+    const a = i * Math.PI * (3 - Math.sqrt(5));
+    const [x, y] = [r * Math.cos(a), r * Math.sin(a)];
+    const petals = Array.from({ length: 8 }, (_, k) => {
+      const turn = (k * Math.PI) / 4;
+      const [u, w] = [x * Math.cos(turn) + y * Math.sin(turn), y * Math.cos(turn) - x * Math.sin(turn)];
+      return Math.max(0, u + zeta - eta * w * w) ** 2;
+    });
+    const sum = petals.reduce((m, n) => m + n, 1e-5);
+    const share = petals.map((n) => (n / sum) * Math.exp(-3.125 * r * r));
+    at.push(`vec2(${x.toFixed(5)},${y.toFixed(5)})`);
+    even.push(row(share.slice(0, 4)));
+    odd.push(row(share.slice(4)));
+  }
+  return `const int COUNT = ${count};
+const vec2 AT[COUNT] = vec2[COUNT](${at.join()});
+const vec4 EVEN[COUNT] = vec4[COUNT](${even.join()});
+const vec4 ODD[COUNT] = vec4[COUNT](${odd.join()});`;
+})();
 const PAINT_FRAG = /* glsl */ `
 uniform sampler2D tex, slopes; uniform vec2 px; uniform float radius; varying vec2 uv0;
+${BRISTLES}
 void main(){
   vec3 g = texture2D(slopes, uv0).xyz;
   float half_ = .5 * (g.x + g.y), root = sqrt(max(half_ * half_ - (g.x * g.y - g.z * g.z), 0.));
@@ -311,40 +339,25 @@ void main(){
   vec2 along = vec2(l1 - g.x, -g.z);
   along = dot(along, along) > 1e-12 ? normalize(along) : vec2(0., 1.);
   float flatness = l1 + l2 > 1e-9 ? (l1 - l2) / (l1 + l2) : 0.;
-  // the brush: longer along the stroke and thinner across it, the surer the direction
-  float a = radius * clamp(1. + flatness, .5, 2.), b = radius * clamp(1. / (1. + flatness), .5, 2.);
-  float c = along.x, s = along.y;
-  mat2 into = mat2(.5 / a, 0., 0., .5 / b) * mat2(c, -s, s, c);
-  ivec2 most = ivec2(sqrt(vec2(a * a * c * c + b * b * s * s, a * a * s * s + b * b * c * c)));
-  const float zeta = .22, eta = .84 / (.3927 * .3927) * .22 + .0;
-  vec4 mean[8]; vec3 var[8];
-  for (int k = 0; k < 8; k++) { mean[k] = vec4(0.); var[k] = vec3(0.); }
-  for (int j = -most.y; j <= most.y; j++) for (int i = -most.x; i <= most.x; i++) {
-    vec2 d = into * vec2(float(i), float(j));
-    if (dot(d, d) > .25) continue;
-    vec3 col = texture2D(tex, uv0 + vec2(float(i), float(j)) * px).rgb;
-    vec2 q = d * 2.; float w[8]; float sum = 0., z, xx, yy;
-    xx = zeta - eta * q.x * q.x; yy = zeta - eta * q.y * q.y;
-    z = max(0., q.y + xx); w[0] = z * z; sum += w[0];
-    z = max(0., -q.x + yy); w[2] = z * z; sum += w[2];
-    z = max(0., -q.y + xx); w[4] = z * z; sum += w[4];
-    z = max(0., q.x + yy); w[6] = z * z; sum += w[6];
-    q = .70710678 * vec2(q.x - q.y, q.x + q.y);
-    xx = zeta - eta * q.x * q.x; yy = zeta - eta * q.y * q.y;
-    z = max(0., q.y + xx); w[1] = z * z; sum += w[1];
-    z = max(0., -q.x + yy); w[3] = z * z; sum += w[3];
-    z = max(0., -q.y + xx); w[5] = z * z; sum += w[5];
-    z = max(0., q.x + yy); w[7] = z * z; sum += w[7];
-    float near = exp(-3.125 * dot(d, d) * 4.) / max(sum, 1e-5);
-    for (int k = 0; k < 8; k++) { float m = w[k] * near; mean[k] += vec4(col * m, m); var[k] += col * col * m; }
+  // the brush is longer along the stroke and thinner across it, the surer the direction
+  float stretch = 1. + .6 * flatness;
+  vec2 u = along * radius * stretch * px, v = vec2(-along.y, along.x) * radius / stretch * px;
+  // petal k's colours are the k-th column: red, green, blue, and the squares of all three together
+  mat4 a = mat4(0.), b = mat4(0.); vec4 wa = vec4(0.), wb = vec4(0.);
+  for (int i = 0; i < COUNT; i++) {
+    vec3 c = texture2D(tex, uv0 + u * AT[i].x + v * AT[i].y).rgb;
+    vec4 col = vec4(c, dot(c, c));
+    a += outerProduct(col, EVEN[i]); b += outerProduct(col, ODD[i]);
+    wa += EVEN[i]; wb += ODD[i];
   }
   vec4 o = vec4(0.);
-  for (int k = 0; k < 8; k++) {
-    if (mean[k].w <= 0.) continue;
-    vec3 m = mean[k].rgb / mean[k].w, dev = abs(var[k] / mean[k].w - m * m);
-    float busy = sqrt(dev.r + dev.g + dev.b);
-    float w = 1. / (1. + pow(255. * busy * .5, 6.));
-    o += vec4(m * w, w);
+  for (int k = 0; k < 4; k++) {
+    vec4 m = a[k] / wa[k], n = b[k] / wb[k];
+    // the calmer a petal, the more it counts, steeply
+    float w = 1. / (1. + pow(127. * sqrt(max(m.a - dot(m.rgb, m.rgb), 0.)), 6.));
+    o += vec4(m.rgb * w, w);
+    w = 1. / (1. + pow(127. * sqrt(max(n.a - dot(n.rgb, n.rgb), 0.)), 6.));
+    o += vec4(n.rgb * w, w);
   }
   gl_FragColor = vec4(o.rgb / max(o.a, 1e-20), 1.);
 }`;

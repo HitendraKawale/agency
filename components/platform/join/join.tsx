@@ -199,7 +199,7 @@ export function Join({ token, invite }: { token: string; invite: Invite | null }
             </h1>
             <fieldset className="mt-8">
               <legend className="sr-only">Card</legend>
-              <div className="grid max-w-[560px] grid-cols-3 gap-4">
+              <div className="grid max-w-[560px] grid-cols-4 gap-4 max-sm:grid-cols-3 max-sm:gap-3">
                 {passStyles.map((s) => (
                   <label key={s} title={styleLabel[s]} className="relative cursor-pointer rounded-[6%/4.25%] transition-transform duration-150 active:scale-[0.97] has-checked:ring-2 has-checked:ring-white has-checked:ring-offset-3 has-checked:ring-offset-black has-focus-visible:outline-2 has-focus-visible:outline-offset-6 has-focus-visible:outline-white">
                     <input
