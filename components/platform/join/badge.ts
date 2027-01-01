@@ -12,7 +12,7 @@
 import type * as Three from "three";
 import { PASS, passStyles, sceneStyles, type PassStyle } from "@/lib/crew/pass";
 import { wordmark } from "@/lib/mark/wordmark";
-import { backMark } from "./cards/back";
+import { backInk, backMark } from "./cards/back";
 import { backMicro } from "./cards/micro";
 import { drawWords, family, FRONT, makeArt, readyWords, stillOf } from "./cards/front";
 import type { Art } from "./cards/gl";
@@ -858,7 +858,7 @@ export async function startBadge(canvas: HTMLCanvasElement, slot: HTMLElement, f
       if (window_) (glass.uLow!.value as Three.Vector3).set(...window_.low);
       backMark(b, f.style, TEX);
       backMicro(b, f.style, f.issued);
-      b.fillStyle = "#fff";
+      b.fillStyle = backInk(f.style);
       b.textAlign = "left";
       const mail = f.email.trim() || "Your email";
       b.globalAlpha = f.email.trim() ? 1 : 0.3;

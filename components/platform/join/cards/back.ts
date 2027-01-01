@@ -2,10 +2,12 @@
 // white. Adam and SF print it in red, which the badge cuts out of the black to show
 // the front's picture, moving, behind it (WINDOW in badge.ts). The scene cards carry
 // their scene into it: Rain's letters in the same orange dither as the falling glyphs, Sign's lit white and glowing like the
-// lightbox, Bunker's in the building sign's sand with red light thrown up behind it.
+// lightbox, Bunker's in the building sign's sand with red light thrown up behind it. McLovin's back is a licence's, all in
+// blue on white, with a magnetic stripe.
 import type { PassStyle } from "@/lib/crew/pass";
 import { PASS } from "@/lib/crew/pass";
 import { wordmark } from "@/lib/mark/wordmark";
+import { PAPER, SEA } from "./mclovin";
 
 const X = 18;
 const Y = 46;
@@ -15,6 +17,17 @@ const TALL = wordmark.height * z;
 /** The Rain front's dither: 200 cells down the card's height. */
 const CELL = PASS.height / 200;
 const BAYER = [0, 32, 8, 40, 2, 34, 10, 42, 48, 16, 56, 24, 50, 18, 58, 26, 12, 44, 4, 36, 14, 46, 6, 38, 60, 28, 52, 20, 62, 30, 54, 22, 3, 35, 11, 43, 1, 33, 9, 41, 51, 19, 59, 27, 49, 17, 57, 25, 15, 47, 7, 39, 13, 45, 5, 37, 63, 31, 55, 23, 61, 29, 53, 21];
+
+/** What a back is printed in: every card's is white on black but McLovin's, in the licence's blue on white. */
+export const backInk = (style: PassStyle) => (style === "mclovin" ? SEA : "#fff");
+
+/** The back of the licence: white laminate with its magnetic stripe, in the blue HAWAII is lettered in. */
+function licence(c: CanvasRenderingContext2D) {
+  c.fillStyle = PAPER;
+  c.fillRect(0, 0, PASS.width, PASS.height);
+  c.fillStyle = SEA;
+  c.fillRect(0, 120, PASS.width, 34);
+}
 
 function mark(c: CanvasRenderingContext2D) {
   c.save();
@@ -63,6 +76,15 @@ export function backMark(b: CanvasRenderingContext2D, style: PassStyle, tex: num
     b.shadowBlur = 18 * tex;
     mark(b);
     b.shadowBlur = 6 * tex;
+    mark(b);
+  } else if (style === "mclovin") {
+    licence(b);
+    // lettered as HAWAII is, with its hard shadow
+    b.fillStyle = "#b9c4de";
+    b.translate(2.2, 2);
+    mark(b);
+    b.translate(-2.2, -2);
+    b.fillStyle = SEA;
     mark(b);
   } else if (style === "bunker") {
     const g = b.createRadialGradient(PASS.width / 2, Y + TALL + 30, 10, PASS.width / 2, Y + TALL + 30, 190);

@@ -6,6 +6,7 @@
 import type { PassStyle } from "@/lib/crew/pass";
 import { BI } from "@/lib/mark/bi-icon";
 import { PASS, styleLabel } from "@/lib/crew/pass";
+import { PAPER, SEA } from "./mclovin";
 
 /** Each glyph is seven rows of five: 1 is a dot. */
 const GLYPHS: Record<string, string> = {
@@ -147,7 +148,7 @@ const STRIPES: Record<PassStyle, readonly string[]> = {
   sign: ["rgba(255,255,255,.18)", "rgba(255,255,255,.34)", "rgba(255,255,255,.52)", "rgba(255,255,255,.74)", "#fff"],
   bunker: ["#F4D9B8", "#e8a07c", "#ff6a3d", "#ff2a12", "#b81400"],
   sf: ["#12568f", "#3b97c4", "#fff1e2", "#ffb27a", "#f2502a"],
-  mclovin: ["#f58963", "#e7c04b", "#3db06f", "#169dcc", "#5051a1"],
+  mclovin: ["#c6d0e6", "#9fafd3", "#788ebf", "#576fa6", "#37508a"],
 };
 
 /** A day as 30.12.2026, India time. */
@@ -157,7 +158,7 @@ const stamp = (iso: string) => new Intl.DateTimeFormat("en-GB", { day: "2-digit"
  * when the card was given, as an ISO date. */
 export function backMicro(b: CanvasRenderingContext2D, style: PassStyle, issued: string) {
   b.save();
-  b.fillStyle = b.strokeStyle = style === "bunker" ? "rgb(222,200,172)" : "rgb(190,190,190)";
+  b.fillStyle = b.strokeStyle = style === "mclovin" ? SEA : style === "bunker" ? "rgb(222,200,172)" : "rgb(190,190,190)";
   const top = 170;
 
   lines(b, LEFT, top, ["DESIGNED BY BLANK", "IN INDIA AND THE UK"]);
@@ -176,7 +177,7 @@ export function backMicro(b: CanvasRenderingContext2D, style: PassStyle, issued:
   b.fill(new Path2D(BI.path), "evenodd");
   b.restore();
   india(b, RIGHT + 40, y, 32, 20);
-  union(b, RIGHT + 82, y, 40, 20, PASS.ground);
+  union(b, RIGHT + 82, y, 40, 20, style === "mclovin" ? PAPER : PASS.ground);
 
   lines(b, LEFT, top + 83, ["ONE PERSON ONLY", "NOT TRANSFERABLE"]);
   lines(b, RIGHT, top + 83, ["ISSUED", stamp(issued)]);

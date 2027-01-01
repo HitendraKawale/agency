@@ -11,8 +11,8 @@ const { width: W, height: H } = PASS;
 const RIGHT = W - EDGE;
 const INK = "#0e0e10";
 const TYPE = "#333133";
-const SEA = "#37508a";
-const PAPER = "#fefefe";
+export const SEA = "#37508a";
+export const PAPER = "#fefefe";
 /** The licence is set in Arial, whatever the page is in. */
 const face = (weight: number, size: number) => `${weight} ${size}px Arial, Helvetica, sans-serif`;
 const PHOTO = { x: EDGE, y: 100, w: 128, h: 146 } as const;
