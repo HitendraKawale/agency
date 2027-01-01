@@ -1,6 +1,6 @@
 // What the scene cards share (Rain, Sign, Bunker): each runs one of our lab scenes on a canvas of its own, which every frame the
 // badge sees is copied into the card's picture, and each prints the name in white over it, at the top or at the foot.
-import { nameLines } from "./car";
+import { nameLines } from "./words";
 import type { Words } from "./front";
 import type { Art, Kit } from "./gl";
 

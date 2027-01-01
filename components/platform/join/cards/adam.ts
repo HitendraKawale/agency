@@ -10,9 +10,9 @@
 // Hands: "The Creation of Adam" by Loic Norgeot, CC BY 4.0,
 // https://sketchfab.com/3d-models/the-creation-of-adam-4d1727c7b83e4e6284bbadb63dbb537e
 import { PASS } from "@/lib/crew/pass";
-import { wordmark } from "@/lib/mark/wordmark";
 import type { Words } from "./front";
 import { bitmap, pause, RAMP, type Art, type Kit } from "./gl";
+import { printMark, printName } from "./words";
 
 const { width: W, height: H } = PASS;
 
@@ -164,28 +164,6 @@ export async function adamArt(k: Kit, hands: string): Promise<Art | null> {
 /* ---- the print: black, over everything ---- */
 
 export function adamWords(c: CanvasRenderingContext2D, d: Words, font: string) {
-  const parts = (d.name.trim() || d.unnamed).split(/\s+/);
-  const lines = parts.length > 1 ? [parts[0]!, parts.slice(1).join(" ")] : parts;
-  c.fillStyle = "#000";
-  c.textBaseline = "alphabetic";
-  c.textAlign = "left";
-  // the name sits exactly where the Black card has it
-  c.font = `600 100px ${font}`;
-  c.letterSpacing = "-4.5px";
-  const size = Math.min(lines.length > 1 ? 54 : 70, 26400 / Math.max(1, ...lines.map((x) => c.measureText(x).width)));
-  c.font = `600 ${size}px ${font}`;
-  c.letterSpacing = `${-size * 0.045}px`;
-  c.globalAlpha = d.name.trim() ? 1 : 0.34;
-  const y = (i: number) => 46 + size * 0.71 + i * size * 0.97;
-  lines.forEach((x, i) => c.fillText(x, 18 - size * 0.05, y(i)));
-  c.globalAlpha = 1;
-  c.font = `500 15px ${font}`;
-  c.letterSpacing = "-.2px";
-  c.fillText([d.title.trim(), d.city.trim()].filter(Boolean).join(", "), 18, y(lines.length - 1) + 27);
-  c.save();
-  const z = (W - 36) / wordmark.width;
-  c.translate(18, H - 18 - wordmark.height * z);
-  c.scale(z, z);
-  c.fill(new Path2D(wordmark.path), "evenodd");
-  c.restore();
+  printName(c, d, font, { name: "#000", role: "#000", unnamed: 0.34 });
+  printMark(c, "#000");
 }
