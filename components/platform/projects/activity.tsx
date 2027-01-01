@@ -1,0 +1,262 @@
+"use client";
+
+import Link from "next/link";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useRef, useState, type ReactNode } from "react";
+import { Button } from "@/components/platform/button";
+import { useIsPhone, useKey } from "@/components/platform/use-key";
+import { SwitchTabs } from "@/components/platform/view-tabs";
+import { daysWord } from "@/lib/platform/desk";
+import { agoLabel, daysBetween, firstName, shortDate } from "@/lib/platform/format";
+import { chapters, isMoment, quiet, stretches, type Branch, type Chapter, type Commit } from "@/lib/platform/project";
+import { rangeLabel } from "@/lib/proposals/content";
+import { cn } from "@/lib/utils";
+import { DayRail } from "./day-rail";
+import { Face } from "./face";
+import { laneAt, Lines, tone, useNodes } from "./graph";
+import { Body, None } from "./panel";
+import { Pieces } from "./pieces";
+import { useProject } from "./project-provider";
+import { Reactions } from "./reactions";
+import { Write } from "./write";
+
+type Side = "all" | "them" | "us";
+
+/**
+ * The project's timeline, newest first: what is still ahead, then everything that happened, by phase. The lines are git's:
+ * main is what the client agreed to, and a piece of work is a branch off it until they say yes. Faces stand on the lines,
+ * the moments that mattered are large, and rows stand apart for the days between them. The work writes it, and so do the two
+ * sides, from the box at the top.
+ */
+export function Activity() {
+  const { side: mine, history, branches, overview, them, lead, todayIso, liveIso, abouts, act, live } = useProject();
+  const [side, setSide] = useState<Side>("all");
+  const [open, setOpen] = useState<string | null>(null);
+  const [lit, setLit] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const phone = useIsPhone();
+  const client = mine === "client";
+  const to = client ? (lead?.name ?? "us") : firstName(them.name);
+  const lines = stretches(history, branches);
+  const ahead = lines.filter((l) => !l.merged && l.branch.state).map((l) => l.branch);
+  const launch = liveIso && liveIso >= todayIso ? liveIso : null;
+  const ids = history.map((c) => c.id);
+  const at = useNodes(box, `${ids.length}-${ahead.length}-${launch}-${phone}`);
+  const pad = laneAt(Math.max(0, ...lines.map((l) => l.branch.lane)), phone) + (phone ? 20 : 30);
+  // the phase that is on ends the day it goes live, wherever that has moved to
+  const parts = chapters(history, overview.phases.map((p) => (launch && p.state === "active" ? { ...p, endIso: launch } : p)));
+
+  const step = (by: number) => {
+    const rows = [...(box.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])];
+    const i = rows.findIndex((r) => r.contains(document.activeElement));
+    const next = rows[i < 0 ? 0 : Math.max(0, Math.min(rows.length - 1, i + by))];
+    next?.focus({ preventScroll: true });
+    next?.scrollIntoView({ block: "nearest" });
+  };
+  useKey("j,down", (e) => (e.preventDefault(), step(1)), []);
+  useKey("k,up", (e) => (e.preventDefault(), step(-1)), []);
+
+  return (
+    <Body>
+      <div className="grid gap-x-10 xl:grid-cols-[minmax(0,1fr)_64px]">
+        <div className="min-w-0">
+          {/* a stored project's messages are written from the Inbox until these are saved */}
+          {!live && <Write placeholder={client ? "Tell us something, or ask" : `Write to ${to}`} abouts={abouts} note={client && lead ? `${lead.name} answers` : undefined} onSend={(d) => act({ kind: "say", ...d }, `Sent to ${to}`)} />}
+          <SwitchTabs label="Whose" className={cn("mb-6 flex gap-1.5", !live && "mt-6")} active={side} onChange={setSide} tabs={[{ id: "all", label: "Everyone" }, { id: "them", label: client ? "You" : overview.shortName }, { id: "us", label: client ? "Blank" : "Us" }]} />
+          {history.length === 0 && <None>Nothing has happened yet.</None>}
+          <div ref={box} className="relative" style={{ "--pad": `${pad}px` } as React.CSSProperties}>
+            <Lines at={at} ids={ids} stretches={lines} phone={phone} lit={lit} live={launch !== null} />
+            {(launch || ahead.length > 0) && <Ahead launch={launch} branches={ahead} phone={phone} onLit={setLit} />}
+            {parts.map((p, i) => (
+              <Part key={p.name ?? "all"} part={p} newer={parts[i - 1]?.commits.at(-1) ?? null}>
+                {p.commits.map((c, j) => (
+                  <Row key={c.id} commit={c} newer={p.commits[j - 1] ?? null} phone={phone} dim={(side !== "all" && (c.who === them.id) !== (side === "them")) || (lit !== null && c.branch !== lit && c.merges !== lit && !c.opens?.includes(lit))} open={open === c.id} onOpen={() => setOpen(open === c.id ? null : c.id)} onLit={setLit} />
+                ))}
+              </Part>
+            ))}
+          </div>
+        </div>
+        {history.length > 0 && <DayRail history={history} todayIso={todayIso} liveIso={launch} box={box} />}
+      </div>
+    </Body>
+  );
+}
+
+/** What stands on a line, in the middle of its first 44px. */
+function Node({ id, x, children }: { id: string; x: number; children: ReactNode }) {
+  return (
+    <span data-node={id} className="absolute top-0 grid h-11 -translate-x-1/2 place-items-center" style={{ left: x }}>
+      {children}
+    </span>
+  );
+}
+
+/** From now to the launch: the day, and what is still open on the way there. */
+function Ahead({ launch, branches, phone, onLit }: { launch: string | null; branches: readonly Branch[]; phone: boolean; onLit: (id: string | null) => void }) {
+  const { side, todayIso, tasks, given, person, yours, changes, overview, href } = useProject();
+  const left = launch ? daysBetween(todayIso, launch) : 0;
+  const before = tasks.filter((t) => t.endIso >= todayIso && !given.has(t.id)).length;
+  return (
+    <ul className="mb-3" aria-label="Ahead">
+      {launch && (
+        <li className="relative flex min-h-11 flex-wrap items-baseline gap-x-3 pb-3 pl-(--pad) pt-1.5">
+          <Node id="live" x={laneAt(0, phone)}>
+            <span className="heat-day size-[18px] rounded-full" />
+          </Node>
+          <span className="text-[22px] font-semibold leading-8 tracking-[-0.035em] text-ink">Live {shortDate(launch)}</span>
+          <Link href={href("calendar")} className="text-[13px] text-faint underline decoration-transparent underline-offset-4 transition-colors duration-150 hover:text-ink hover:decoration-ink-3">
+            {left === 0 ? "Today" : `in ${daysWord(left)}`}
+            {before > 0 && `, ${before} ${before === 1 ? "thing" : "things"} before it`}
+          </Link>
+        </li>
+      )}
+      {branches.map((b) => {
+        const task = tasks.find((t) => t.title === b.label);
+        const change = changes.find((c) => (c.branch ?? c.id) === b.id);
+        const waits = b.state === "waiting";
+        return (
+          <li key={b.id} className="relative flex min-h-11 flex-wrap items-center gap-x-3 pl-(--pad) text-[13px]" onPointerEnter={() => onLit(b.id)} onPointerLeave={() => onLit(null)}>
+            <Node id={`ahead-${b.id}`} x={laneAt(b.lane, phone)}>
+              <span className="size-3 rounded-full border-2 bg-surface" style={{ borderColor: tone(b.state) }} />
+            </Node>
+            <span className="font-medium text-ink-1">{change?.title ?? b.label}</span>
+            <span className="text-faint">{waits ? (change?.asked ? "we have your question" : `waiting on ${side === "client" ? "you" : overview.shortName}`) : task ? `${yours(task.who) ? "you" : person(task.who).name}, until ${shortDate(task.endIso)}` : "in progress"}</span>
+            {waits && side === "client" && !change?.asked && (
+              <Link href={href("overview")} className="font-medium text-ink underline decoration-ink-4 underline-offset-4 hover:decoration-ink">
+                Answer
+              </Link>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** A phase: its name, its days, and who said yes to it. */
+function Part({ part: p, newer, children }: { part: Chapter; newer: Commit | null; children: ReactNode }) {
+  const { person, yours } = useProject();
+  return (
+    <section aria-label={p.name ?? "History"} style={{ paddingTop: newer ? quiet(newer.whenIso, p.commits[0]!.whenIso) / 2 : 0 }}>
+      {p.name && (
+        <h2 className="flex flex-wrap items-baseline gap-x-3 pb-2 pl-(--pad) pt-7 text-[26px] font-semibold leading-8 tracking-[-0.045em] text-ink max-md:text-[22px]">
+          {p.name}
+          {p.startIso && p.endIso && (
+            <span className="text-[13px] font-normal leading-5 tracking-normal text-faint">
+              {rangeLabel(p.startIso, p.endIso)}
+              {p.approved && `, approved by ${yours(p.approved.who) ? "you" : firstName(person(p.approved.who).name)}`}
+            </span>
+          )}
+        </h2>
+      )}
+      <ol>
+        <AnimatePresence initial={false}>{children}</AnimatePresence>
+      </ol>
+    </section>
+  );
+}
+
+const spring = { duration: 0.42, ease: [0.16, 1, 0.3, 1] as const };
+
+function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Commit; newer: Commit | null; phone: boolean; dim: boolean; open: boolean; onOpen: () => void; onLit: (id: string | null) => void }) {
+  const { side, branches, feelings, open: unanswered, them, lead, me, person, yours, todayIso, act, write, live } = useProject();
+  const still = useReducedMotion();
+  const client = side === "client";
+  const who = person(c.who);
+  const branch = branches.find((b) => b.id === c.branch);
+  const moment = isMoment(c);
+  const words = c.detail && c.detail !== c.text ? c.detail : null;
+  // a moment says everything at once; the rest opens
+  const folds = words !== null && !moment;
+  const gap = newer ? quiet(newer.whenIso, c.whenIso) : 0;
+  const days = newer ? daysBetween(c.whenIso, newer.whenIso) : 0;
+  const waits = unanswered.find((d) => d.id === c.id);
+  const felt = feelings.get(c.id) ?? [];
+  const title = (
+    <span className={cn("min-w-0 break-words", moment ? "text-[18px] font-semibold leading-6 tracking-[-0.03em] text-ink max-md:text-[16px]" : "text-[13px] font-medium leading-[18px] text-ink-1")}>
+      {c.text}
+      {/* the line says whose branch it is on; the words are for who can't see the line */}
+      {(c.about ?? branch?.label) && <span className={cn("ml-2.5 text-[13px] font-normal tracking-normal text-faint", !c.about && "sr-only")}>{c.about ?? branch?.label}</span>}
+      {c.inside && !client && <span className="ml-2.5 text-[13px] font-normal tracking-normal text-ink-3">Only us</span>}
+    </span>
+  );
+  /** what can be done to it, and what people felt */
+  const beside = (
+    <span className="flex min-h-11 shrink-0 items-center gap-2 text-[13px] max-md:min-h-8">
+      {waits && client && <span className="text-faint">{lead ? `${lead.name} has it` : "We have it"}</span>}
+      {waits && !client && <Button onClick={() => write({ title: `Answer ${firstName(them.name)}`, about: waits.about, to: waits.id, placeholder: waits.text || "What do you say?" })}>Answer</Button>}
+      {!live && !c.inside && <Reactions under={phone} on={felt} me={me} nameOf={(id) => (id === me ? "You" : person(id).name)} onToggle={(emoji, on) => act({ kind: "react", commit: c.id, emoji, on })} />}
+    </span>
+  );
+  return (
+    <motion.li data-day={c.whenIso} initial={{ opacity: 0, height: still ? "auto" : 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: still ? "auto" : 0 }} transition={spring}>
+      {gap > 0 && (
+        <p className="flex items-center pl-(--pad) text-[12px] text-ink-3" style={{ height: gap }}>
+          {days >= 7 && `${days} days`}
+        </p>
+      )}
+      <div data-row tabIndex={-1} onPointerEnter={() => c.branch !== "main" && onLit(c.branch)} onPointerLeave={() => onLit(null)} className={cn("group/line relative rounded-lg pl-(--pad) transition-opacity duration-200", dim && "opacity-35", moment && "pb-3")}>
+        <Node id={c.id} x={laneAt(branch?.lane ?? 0, phone)}>
+          <span className="grid rounded-full bg-surface p-[2px]" style={branch?.state ? { background: tone(branch.state) } : c.merges ? { background: "var(--color-ink)" } : undefined}>
+            <Face person={who} size={moment ? (phone ? 24 : 30) : phone ? 18 : 20} title={yours(c.who) ? "You" : who.name} />
+          </span>
+        </Node>
+        <div className="flex min-h-11 items-start gap-x-3">
+          {folds ? (
+            <button type="button" aria-expanded={open} onClick={onOpen} className={cn("group/open flex min-w-0 flex-1 items-start gap-1.5 text-left", moment ? "py-2.5" : "py-[13px]")}>
+              {title}
+              <svg viewBox="0 0 24 24" className={cn("mt-[2px] size-3.5 shrink-0 fill-none stroke-ink-3 stroke-2 transition-[transform,stroke] duration-200 ease-expo group-hover/open:stroke-ink motion-reduce:transition-none", open && "rotate-90")} aria-hidden>
+                <path d="m9 6 6 6-6 6" />
+              </svg>
+            </button>
+          ) : (
+            <span className={cn("flex min-w-0 flex-1", moment ? "py-2.5" : "py-[13px]")}>{title}</span>
+          )}
+          {!phone && beside}
+          <time dateTime={c.whenIso} title={`${shortDate(c.whenIso)}${c.time ? `, ${c.time}` : ""}`} className="w-16 shrink-0 py-[13px] text-right text-[13px] leading-[18px] tabular-nums text-faint">
+            {c.whenIso === todayIso ? (c.time ?? "Today") : agoLabel(c.whenIso, todayIso)}
+          </time>
+        </div>
+        {moment && (words || c.picture) && (
+          <div className="-mt-1 max-w-[58ch] pb-1 text-[14px] leading-[21px] text-ink-2">
+            {words && <p className="whitespace-pre-wrap break-words"><Linked text={words} /></p>}
+            {/* eslint-disable-next-line @next/next/no-img-element -- a screenshot, shown as it is */}
+            {c.picture && <img src={c.picture.src} alt={c.picture.alt} width={1200} height={720} className="mt-4 h-auto w-full max-w-[560px] rounded-2xl" />}
+          </div>
+        )}
+        <AnimatePresence initial={false}>
+          {folds && open && (
+            <motion.div initial={{ height: still ? "auto" : 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: still ? "auto" : 0, opacity: 0 }} transition={spring} className="overflow-hidden">
+              <p className="max-w-[60ch] whitespace-pre-wrap break-words pb-4 text-[13px] leading-5 text-ink-2">
+                <Linked text={words} />
+              </p>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        {c.pieces && c.pieces.length > 0 && (
+          <div className="pb-4">
+            <Pieces pieces={c.pieces} />
+          </div>
+        )}
+        {phone && (felt.length > 0 || waits || moment) && (
+          <div className="-mt-1 pb-2">
+            {beside}
+          </div>
+        )}
+      </div>
+    </motion.li>
+  );
+}
+
+/** Words with their web addresses made into links. */
+function Linked({ text }: { text: string }) {
+  return text.split(/(https?:\/\/[^\s<>"]+)/).map((part, i) =>
+    i % 2 ? (
+      <a key={i} href={part} target="_blank" rel="noreferrer" className="text-ink underline decoration-ink-4 underline-offset-4 hover:decoration-ink">
+        {part}
+      </a>
+    ) : (
+      part
+    ),
+  );
+}

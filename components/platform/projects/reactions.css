@@ -1,0 +1,24 @@
+/* How each emoji arrives (Bencho's Emoji reactions, MIT; see reactions.tsx). */
+.rxn-chip-e { font-size: 13px; line-height: 1; }
+.rxn-p { position: relative; display: inline-block; font-style: normal; transform-origin: 50% 80%; }
+.rxn-count { display: inline-flex; height: 1.4em; overflow: hidden; line-height: 1.4em; font-variant-numeric: tabular-nums; }
+.rxn-col { display: block; height: 1.4em; overflow: hidden; }
+.rxn-strip { display: block; transition: transform 420ms var(--ease-expo); }
+.rxn-strip span { display: block; height: 1.4em; }
+.rxn-fly { position: absolute; left: 0; top: 0; z-index: 11; margin: -10px 0 0 -10px; font-size: 19px; line-height: 1; pointer-events: none; }
+.rxn-p[data-play] { animation: rxn-nod 600ms cubic-bezier(0.3, 1.4, 0.4, 1); }
+.rxn-p[data-play][data-k="launch"] { animation-name: rxn-launch; }
+.rxn-p[data-play][data-k="flicker"] { animation-name: rxn-flicker; }
+.rxn-p[data-play][data-k="glance"] { animation-name: rxn-glance; }
+.rxn-p[data-play][data-k="beat"] { animation-name: rxn-beat; }
+.rxn-bits b { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 2px; background: var(--c); animation: rxn-bit 550ms ease-out both; }
+@keyframes rxn-nod { 30% { transform: rotate(-18deg) scale(1.12); } 60% { transform: rotate(8deg); } }
+@keyframes rxn-launch { 25% { transform: translate(-2px, 3px); } 60% { transform: translate(4px, -7px) scale(1.1); } }
+@keyframes rxn-flicker { 20% { transform: scale(1.1, 1.2); } 40% { transform: scale(1, 0.92); } 60% { transform: scale(1.06, 1.14); } }
+@keyframes rxn-glance { 25% { transform: translateX(-3px); } 65% { transform: translateX(3px); } }
+@keyframes rxn-beat { 30% { transform: scale(1.28); } 55% { transform: scale(0.94); } }
+@keyframes rxn-bit { from { transform: rotate(var(--a)) translateY(0); } to { transform: rotate(var(--a)) translateY(-18px); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .rxn-p[data-play], .rxn-bits b { animation: none; }
+  .rxn-strip { transition: none; }
+}

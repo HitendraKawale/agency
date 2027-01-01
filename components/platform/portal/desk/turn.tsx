@@ -1,0 +1,239 @@
+"use client";
+
+// What waits on the client, one thing at a time, and every answer given here in place. What moves the launch comes first
+// (lib/platform/desk.ts). When it is answered the next one comes in; when none is left it says so and what we are on.
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Button, ButtonLink } from "@/components/platform/button";
+import { Face } from "@/components/platform/projects/face";
+import { piecesOf } from "@/components/platform/projects/pieces";
+import { useProject } from "@/components/platform/projects/project-provider";
+import { CONTRACT, daysWord, liveWith, type Change, type Turn } from "@/lib/platform/desk";
+import { daysBetween, firstName, formatRupees, shortDate } from "@/lib/platform/format";
+import type { Task } from "@/lib/platform/project";
+import { owed } from "@/lib/invoices/status";
+import { total } from "@/lib/proposals/content";
+import type { ProposalRecord } from "@/lib/proposals/load";
+import { cn } from "@/lib/utils";
+import { Pay } from "./pay";
+
+export function YourTurn() {
+  const { turns, open, lead } = useProject();
+  const [at, setAt] = useState(0);
+  const [way, setWay] = useState(1);
+  const still = useReducedMotion();
+  const i = Math.min(at, Math.max(0, turns.length - 1));
+  const turn = turns[i];
+  const heading = useRef<HTMLHeadingElement>(null);
+  const card = useRef<HTMLElement>(null);
+  const last = useRef(turn?.id);
+  // answering takes its own button away: the keyboard goes on to what is next, unless it is already somewhere else
+  useEffect(() => {
+    if (last.current === turn?.id) return;
+    last.current = turn?.id;
+    const on = document.activeElement;
+    if (!on || on === document.body || (card.current?.contains(on) && !on.closest("[data-pager]"))) heading.current?.focus({ preventScroll: true });
+  }, [turn?.id]);
+  const go = (by: number) => {
+    setWay(by);
+    setAt((i + by + turns.length) % turns.length);
+  };
+  return (
+    <section ref={card} className="col-span-2 flex min-h-[354px] min-w-0 flex-col overflow-hidden rounded-2xl bg-overlay p-5 lg:row-span-2 lg:p-6" aria-label="Your turn">
+      <div className="flex h-7 items-center justify-between text-[13px]">
+        <h2 ref={heading} tabIndex={-1} data-after="turn" className="font-medium text-ink outline-none!">{turn ? "Your turn" : "Nothing needs you"}</h2>
+        {turns.length > 1 && (
+          <span data-pager className="-mr-2 flex items-center text-faint">
+            <span className="mr-1 tabular-nums">
+              {i + 1} of {turns.length}
+            </span>
+            {[-1, 1].map((by) => (
+              <button key={by} type="button" onClick={() => go(by)} aria-label={by < 0 ? "The one before" : "The next one"} className="grid size-7 place-items-center rounded-md transition-colors duration-150 hover:bg-raised hover:text-ink hover:duration-0 max-md:size-10">
+                <svg viewBox="0 0 24 24" className={cn("size-4 fill-none stroke-current stroke-2", by < 0 && "rotate-180")} aria-hidden>
+                  <path d="m9 6 6 6-6 6" />
+                </svg>
+              </button>
+            ))}
+          </span>
+        )}
+      </div>
+      <AnimatePresence mode="popLayout" initial={false} custom={way}>
+        <motion.div
+          key={turn?.id ?? "none"}
+          custom={way}
+          variants={{ in: (w: number) => ({ opacity: 0, x: still ? 0 : w * 36 }), on: { opacity: 1, x: 0 }, out: (w: number) => ({ opacity: 0, x: still ? 0 : w * -36, transition: { duration: 0.16 } }) }}
+          initial="in"
+          animate="on"
+          exit="out"
+          transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+          className="flex flex-1 flex-col pt-4"
+        >
+          {turn ? <One turn={turn} /> : <Nothing />}
+        </motion.div>
+      </AnimatePresence>
+      {turn && open.length > 0 && <p className="mt-4 truncate text-[13px] text-faint">{`${lead?.name ?? "We"} ${lead ? "has" : "have"} ${open.length === 1 ? `your question${open[0]!.about ? ` about ${open[0]!.about}` : ""}` : `${open.length} things you asked`}.`}</p>}
+    </section>
+  );
+}
+
+function One({ turn }: { turn: Turn }) {
+  switch (turn.kind) {
+    case "change":
+      return <Priced change={turn.change} />;
+    case "pay":
+      return <Owed turn={turn} />;
+    case "need":
+      return <Needed task={turn.task} />;
+    case "sign":
+      return <ToSign record={turn.record} />;
+  }
+}
+
+const Title = ({ children }: { children: ReactNode }) => <h3 className="max-w-[18ch] text-balance text-[30px] font-semibold leading-[1.04] tracking-[-0.045em] text-ink max-md:text-[26px]">{children}</h3>;
+const Say = ({ children }: { children: ReactNode }) => <p className="mt-3 max-w-[52ch] text-pretty text-[14px] leading-5 text-ink-2">{children}</p>;
+const Acts = ({ children }: { children: ReactNode }) => <div className="mt-auto flex flex-wrap gap-2 pt-6">{children}</div>;
+function Figures({ of }: { of: [string, string][] }) {
+  return (
+    <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-3">
+      {of.map(([figure, what]) => (
+        <div key={what} className="flex flex-col-reverse">
+          <dt className="text-[13px] text-faint">{what}</dt>
+          <dd className="text-[20px] font-semibold tracking-[-0.03em] tabular-nums text-ink">{figure}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** A change we priced: yes, no, or a question, and what each does to the day and the bill. */
+function Priced({ change: c }: { change: Change }) {
+  const { act, write, liveIso, agreedIso, tasks, facts } = useProject();
+  const to = liveWith({ agreedIso, tasks }, c);
+  const days = liveIso ? daysBetween(liveIso, to) : 0;
+  const from = facts.people.find((p) => p.name === c.note.author);
+  return (
+    <>
+      <Title>{c.title}</Title>
+      <p className="mt-3 flex max-w-[54ch] items-start gap-2.5 text-[14px] leading-5 text-ink-2">
+        {from && <Face person={from} title={from.name} />}
+        <span className="text-pretty">{c.note.body}</span>
+      </p>
+      <Figures of={[[formatRupees(c.pricePaise), c.billedPaise && c.billedPaise !== c.pricePaise ? `more, ${formatRupees(c.billedPaise)} with tax` : "more"], [shortDate(to), days ? `live, ${daysWord(days)} later` : "live, no later"]]} />
+      <Acts>
+        <Button size="md" tone="primary" onClick={() => act({ kind: "answer", change: c.id, yes: true }, days ? `Agreed. Live moves to ${shortDate(to)}.` : "Agreed. The launch stays where it is.")}>Agree</Button>
+        <Button size="md" onClick={() => act({ kind: "answer", change: c.id, yes: false }, `Left out. ${c.meanwhile.charAt(0).toUpperCase()}${c.meanwhile.slice(1)}.`)}>Not this</Button>
+        <Button size="md" onClick={() => write({ title: c.title, about: c.title, placeholder: "Ask something, or say what you'd add or change" })}>Ask or change it</Button>
+      </Acts>
+    </>
+  );
+}
+
+function Owed({ turn: { invoice: i } }: { turn: Extract<Turn, { kind: "pay" }> }) {
+  const { todayIso } = useProject();
+  const late = i.dueIso ? daysBetween(i.dueIso, todayIso) : 0;
+  return (
+    <>
+      <Title>{`${formatRupees(owed(i))} for ${i.title}`}</Title>
+      {i.dueIso && <p className={cn("mb-4 mt-2 text-[14px]", late > 0 ? "text-state-attention" : "text-faint")}>{late > 0 ? `It was due on ${shortDate(i.dueIso)}.` : `Due on ${shortDate(i.dueIso)}.`}</p>}
+      <div className="mt-auto">
+        <Pay invoice={i} />
+      </div>
+    </>
+  );
+}
+
+/** Something we need: files, dropped or picked here, or only their word. */
+function Needed({ task: t }: { task: Task }) {
+  const { act, write, liveIso, facts, lead } = useProject();
+  const picker = useRef<HTMLInputElement>(null);
+  const [over, setOver] = useState(false);
+  const give = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const pieces = await piecesOf(files);
+    act({ kind: "need", task: t.id, pieces }, `${t.title} sent. Thank you.`);
+  };
+  const by = `We need ${t.give === "files" ? "them" : "it"} by ${shortDate(t.endIso)}${liveIso ? ` to go live on ${shortDate(liveIso)}` : ""}.`;
+  if (t.give !== "files")
+    return (
+      <>
+        <Title>{t.title}</Title>
+        <Say>{`${by} ${t.why ?? ""}`}</Say>
+        <Acts>
+          <Button size="md" tone="primary" onClick={() => act({ kind: "need", task: t.id, pieces: [] }, "Thank you. That's your yes.")}>It&apos;s good to go</Button>
+          <Button size="md" onClick={() => write({ title: "What isn't right?", about: t.title, broken: true, placeholder: "Say what you saw. A screenshot helps." })}>Something isn&apos;t right</Button>
+          {facts.shot && facts.site && <span className="sr-only">{facts.site.address}</span>}
+        </Acts>
+      </>
+    );
+  return (
+    <>
+      <Title>{t.title}</Title>
+      <Say>{`${by} ${t.why ?? ""}`}</Say>
+      <div
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          void give(e.dataTransfer.files);
+        }}
+        className={cn("mt-5 flex min-h-28 flex-1 flex-col items-center justify-center gap-3 rounded-xl p-4 text-[13px] transition-colors duration-150", over ? "bg-raised-hover text-ink" : "bg-raised text-faint")}
+      >
+        <span className="max-md:hidden">{over ? "Let go to send them" : "Drop them here"}</span>
+        <span className="flex flex-wrap justify-center gap-2">
+          <Button size="md" tone="primary" onClick={() => picker.current?.click()}>Choose photos</Button>
+          <Button size="md" onClick={() => write({ title: t.title, about: t.title, placeholder: `Tell ${lead?.name ?? "us"} what's in the way, or when you'll have them` })}>I need more time</Button>
+        </span>
+        <input ref={picker} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => void give(e.target.files)} />
+      </div>
+    </>
+  );
+}
+
+function ToSign({ record }: { record: ProposalRecord }) {
+  const { href, write, todayIso } = useProject();
+  const v = record.versions.at(-1)!;
+  const left = daysBetween(todayIso, v.validUntilIso);
+  const ends = v.content.phases.map((p) => p.endIso).filter((d) => d !== null).sort().at(-1);
+  return (
+    <>
+      <Title>{v.content.title}</Title>
+      <Say>{v.content.intro}</Say>
+      <Figures of={[[formatRupees(total(v.content)), "in all"], ...(ends ? [[shortDate(ends), "finished"] as [string, string]] : []), ...(left >= 0 ? [[`${left} ${left === 1 ? "day" : "days"}`, "left to sign"] as [string, string]] : [])]} />
+      <Acts>
+        <ButtonLink size="md" tone="primary" href={href("contract")}>{`Read and sign version ${v.version}`}</ButtonLink>
+        <Button size="md" onClick={() => write({ title: "What should be different?", about: CONTRACT, placeholder: "Something to add, take out or change" })}>Ask to change it</Button>
+      </Acts>
+    </>
+  );
+}
+
+function Nothing() {
+  const { open, lead, overview, write, href, record } = useProject();
+  const name = lead?.name ?? "We";
+  return (
+    <>
+      <Title>{open.length ? `${name} ${lead ? "has" : "have"} what you asked.` : record?.signed && !overview.phases.length ? "Signed. We start next." : "We're on it."}</Title>
+      {open.length > 0 ? (
+        <ul className="mt-4 grid gap-2 text-[14px] leading-5 text-ink-2">
+          {open.map((d) => (
+            <li key={d.id} className="line-clamp-2">
+              {d.about && <span className="block text-faint">{d.about}</span>}
+              {d.text || "What you sent"}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <Say>{`When something needs you it shows here, and ${lead ? firstName(lead.name) : "we"} will email you.`}</Say>
+      )}
+      <Acts>
+        <Button size="md" onClick={() => write({ title: `Write to ${lead?.name ?? "us"}`, placeholder: "Tell us something, or ask" })}>{`Write to ${lead?.name ?? "us"}`}</Button>
+        <ButtonLink size="md" href={href("activity")}>See what we did</ButtonLink>
+      </Acts>
+    </>
+  );
+}

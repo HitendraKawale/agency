@@ -1,0 +1,108 @@
+"use client";
+
+import { useState } from "react";
+import { Button } from "@/components/platform/button";
+import { StatusGlyph } from "@/components/platform/status-glyph";
+import { agoLabel, shortDate } from "@/lib/platform/format";
+import { problemGlyph, type SiteFacts } from "@/lib/platform/project";
+import { cn } from "@/lib/utils";
+import { Face } from "./face";
+import { Body, None, Panel } from "./panel";
+import { Stored } from "./stored";
+import { useProject } from "./project-provider";
+
+const total = (days: SiteFacts["days"], k: "visits" | "errors") => days.reduce((n, d) => n + d[k], 0);
+
+export function Site() {
+  const { side, act, facts, problems, person, yours, lead, todayIso, write, live } = useProject();
+  const site = facts.site;
+  const [at, setAt] = useState<number | null>(null);
+  if (live) return <Stored what="Visits and problems of a real project aren't collected yet." />;
+  if (!site) return <Body><None>Visits and problems show here once there is a site to watch.</None></Body>;
+  const max = Math.max(...site.days.map((d) => d.visits));
+  const from = Math.max(...site.sources.map((s) => s.visits));
+  const day = at === null ? null : site.days[at]!;
+  const open = problems.filter((p) => p.state === "open").length;
+  return (
+    <Body className="grid gap-2.5">
+      <Panel title="Visits" note={`${site.stage}, last ${site.days.length} days`}>
+        <p className="flex h-8 items-baseline gap-3 text-[22px] font-semibold tracking-[-0.03em] tabular-nums text-ink">
+          {day ? day.visits : total(site.days, "visits")}
+          <span className="text-[13px] font-normal tracking-normal text-faint">
+            {day ? shortDate(day.iso) : ""}
+            {day && day.errors > 0 && `, ${day.errors} ${day.errors === 1 ? "error" : "errors"}`}
+          </span>
+        </p>
+        <div className="mt-3 flex h-40 gap-1.5" onPointerLeave={() => setAt(null)}
+          role="slider"
+          tabIndex={0}
+          aria-label={`Visits a day, ${shortDate(site.days[0]!.iso)} to ${shortDate(site.days.at(-1)!.iso)}. Highest ${max}. Arrow keys go through the days`}
+          aria-valuemin={1}
+          aria-valuemax={site.days.length}
+          aria-valuenow={(at ?? site.days.length - 1) + 1}
+          aria-valuetext={(({ iso, visits, errors }) => `${shortDate(iso)}, ${visits} visits, ${errors} ${errors === 1 ? "error" : "errors"}`)(site.days[at ?? site.days.length - 1]!)}
+          onBlur={() => setAt(null)}
+          onKeyDown={(e) => {
+            const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+            if (!by) return;
+            e.preventDefault();
+            setAt(Math.min(site.days.length - 1, Math.max(0, (at ?? site.days.length - 1) + by)));
+          }}>
+          {site.days.map((d, i) => (
+            <span key={d.iso} onPointerEnter={() => setAt(i)} className="flex flex-1 flex-col justify-end gap-1.5">
+              {d.errors > 0 && <span className="mx-auto size-1.5 rounded-full bg-state-bad" />}
+              <span className={cn("mx-auto w-full max-w-8 rounded-[3px] transition-colors duration-150", (at ?? site.days.length - 1) === i ? "bg-ink" : "bg-ink-4")} style={{ height: `${(d.visits / max) * 86}%` }} />
+            </span>
+          ))}
+        </div>
+        <p className="mt-2 flex justify-between text-[12px] text-faint">
+          <span>{shortDate(site.days[0]!.iso)}</span>
+          <span className="flex items-center gap-2">
+            <span className="size-1.5 rounded-full bg-state-bad" />A day with errors
+          </span>
+          <span>Today</span>
+        </p>
+      </Panel>
+      <div className="grid gap-2.5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Panel title="Problems" note={open ? `${open} open` : "None open"}>
+          <ul>
+            {problems.map((p) => (
+              <li key={p.id} className="flex gap-3 py-2.5 text-[13px]">
+                <span className="pt-[3px]">
+                  <StatusGlyph state={problemGlyph(p)} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block font-medium", p.state === "open" ? "text-ink" : "text-ink-2")}>{p.title}</span>
+                  <span className="mt-0.5 block text-faint">
+                    {p.state === "fixed" ? `Fixed. ${p.note ?? (p.from ? (yours(p.from) ? "You told us." : `${person(p.from).name} told us.`) : "")}` : p.from ? (yours(p.from) ? `You told us. ${lead ? `${lead.name} has it.` : ""}` : `${person(p.from).name} told us`) : `Seen ${p.seen === 1 ? "once" : `${p.seen} times`} on ${p.where}`}
+                  </span>
+                </span>
+                <span className="flex h-5 shrink-0 items-center gap-2 text-faint">
+                  {agoLabel(p.whenIso, todayIso)}
+                  {p.from && p.state === "open" && side === "crew" && !live && <Button onClick={() => act({ kind: "fixed", problem: p.id }, "Fixed, and they can see it")}>Mark fixed</Button>}
+                  {p.who && <Face person={person(p.who)} title={person(p.who).name} />}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {side === "client" && !live && (
+            <span className="mt-auto pt-3">
+              <Button size="md" onClick={() => write({ title: "What's broken?", about: null, broken: true, placeholder: "What did you do, and what happened? A screenshot helps." })}>Report a problem</Button>
+            </span>
+          )}
+        </Panel>
+        <Panel title="Where they came from">
+          <ul className="grid gap-1.5">
+            {site.sources.map((s) => (
+              <li key={s.name} className="relative flex h-8 items-center justify-between px-2 text-[13px] text-ink-1">
+                <span className="absolute inset-y-0 left-0 rounded-md bg-raised" style={{ width: `${(s.visits / from) * 100}%` }} />
+                <span className="relative truncate">{s.name}</span>
+                <span className="relative tabular-nums text-ink-2">{s.visits}</span>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
+    </Body>
+  );
+}

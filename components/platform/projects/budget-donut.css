@@ -1,0 +1,88 @@
+/* The donut's own shapes. Paid is painted green in the component; what remains is black. */
+.bdg {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 4fr);
+  align-items: center;
+  gap: 24px;
+}
+.bdg-plot {
+  position: relative;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.bdg-plot svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.bdg-top {
+  fill: #2c2c2c;
+}
+.bdg-wall {
+  fill: #1c1c1c;
+}
+.bdg-fig {
+  position: absolute;
+  inset: 50% 0 auto;
+  translate: 0 -50%;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  color: var(--color-ink);
+}
+.bdg-roll {
+  display: inline-flex;
+}
+.bdg-wheel {
+  position: relative;
+  display: inline-block;
+  height: 1.2em;
+  overflow: hidden;
+}
+.bdg-digit {
+  display: block;
+  line-height: 1.2em;
+}
+.bdg-keys {
+  display: grid;
+}
+.bdg-key {
+  display: flex;
+  gap: 10px;
+  height: 40px;
+  align-items: center;
+  margin: 0 -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font: 500 15px/1 var(--font-sans);
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.bdg-key:hover,
+.bdg-key[aria-pressed="true"] {
+  background: var(--color-raised);
+}
+.bdg-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: #3a3a3a;
+}
+.bdg-dot[data-paid] {
+  background: linear-gradient(90deg, #8ff0c8, #c6f59b);
+}
+.bdg-sum {
+  margin-left: auto;
+  color: var(--color-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 420px) {
+  .bdg {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

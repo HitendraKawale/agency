@@ -39,6 +39,8 @@ import { Tip } from "@/components/platform/tooltip";
 import { useFold } from "./fold";
 import { useMay } from "../access";
 import { adminNav, isGroup, settingsNav, type NavEntry, type NavGroup } from "./nav";
+import { GlobeGlyph } from "../projects/glyph";
+import { ProjectNav, projectAt } from "./project-nav";
 
 export type SidebarUser = { name: string; initials: string };
 /** a figure beside a page's name, keyed by its slug: how many Inbox items are yours, how many invoices are overdue */
@@ -52,10 +54,11 @@ type Glyph = { Comp: ComponentType<{ size?: number; className?: string }>; cls: 
 const glyphs: Record<string, Glyph> = {
   inbox: { Comp: MailLive, cls: "lg-mail" },
   pipeline: { Comp: KanbanLive, cls: "lg-kanban" },
+  projects: { Comp: FolderLive, cls: "lg-folder" },
   invoices: { Comp: ReceiptLive, cls: "lg-receipt" },
   referrals: { Comp: UsersThreeLive, cls: "lg-u3" },
   outreach: { Comp: ChatLive, cls: "lg-chat" },
-  site: { Comp: FolderLive, cls: "lg-folder" },
+  site: { Comp: GlobeGlyph, cls: "" },
   decisions: { Comp: ListChecksLive, cls: "lg-checks" },
   analytics: { Comp: LineUpLive, cls: "lg-trendline" },
   system: { Comp: CpuLive, cls: "lg-cpu" },
@@ -66,6 +69,9 @@ const href = (slug: string) => `/admin/${slug}`;
 
 export function Sidebar({ user, counts }: { user: SidebarUser; counts?: NavCounts }) {
   const { rail } = useFold();
+  // inside a project the sidebar is that project's own: it slides over the pages, and back again
+  const project = projectAt(usePathname());
+  const came = project ? 1 : -1;
   return (
     <MotionConfig reducedMotion="user" transition={{ duration: 0.45, ease: EXPO }}>
       <style dangerouslySetInnerHTML={{ __html: GLYPH_CSS }} />
@@ -109,9 +115,19 @@ export function Sidebar({ user, counts }: { user: SidebarUser; counts?: NavCount
           // isolate: the selected fill sits at z -1, under every row's text, so it never covers a label it slides past
           className="isolate mt-3.5 flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-4 [scrollbar-width:none]"
         >
-          <LayoutGroup id="side">
-            <NavList counts={counts} rail={rail} />
-          </LayoutGroup>
+          <AnimatePresence initial={false} mode="popLayout" custom={came}>
+            <motion.div
+              key={project ?? "pages"}
+              custom={came}
+              variants={{ out: (way: number) => ({ x: way * 20, opacity: 0 }), in: { x: 0, opacity: 1 }, gone: (way: number) => ({ x: way * -20, opacity: 0, transition: { duration: 0.12 } }) }}
+              initial="out"
+              animate="in"
+              exit="gone"
+              className="flex flex-1 flex-col"
+            >
+              <LayoutGroup id={project ? "side-project" : "side"}>{project ? <ProjectNav id={project} rail={rail} /> : <NavList counts={counts} rail={rail} />}</LayoutGroup>
+            </motion.div>
+          </AnimatePresence>
           <div className="pb-4 pt-0.5">
             <UserRow user={user} rail={rail} />
           </div>
@@ -299,7 +315,7 @@ function FavoriteRow({ favorite, active, rail, onNavigate }: { favorite: Favorit
 }
 
 /** The 28px row that links and group buttons both draw: the fill, the icon column, the label column. */
-function RowBody({
+export function RowBody({
   label,
   count,
   active,

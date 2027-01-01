@@ -98,13 +98,18 @@ export type ClientSide = {
   changes: {
     id: string;
     title: string;
-    /** the change's price before GST, and the dates it moves */
+    /** the change's price before GST, what its invoice will come to with it, and the dates it moves */
     pricePaise: number;
+    billedPaise?: number;
+    /** its branch in the history */
+    branch?: string;
     goLive: { fromIso: string; toIso: string };
     note: { author: string; initials: string; whenIso: string; body: string };
     /** what carries on until they answer: "we keep building the English flow" */
     meanwhile: string;
   }[];
+  /** what they earn by sending us people (lib/referrals): their cut, their link, and who came of it */
+  referral?: { cutPct: number; link: string; people: { name: string; line: string; earnedPaise: number }[] };
 };
 
 export type ClientOverview = {

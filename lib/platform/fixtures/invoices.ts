@@ -30,7 +30,7 @@ const billing: BillingDetails = { name: "Lumen Clinics Private Limited", address
 const project: InvoiceRecord["project"] = { id: "lumen-clinics", clientId: "lumen-clinics", clientName: "Lumen Clinics", contactName: "Dr. Priya Shetty", contactEmail: "priya@lumenclinics.in" };
 const aryan = { name: "Aryan", initials: "AK" };
 
-const withGst = (paise: number) => paise + gstOn(paise, buyer, issuer).reduce((sum, t) => sum + t.paise, 0);
+export const withGst = (paise: number) => paise + gstOn(paise, buyer, issuer).reduce((sum, t) => sum + t.paise, 0);
 
 function issued(i: { id: number; number: string; title: string; description: string; feePaise: number; issuedIso: string; todayIso: string; payments: PaymentRecord[] }): InvoiceRecord {
   const { id, number, title, issuedIso } = i;

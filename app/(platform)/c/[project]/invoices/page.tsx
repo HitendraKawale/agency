@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ButtonLink } from "@/components/platform/button";
 import { SegmentGauge } from "@/components/platform/charts";
 import { CopyRow, InvoiceAddress } from "@/components/platform/portal/actions";
@@ -11,6 +11,7 @@ import { slugOf } from "@/lib/invoices/number";
 import { isUnpaid } from "@/lib/invoices/status";
 import { totalsOf } from "@/lib/invoices/totals";
 import { formatRupees } from "@/lib/platform/format";
+import { deskOpen } from "@/lib/server/desk";
 import { portalFixtures } from "@/lib/platform/gate";
 import { clientBooks } from "@/lib/server/invoices";
 import { openProject } from "@/lib/server/portal";
@@ -26,6 +27,7 @@ export const metadata = { title: "Invoices" };
  */
 export default async function Invoices({ params, searchParams }: Props) {
   const [{ project: id }, { today }] = await Promise.all([params, searchParams]);
+  if (deskOpen()) redirect(`/c/${id}/money`);
   const fixtures = portalFixtures(today);
   const viewer = fixtures ? null : (await openProject(id, "/invoices")).viewer;
   const books = await clientBooks(id, today);

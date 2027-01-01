@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { AnswerChange } from "@/components/platform/changes/answer";
 import { ChangeAnswer } from "@/components/platform/portal/actions";
 import { ChangeLine, SubHeader } from "@/components/platform/portal/parts";
@@ -8,6 +8,7 @@ import { capital, changeGlyph, changeLine, endMove, inDays, isWaiting, priceMove
 import { takesAnswers, type PortalProject } from "@/lib/db/portal";
 import { clientProject } from "@/lib/platform/fixtures/portal";
 import { daysBetween, firstName, formatRupees, shortDate } from "@/lib/platform/format";
+import { deskOpen } from "@/lib/server/desk";
 import { portalFixtures } from "@/lib/platform/gate";
 import { gstShort } from "@/lib/platform/tax";
 import { openProject } from "@/lib/server/portal";
@@ -23,6 +24,7 @@ export const metadata = { title: "Change" };
  */
 export default async function ChangePage({ params, searchParams }: Props) {
   const [{ project, change: id }, { today }] = await Promise.all([params, searchParams]);
+  if (deskOpen()) redirect(`/c/${project}`);
   if (portalFixtures(today)) return <FixtureChange project={project} id={id} today={today} />;
   const { project: p, viewer } = await openProject(project, `/changes/${id}`);
   const change = p.changes.find((c) => String(c.id) === id);

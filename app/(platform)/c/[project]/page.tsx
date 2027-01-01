@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { ButtonLink } from "@/components/platform/button";
+import { ClientHome } from "@/components/platform/portal/desk/home";
 import { PortalAction } from "@/components/platform/portal/actions";
 import { IconSheet } from "@/components/platform/portal/icon-sheet";
 import { LinkRow, PortalHeader, UpdateCard } from "@/components/platform/portal/parts";
@@ -20,12 +21,13 @@ import { clientLabel, payLine, stateGlyph } from "@/lib/invoices/list";
 import type { InvoiceRecord } from "@/lib/invoices/record";
 import { isUnpaid } from "@/lib/invoices/status";
 import { clientProject } from "@/lib/platform/fixtures/portal";
-import { firstName, formatRupees, istDate, shortDate } from "@/lib/platform/format";
+import { firstName, formatRupees, istDate, istHour, shortDate } from "@/lib/platform/format";
 import { portalFixtures } from "@/lib/platform/gate";
 import { lifecycleFromStep, lifecyclePosition, lifecycleSteps, type LifecycleEntry } from "@/lib/platform/lifecycle";
 import { rangeLabel, span, total } from "@/lib/proposals/content";
 import { initials } from "@/lib/requests/save";
 import { clientBooks } from "@/lib/server/invoices";
+import { deskOpen } from "@/lib/server/desk";
 import { openProject, peekProject } from "@/lib/server/portal";
 import { allApproved, askedPhase, needDue, needsNow, nextPhase, statusLine, timeline, updateAnchor, updateTitle } from "@/lib/work/plan";
 
@@ -45,6 +47,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
  */
 export default async function Project({ params, searchParams }: Props) {
   const [{ project }, { today }] = await Promise.all([params, searchParams]);
+  if (deskOpen()) return <ClientHome hour={istHour(new Date())} />;
   if (portalFixtures(today)) return <FixtureProject project={project} today={today} />;
   const { project: found, viewer } = await openProject(project);
   const books = await clientBooks(found.id);

@@ -1,9 +1,10 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { SubHeader } from "@/components/platform/portal/parts";
 import { PropRow } from "@/components/platform/primitives";
 import { monthlyTotal } from "@/lib/costs/costs";
 import { clientProject } from "@/lib/platform/fixtures/portal";
 import { formatRupees, shortDate } from "@/lib/platform/format";
+import { deskOpen } from "@/lib/server/desk";
 import { portalFixtures } from "@/lib/platform/gate";
 import { openProject } from "@/lib/server/portal";
 
@@ -17,6 +18,7 @@ export const metadata = { title: "Monthly costs" };
  */
 export default async function Costs({ params, searchParams }: Props) {
   const [{ project: id }, { today }] = await Promise.all([params, searchParams]);
+  if (deskOpen()) redirect(`/c/${id}/money`);
   if (portalFixtures(today)) return <FixtureCosts project={id} today={today} />;
   const { project: p } = await openProject(id, "/costs");
   const { lines, launchedIso, emailed } = p.costs;

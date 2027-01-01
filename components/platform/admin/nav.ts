@@ -10,13 +10,14 @@ export type NavItem = NavEntry | NavGroup;
 export const isGroup = (i: NavItem): i is NavGroup => "items" in i;
 
 /**
- * /admin's sidebar, in the order of the platform plan (DIRECTION.md, section 5): Inbox, Pipeline, Invoices,
+ * /admin's sidebar, in the order of the platform plan (DIRECTION.md, section 5): Inbox, Pipeline, Projects, Invoices,
  * Referrals, Outreach (Broadcasts, Social), Site (Content, Applications), Decisions, Analytics, System (Jobs,
  * Checks), and Settings at the bottom.
  */
 const plan: NavItem[] = [
   { slug: "inbox", label: "Inbox", icon: "inbox", key: "i" },
   { slug: "pipeline", label: "Pipeline", icon: "pipeline", key: "p" },
+  { slug: "projects", label: "Projects", icon: "board", key: "o" },
   { slug: "invoices", label: "Invoices", icon: "invoice", key: "v", takes: "money" },
   { slug: "referrals", label: "Referrals", icon: "referral", key: "r", takes: "money" },
   {

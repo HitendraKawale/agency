@@ -25,6 +25,9 @@ export function istDate(at: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
 }
 
+/** The hour of the day in India, 0 to 23. */
+export const istHour = (at: Date): number => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23" }).format(at));
+
 /** Whole days from `fromIso` to `toIso`, both `YYYY-MM-DD`. Negative when `toIso` is earlier. */
 export function daysBetween(fromIso: string, toIso: string): number {
   return Math.round((Date.parse(`${toIso}T00:00:00Z`) - Date.parse(`${fromIso}T00:00:00Z`)) / 86_400_000);

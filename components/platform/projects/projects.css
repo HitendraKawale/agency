@@ -1,0 +1,21 @@
+/* The project pages are the site's black, sidebar included, with tiles one step off it. Menus open outside this and keep
+   the dashboard's grey, so they still stand off the page. */
+.pf-root:has([data-noir]) {
+  --color-ground: #000;
+  --color-surface: #000;
+  --color-overlay: #0f0f0f;
+  --color-raised: #1b1b1b;
+  --color-raised-hover: #272727;
+}
+
+/* the day a project goes live, in the donut's own heat: the one coloured thing on a calendar */
+.heat-day {
+  background: linear-gradient(90deg, #8ff0c8, #e4f58a 60%, #ffd27a);
+}
+
+/* on a phone a message shows above the client's bar, never on it */
+@media (max-width: 767px) {
+  body:has(.desk-bar) .pf-toasts {
+    bottom: calc(80px + max(8px, env(safe-area-inset-bottom)));
+  }
+}

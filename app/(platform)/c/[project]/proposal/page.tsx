@@ -1,10 +1,13 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { EstimateView } from "@/components/platform/client/estimate-view";
 import { SubHeader } from "@/components/platform/portal/parts";
 import { ProposalMoment } from "@/components/platform/portal/proposal/moment";
+import { PdfMenu } from "@/components/platform/pdf-menu";
 import { ScopeView } from "@/components/platform/scope-view";
 import { StatusGlyph } from "@/components/platform/status-glyph";
+import { contractFixture } from "@/lib/platform/fixtures/contract";
 import { clientProject } from "@/lib/platform/fixtures/portal";
+import { deskOpen } from "@/lib/server/desk";
 import { portalFixtures } from "@/lib/platform/gate";
 import { clientBooks } from "@/lib/server/invoices";
 import { openProject } from "@/lib/server/portal";
@@ -20,6 +23,7 @@ export const metadata = { title: "Proposal" };
  */
 export default async function Proposal({ params, searchParams }: Props) {
   const [{ project: id }, { today }] = await Promise.all([params, searchParams]);
+  if (deskOpen()) redirect(`/c/${id}/contract`);
   if (portalFixtures(today)) return <FixtureProposal project={id} today={today} />;
   const { project, viewer } = await openProject(id, "/proposal");
   if (!project.proposal) notFound();
@@ -32,7 +36,8 @@ export default async function Proposal({ params, searchParams }: Props) {
 function FixtureProposal({ project, today }: { project: string; today?: string }) {
   const found = clientProject(project, today);
   if (!found) notFound();
-  const { row, overview } = found;
+  const { row, overview, todayIso } = found;
+  const signed = contractFixture(row.id, todayIso)?.signed;
   const monthly = overview.money?.maintenance?.lines.reduce((sum, l) => sum + l.monthlyPaise, 0) ?? 0;
   return (
     <main className="pf-c-page">
@@ -42,6 +47,12 @@ function FixtureProposal({ project, today }: { project: string; today?: string }
             <StatusGlyph state="accepted" />
             {overview.proposal}
           </p>
+        )}
+        {signed && (
+          // the example contract is drawn by the crew's route: without a database there is nobody signed in as the client
+          <div className="mt-4">
+            <PdfMenu href={`/admin/projects/${row.id}/contract/pdf?version=${signed.version}`} size="md" align="start" />
+          </div>
         )}
       </SubHeader>
       {overview.estimate && row.valuePaise !== null && (

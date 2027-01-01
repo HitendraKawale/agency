@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { LinkRow, SubHeader } from "@/components/platform/portal/parts";
+import { deskOpen } from "@/lib/server/desk";
+import { Files as DeskFiles } from "@/components/platform/projects/files";
 import { filesByPhase, hostOf } from "@/lib/handover/handover";
 import { openProject } from "@/lib/server/portal";
 
@@ -9,6 +11,7 @@ export const metadata = { title: "Files" };
 
 /** Everything we delivered, by phase, the latest first (C13). Not found until there is one. It stays once the project is closed. */
 export default async function Files({ params }: Props) {
+  if (deskOpen()) return <DeskFiles />;
   const { project: id } = await params;
   const { project: p } = await openProject(id, "/files");
   if (p.files.length === 0) notFound();

@@ -1,0 +1,107 @@
+"use client";
+
+import { useState } from "react";
+import { SwitchTabs } from "@/components/platform/view-tabs";
+import { slugOf } from "@/lib/invoices/number";
+import type { Piece } from "@/lib/platform/desk";
+import { firstName, formatRupees, istDate, shortDate } from "@/lib/platform/format";
+import { cn } from "@/lib/utils";
+import { Glyph, glyphs } from "./glyph";
+import { Body, None } from "./panel";
+import { openPiece } from "./pieces";
+import { useProject } from "./project-provider";
+import { Write } from "./write";
+
+type File = { id: string; name: string; who: string; iso: string; picture?: string; /** drawn as the page it is: the contract's cover, or an invoice and what it asks for */ page?: "contract" | { paise: number; title: string }; href?: string; piece?: Piece };
+
+/** Everything either side has handed over: what was sent, the contract's versions and the invoices. Newest first. */
+export function Files() {
+  const { side, row, history, record, money, them, lead, me, person, act, live } = useProject();
+  const [whose, setWhose] = useState<"all" | "them" | "us">("all");
+  const client = side === "client";
+  const files: File[] = [
+    ...history.flatMap((c) => [
+      ...(c.picture ? [{ id: `${c.id}-p`, name: c.text, who: c.who, iso: c.whenIso, picture: c.picture.src, href: c.picture.src }] : []),
+      ...(c.pieces ?? []).filter((p) => p.kind !== "voice").map((p) => ({ id: p.id, name: p.name, who: c.who, iso: c.whenIso, picture: p.kind === "image" ? p.src : undefined, piece: p })),
+    ]),
+    ...(record?.versions ?? []).map((v) => ({
+      id: `v${v.version}`,
+      name: `Contract, version ${v.version}`,
+      who: lead?.id ?? "aryan",
+      iso: istDate(new Date(v.sentAtIso)),
+      page: "contract" as const,
+      href: client || live ? `/c/${row.id}/proposal/pdf?version=${v.version}` : `/admin/projects/${row.id}/contract/pdf?version=${v.version}`,
+    })),
+    ...(money?.all.invoices ?? []).flatMap((i) => (i.number && i.issuedIso ? [{ id: `i${i.id}`, name: `Invoice, ${i.title}`, who: lead?.id ?? "aryan", iso: i.issuedIso, page: { paise: i.totalPaise, title: i.title }, href: client ? `/c/${row.id}/invoices/${slugOf(i.number)}` : `/admin/invoices/${i.id}/pdf` }] : [])),
+  ].sort((a, b) => b.iso.localeCompare(a.iso));
+  const shown = files.filter((f) => whose === "all" || (f.who === them.id) === (whose === "them"));
+  const to = client ? (lead?.name ?? "us") : firstName(them.name);
+  return (
+    <Body>
+      {!live && (
+        <div className="mb-6">
+          <Write placeholder={client ? "Drop files here, or paste a link we should look at" : `Drop files here for ${to}`} onSend={(d) => act({ kind: "say", ...d }, `Sent to ${to}`)} />
+        </div>
+      )}
+      <SwitchTabs label="Whose" className="mb-4 flex gap-1.5" active={whose} onChange={setWhose} tabs={[{ id: "all", label: "Everything" }, { id: "them", label: client ? "From you" : `From ${firstName(them.name)}` }, { id: "us", label: "From us" }]} />
+      {live && <p className="mb-4 text-[13px] text-faint">The contract only. Its invoices and delivered files are on the Client page.</p>}
+      {shown.length === 0 && <None>{whose === "them" ? "Nothing yet. Photos, PDFs and links show here as they are sent." : "Nothing yet."}</None>}
+      <ul className="grid grid-cols-2 gap-x-2.5 gap-y-5 md:grid-cols-3 xl:grid-cols-4">
+        {shown.map((f) => {
+          const inside = (
+            <>
+              <span className="grid aspect-[4/3] place-items-center overflow-hidden rounded-2xl bg-overlay text-ink-4 transition-colors duration-150 group-hover/file:bg-raised">
+                {f.picture ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- already the size it is shown at
+                  <img src={f.picture} alt="" className="size-full object-cover object-left-top" />
+                ) : f.page ? (
+                  <Page of={f.page} />
+                ) : (
+                  <Glyph d={glyphs.sheet} size={44} />
+                )}
+              </span>
+              <span className="mt-2.5 block truncate text-[13px] font-medium text-ink-1">{f.name}</span>
+              <span className="block truncate text-[13px] text-faint">
+                {f.who === me ? "You" : firstName(person(f.who).name)}, {shortDate(f.iso)}
+              </span>
+            </>
+          );
+          const cls = "group/file block w-full text-left";
+          return (
+            <li key={f.id} className="min-w-0">
+              {f.piece ? (
+                <button type="button" className={cn(cls, !f.piece.src && "opacity-60")} disabled={!f.piece.src} onClick={() => void openPiece(f.piece!)}>
+                  {inside}
+                </button>
+              ) : (
+                <a className={cls} href={f.href} target="_blank" rel="noreferrer">
+                  {inside}
+                </a>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </Body>
+  );
+}
+
+/** The top of an A4 page, standing in its tile. */
+function Page({ of }: { of: NonNullable<File["page"]> }) {
+  const cls = "mt-auto flex h-[84%] w-[52%] flex-col overflow-hidden rounded-t-[5px] p-[5%] transition-transform duration-300 ease-expo group-hover/file:-translate-y-1 motion-reduce:transition-none";
+  if (of === "contract")
+    return (
+      <span className={cn(cls, "bg-noir")} aria-hidden>
+        <span className="block h-[16%] shrink-0 bg-white [mask:url(/platform/wordmark.svg)_left_top/70%_auto_no-repeat]" />
+        {/* eslint-disable-next-line @next/next/no-img-element -- a cover this small needs no resizing */}
+        <img src="/platform/pdf/colour.webp" alt="" width={96} height={177} className="ml-auto min-h-0 w-[68%] flex-1 object-cover object-top" />
+      </span>
+    );
+  return (
+    <span className={cn(cls, "bg-white text-noir")} aria-hidden>
+      <span className="block h-[14%] w-[46%] bg-noir [mask:url(/platform/wordmark.svg)_left_top/contain_no-repeat]" />
+      <span className="mt-auto text-[11px] text-noir/55">{of.title}</span>
+      <span className="text-[17px] font-semibold tracking-[-0.04em] tabular-nums">{formatRupees(of.paise)}</span>
+    </span>
+  );
+}

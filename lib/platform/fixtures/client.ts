@@ -4,7 +4,7 @@
 import { addDays, daysBetween, formatRupees, shortDate } from "@/lib/platform/format";
 import type { ClientOverview } from "@/lib/platform/client";
 import { slugOf } from "@/lib/invoices/number";
-import { lumenMoney } from "@/lib/platform/fixtures/invoices";
+import { lumenMoney, withGst } from "@/lib/platform/fixtures/invoices";
 import { inactivity, lifecycleFromStep } from "@/lib/platform/lifecycle";
 import { moneySummary } from "@/lib/platform/money";
 import { emptyScope, nonNegotiables, services, tailor, type ScopeItem } from "@/lib/platform/scope";
@@ -230,6 +230,8 @@ function lumen(todayIso: string): ClientOverview {
           id: "hindi",
           title: "Hindi on the booking flow",
           pricePaise: 4_200_000,
+          billedPaise: withGst(4_200_000),
+          branch: "hindi",
           goLive: { fromIso: on(14), toIso: on(18) },
           note: {
             author: "Mayank",
@@ -240,6 +242,14 @@ function lumen(todayIso: string): ClientOverview {
           meanwhile: "we keep building the English flow",
         },
       ],
+      referral: {
+        cutPct: 20,
+        link: "blankinterfaces.com/r/priya",
+        people: [
+          { name: "Kaveri Dental", line: "Booking site, paid in full", earnedPaise: 4_800_000 },
+          { name: "Nilaya Physio", line: "Reading our proposal", earnedPaise: 0 },
+        ],
+      },
     },
     activity: [
       { initials: "MK", text: "Mayank sent the price for Hindi on the booking flow", whenIso: on(-1) },
@@ -256,7 +266,11 @@ function lumen(todayIso: string): ClientOverview {
 
 /** The Overview for one pipeline row. Rows without a drawn Overview show what the Pipeline knows about them. */
 export function clientFixture(row: PipelineRow, todayIso: string): ClientOverview {
-  if (row.id === "lumen-clinics") return lumen(todayIso);
+  return row.id === "lumen-clinics" ? lumen(todayIso) : plainOverview(row);
+}
+
+/** What the Pipeline knows, and nothing invented: for a stored project too. */
+export function plainOverview(row: PipelineRow): ClientOverview {
   return {
     headline: row.description ?? row.summary,
     shortName: row.name.split(" ")[0] ?? row.name,
