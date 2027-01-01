@@ -136,11 +136,11 @@ function union(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: 
   c.restore();
 }
 
-/** Each card's stripes, top to bottom. The Adam back prints every colour but red as grey (badge.ts), so it is given greys. */
+/** Each card's stripes, top to bottom. */
 const grey = ["#3a3a3a", "#5a5a5a", "#7d7d7d", "#a4a4a4", "#cfcfcf"];
 const STRIPES: Record<PassStyle, readonly string[]> = {
   black: grey,
-  adam: grey,
+  adam: ["#4454c4", "#2fb2f4", "#5ef56f", "#fba636", "#d23105"],
   car: ["#2b75dd", "#8bbccd", "#e8ce76", "#f39e51", "#db3d25"],
   rain: ["#5c1800", "#8f2600", "#c23300", "#e63c00", "#ff4300"],
   sign: ["rgba(255,255,255,.18)", "rgba(255,255,255,.34)", "rgba(255,255,255,.52)", "rgba(255,255,255,.74)", "#fff"],

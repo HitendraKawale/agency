@@ -1,5 +1,6 @@
 // The wordmark across the top of a card's back (badge.ts prints the rest: the email and who invited them). On most cards it is
-// white. The Adam card prints it in red, which the badge cuts out of the black to show the picture behind. The scene cards carry
+// white. Adam and SF print it in red, which the badge cuts out of the black to show
+// the front's picture, moving, behind it (WINDOW in badge.ts). The scene cards carry
 // their scene into it: Rain's letters in the same orange dither as the falling glyphs, Sign's lit white and glowing like the
 // lightbox, Bunker's in the building sign's sand with red light thrown up behind it.
 import type { PassStyle } from "@/lib/crew/pass";
@@ -51,7 +52,7 @@ function rainMark(tex: number) {
 /** Print the back's wordmark for `style` into `b`, already scaled to card units, at `tex` texture pixels a unit. */
 export function backMark(b: CanvasRenderingContext2D, style: PassStyle, tex: number) {
   b.save();
-  if (style === "adam") {
+  if (style === "adam" || style === "sf") {
     b.fillStyle = "#f00";
     mark(b);
   } else if (style === "rain") {
