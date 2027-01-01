@@ -8,6 +8,8 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, customType, date, index, integer, jsonb, pgTable, primaryKey, text, timestamp, unique, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { abilities, roles } from "@/lib/crew/access";
+import { groups } from "@/content/people";
+import type { SiteLinks } from "@/lib/crew/site-page";
 import type { InvoiceLine, SheetFacts } from "@/lib/invoices/sheet";
 import type { PaymentMethod } from "@/lib/invoices/status";
 import type { Content } from "@/lib/proposals/content";
@@ -34,6 +36,16 @@ export const crew = pgTable("crew", {
   role: text({ enum: roles }).notNull().default("member"),
   /** a member's abilities; an admin has them all, so theirs is not read */
   can: text({ enum: abilities }).array().notNull().default(sql`'{projects}'::text[]`),
+  /** what /people says about them (lib/crew/site-page.ts): their name there, which may not be the card's, what they do and where they are listed */
+  siteName: text(),
+  siteRole: text(),
+  siteGroup: text({ enum: groups }),
+  siteLinks: jsonb().$type<SiteLinks>().notNull().default({}),
+  portrait: text().references(() => portrait.hash),
+  /** where the face is in the portrait for a small circle, a CSS `transform-origin`: "60% 66%" */
+  face: text(),
+  /** since when they are on /people; null is not there */
+  listedAt: at("listed_at"),
   /** when an admin removed them. The row stays, since projects, replies and the audit name it; it has no email, so nobody signs in as it */
   removedAt: at("removed_at"),
 });
@@ -102,6 +114,13 @@ export const icon = pgTable("icon", {
 export const card = pgTable("card", {
   hash: text().primaryKey(),
   png: bytea().notNull(),
+  createdAt: at("created_at").notNull().defaultNow(),
+});
+
+/** A crew member's picture on /people and in projects: a 596 by 684 black and white WebP, kept by its SHA-256 (`/portraits/<hash>.webp`, lib/crew/portrait.ts). */
+export const portrait = pgTable("portrait", {
+  hash: text().primaryKey(),
+  webp: bytea().notNull(),
   createdAt: at("created_at").notNull().defaultNow(),
 });
 

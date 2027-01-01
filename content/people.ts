@@ -1,6 +1,9 @@
-// Every word on /people. basement's People page (basement.studio/people) for our crew: the
+// The words on /people. basement's People page (basement.studio/people) for our crew: the
 // intro, the team list beside a picture per person, then the CRT wall of our work
 // (components/people/wall.tsx). "Join the Crew" in the grid opens an email.
+//
+// The crew themselves are in the database, where each of them edits their own in Settings (lib/crew/profile.ts). The five
+// below stand in for them when the site runs without one.
 //
 // Portraits are shown in black and white, as basement does. A Picture without `src` renders as
 // an empty well at its size, so the layout holds until the photo arrives.
@@ -11,6 +14,8 @@ export type Picture = { src?: string; width: number; height: number; alt: string
 export const groups = ["Design and Engineering", "Machine Learning and AI", "Marketing", "Research"] as const;
 
 export type Person = {
+  /** their crew id */
+  id: string;
   name: string;
   role: string;
   /** the discipline the list groups them under, as basement groups by department */
@@ -38,8 +43,9 @@ export const people = {
     // A-Z by first name, as basement sorts theirs
     people: [
       {
+        id: "aryan",
         name: "Aryan Kathawale",
-        role: "Founder, Design and Engineering",
+        role: "Co-founder, Design and Engineering",
         group: "Design and Engineering",
         links: [
           { label: "Site", href: "https://tldr.aryank.space" },
@@ -49,8 +55,9 @@ export const people = {
         picture: { src: "/people/crew/aryan.webp", width: 596, height: 684, alt: "Aryan Kathawale" },
       },
       {
+        id: "hitendra",
         name: "Hitendra Kawale",
-        role: "Machine Learning Engineer and AI Specialist",
+        role: "Co-founder, ML and AI",
         group: "Machine Learning and AI",
         links: [
           { label: "Site", href: "https://hitendra.dev" },
@@ -61,6 +68,7 @@ export const people = {
         picture: { src: "/people/crew/hitendra.webp", width: 596, height: 684, alt: "Hitendra Kawale" },
       },
       {
+        id: "janvi",
         name: "Janvi (Jèh)",
         role: "Researcher",
         group: "Research",
@@ -68,6 +76,7 @@ export const people = {
         picture: { src: "/people/crew/janvi.webp", width: 596, height: 684, alt: "Janvi (Jèh)" },
       },
       {
+        id: "mayank",
         name: "Mayank Kudu",
         role: "Frontend Engineer",
         group: "Design and Engineering",
@@ -78,6 +87,7 @@ export const people = {
         picture: { src: "/people/crew/mayank.webp", width: 596, height: 684, alt: "Mayank Kudu" },
       },
       {
+        id: "siddhi",
         name: "Siddhi Donode",
         role: "Chief Marketing Officer",
         group: "Marketing",

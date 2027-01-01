@@ -38,7 +38,7 @@ describe("decisions on Postgres", () => {
   before(async () => {
     h = await startHarness();
     db = await h.db();
-    await db.insert(crew).values({ id: "siddhi", name: "Siddhi", initials: "SD" }).onConflictDoNothing();
+    await db.insert(crew).values({ id: "siddhi", name: "Siddhi", initials: "SD" }).onConflictDoUpdate({ target: crew.id, set: { name: "Siddhi" } });
     await db.update(crew).set({ role: "member" });
     await db.update(crew).set({ role: "admin" }).where(eq(crew.id, "aryan"));
     ({ projectId } = await h.run(addRequest({ request: { name: "Priya", company: "Lumen", email: "priya@lumen.test", referrer: "", source: "Call", details: "Booking" }, by: aryan })));

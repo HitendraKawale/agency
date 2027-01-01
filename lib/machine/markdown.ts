@@ -3,8 +3,7 @@
 // Links to other machine pages point at their .md twins, as basement's do.
 import { site } from "@/content/home";
 import { urls, type Block, type Doc, type Line, type Row } from "./doc";
-import { postLinks } from "./blog";
-import { docs } from "./pages";
+import { allDocs, postLinks } from "./blog";
 
 const abs = (path: string) => new URL(path, site.url).href;
 
@@ -54,7 +53,7 @@ export function toMarkdown(doc: Doc) {
 export async function sitemap() {
   const link = (path: string, text: string) => `- [${text}](${abs(urls(path).md)})`;
   const pages = ["home", "services", "showcase", "people", "blog", "lab"];
-  const posts = await postLinks();
+  const [docs, posts] = await Promise.all([allDocs(), postLinks()]);
   return [
     `# ${site.name} — Content Index`,
     "## Pages",

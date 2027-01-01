@@ -3,6 +3,7 @@
 // third (titles, the crew list), the middle third (pictures) and the right third (text). Their
 // values and joining sections are left out; the CRT wall leads straight into Contact.
 import { people } from "@/content/people";
+import { sitePeople } from "@/lib/server/site-people";
 import { CrewBoard } from "./crew-list";
 import s from "./people.module.css";
 
@@ -20,8 +21,9 @@ export function PeopleIntro() {
   );
 }
 
-export function PeopleCrew() {
-  const { title, join, people: crew } = people.crew;
+export async function PeopleCrew() {
+  const { title, join } = people.crew;
+  const crew = await sitePeople();
   return (
     <section className={`section grid-12 ${s.crew}`} aria-labelledby="crew-title">
       <div className={s.crewHead} data-reveal="fade">

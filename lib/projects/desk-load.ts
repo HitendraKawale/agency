@@ -9,12 +9,12 @@ import { Effect } from "effect";
 import { endMove } from "@/lib/changes/change";
 import { readProjectChanges } from "@/lib/changes/load";
 import { withoutTypedAmounts } from "@/lib/crew/access";
+import { portraitPath } from "@/lib/crew/site-page";
 import { Db, type Database } from "@/lib/db/db";
 import { activity, attachment, audit, client, crew, message, needReceived, paymentClaim, person, phaseProgress, project, projectCrew, projectPerson, proposalVersion, reaction, request, task } from "@/lib/db/schema";
 import { photoPath } from "@/lib/people/photo";
 import { aboutLine, CONTRACT, sentLine, type Deed, type DeskBase, type Feeling } from "@/lib/platform/desk";
 import { addDays, istDate } from "@/lib/platform/format";
-import { portraitOf } from "@/lib/platform/portraits";
 import type { Branch, Commit, Person, ProjectFacts, Task } from "@/lib/platform/project";
 import { initials } from "@/lib/requests/save";
 import { readProjectWork } from "@/lib/work/load";
@@ -93,7 +93,7 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
     db.select({ at: proposalVersion.sentAt }).from(proposalVersion).where(eq(proposalVersion.projectId, id)).orderBy(desc(proposalVersion.version)).limit(1),
     db.select().from(task).where(eq(task.projectId, id)).orderBy(asc(task.startOn), asc(task.id)),
     db.select({ id: projectCrew.crewId }).from(projectCrew).innerJoin(crew, and(eq(crew.id, projectCrew.crewId), isNull(crew.removedAt))).where(eq(projectCrew.projectId, id)).orderBy(asc(projectCrew.at), asc(projectCrew.crewId)),
-    db.select({ id: crew.id, name: crew.name, initials: crew.initials, removedAt: crew.removedAt }).from(crew).orderBy(asc(crew.name)),
+    db.select({ id: crew.id, name: crew.name, initials: crew.initials, portrait: crew.portrait, face: crew.face, removedAt: crew.removedAt }).from(crew).orderBy(asc(crew.name)),
     db.select({ name: projectPerson.name, email: projectPerson.email }).from(projectPerson).where(eq(projectPerson.projectId, id)).orderBy(asc(projectPerson.addedAt)),
     db.select().from(paymentClaim).where(and(eq(paymentClaim.projectId, id), isNull(paymentClaim.checkedAt))).orderBy(asc(paymentClaim.id)),
     // never its bytes
@@ -109,7 +109,7 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
 
   /* ---- Who ---- */
 
-  const ours = crewRows.map((m): Person => ({ id: m.id, name: m.name, initials: m.initials, ...portraitOf(m.id), role: m.removedAt ? "Has left" : "Crew", ...(m.removedAt && { off: true }) }));
+  const ours = crewRows.map((m): Person => ({ id: m.id, name: m.name, initials: m.initials, photo: portraitPath(m.portrait) ?? undefined, face: m.face ?? undefined, role: m.removedAt ? "Has left" : "Crew", ...(m.removedAt && { off: true }) }));
   const addresses = [c.contactEmail, ...added.map((a) => a.email)].flatMap((e) => (e ? [e.trim().toLowerCase()] : []));
   const photos = addresses.length ? await db.select({ email: person.email, photo: person.photo }).from(person).where(and(or(...addresses.map((a) => eq(person.email, a))), isNotNull(person.photo))) : [];
   const photoOf = (email: string | null) => {

@@ -55,7 +55,7 @@ describe("requests and the outbox on Postgres", () => {
     assert.equal(shown?.step, "request");
     assert.equal(shown?.summary, "B2B ordering portal for 40 stockists");
     assert.equal(shown?.source.label, "Contact form");
-    assert.equal(pipeline.crew.length, 3);
+    assert.equal(pipeline.crew.length, 5);
   });
 
   test("the same request twice saves once; a different one from the same visit is a second project for the same client", async () => {

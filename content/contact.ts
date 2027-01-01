@@ -49,9 +49,9 @@ export const contact = {
     },
     { kind: "close" },
   ] satisfies Step[],
-  /** the closing screen: the team's portraits, as Symbol shows who will call, and what happens next */
+  /** the closing screen: the portraits of these two of the crew, as Symbol shows who will call, and what happens next */
   close: {
-    team: ["/people/crew/hitendra.webp", "/people/crew/mayank.webp"],
+    team: ["hitendra", "mayank"],
     /** `project` is the Concierge's name for it ("your booking site"), or `fallback` */
     paragraph: (a: Answers, project: string) =>
       `We'll write to ${a.email.trim()} within a day to set up an hour‑long call about ${project}. On it, we show you how we'd build it, then send ${a.company.trim() || "you"} a written proposal.`,
@@ -64,8 +64,8 @@ export const contact = {
   errors: {
     email: "That email looks incomplete",
     limit: "That's a lot of requests from here. Try again in a few minutes.",
-    down: "It didn't send. Write to aryan@blankinterfaces.com instead.",
-    check: "Our bot check stopped this one. Write to aryan@blankinterfaces.com instead.",
+    down: "It didn't send. Write to requests@blankinterfaces.com instead.",
+    check: "Our bot check stopped this one. Write to requests@blankinterfaces.com instead.",
   },
 } as const;
 

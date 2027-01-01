@@ -4,7 +4,7 @@
 export const site = {
   name: "Blank Interfaces",
   url: "https://blankinterfaces.com",
-  email: "aryan@blankinterfaces.com",
+  email: "requests@blankinterfaces.com",
   // basement's nav, in their order
   nav: [
     { label: "Home", href: "/" },

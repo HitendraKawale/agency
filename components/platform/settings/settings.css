@@ -348,3 +348,69 @@
     clip-path: inset(50%);
   }
 }
+
+/* What the People page on our site says about someone (people-page.tsx) */
+.pf-onpage {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.pf-onpage-photo {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+.pf-onpage-photo img,
+.pf-onpage-photo > span {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 596 / 684;
+  object-fit: cover;
+  background: var(--color-raised);
+  border-radius: var(--radius-sm);
+  filter: grayscale(1);
+}
+.pf-onpage-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px 14px;
+}
+.pf-onpage-form > :nth-child(-n + 2),
+.pf-onpage-form > .pf-you-save {
+  grid-column: 1 / -1;
+}
+.pf-onpage-row {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  font-size: var(--text-md);
+  color: var(--color-ink-2);
+}
+.pf-person-page {
+  grid-column: 1 / -1;
+  margin-top: 8px;
+}
+.pf-person-page h3 {
+  font-size: var(--text-lg);
+  font-weight: var(--font-weight-semibold);
+  color: var(--color-ink);
+}
+@media (max-width: 899px) {
+  .pf-onpage {
+    grid-template-columns: 1fr;
+  }
+  .pf-onpage-photo img,
+  .pf-onpage-photo > span {
+    width: 148px;
+  }
+}
+@media (max-width: 480px) {
+  .pf-onpage-form {
+    grid-template-columns: 1fr;
+  }
+}

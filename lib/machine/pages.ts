@@ -4,7 +4,7 @@ import { colours, inks, libraries, markFile, zipOf } from "@/content/brand";
 import { contact } from "@/content/contact";
 import { home, site } from "@/content/home";
 import { lab, labGroups, labItems, sourceUrl, type LabItem } from "@/content/lab";
-import { people } from "@/content/people";
+import { people, type Person } from "@/content/people";
 import { services } from "@/content/services";
 import { caseStudies, showcase, type CaseProject } from "@/content/showcase";
 import { urls, type Doc, type Line, type Row, type Section } from "./doc";
@@ -22,7 +22,7 @@ const projectLines: Line[] = showcase.projects.map((p) =>
 
 const clients = home.trusted.clients.map((c) => c.name);
 
-const homeDoc: Doc = {
+const homeDoc = (crew: readonly Person[]): Doc => ({
   path: "home",
   title: `${name} :: machine-readable index`,
   note: `# ${new URL(site.url).host} as plain text, for AI agents, crawlers, and people who'd rather read it raw.`,
@@ -40,7 +40,7 @@ const homeDoc: Doc = {
             { key: "area_served", value: ["Worldwide"] },
             { key: "services", value: [services.services.map((s) => s.title).join(", ")] },
             { key: "clients", value: [clients.join(", ")] },
-            { key: "team", value: [people.crew.people.map((p) => p.name).join(", ")] },
+            { key: "team", value: [crew.map((p) => p.name).join(", ")] },
           ],
         },
         { kind: "text", lines: [[home.hero.headline], [home.hero.line], [home.faq.items[2].a]] },
@@ -108,7 +108,7 @@ const homeDoc: Doc = {
       ],
     },
   ],
-};
+});
 
 const servicesDoc: Doc = {
   path: "services",
@@ -180,11 +180,11 @@ const caseDoc = (p: CaseProject, i: number): Doc => {
   };
 };
 
-const peopleDoc: Doc = {
+const peopleDoc = (crew: readonly Person[]): Doc => ({
   path: "people",
   title: `${name} :: people`,
   note: `# the people behind ${name}, machine-readable.`,
-  meta: [{ key: "crew", value: [String(people.crew.people.length)] }],
+  meta: [{ key: "crew", value: [String(crew.length)] }],
   upper: false,
   head: { title: `People machine view | ${site.name}`, description: people.intro.text[0] },
   sections: [
@@ -194,12 +194,12 @@ const peopleDoc: Doc = {
       blocks: [
         {
           kind: "list",
-          lines: people.crew.people.map((p) => [p.name, { dim: ` — ${p.role}` }, ...p.links.flatMap((l) => [" ", { text: l.label, href: l.href }])]),
+          lines: crew.map((p) => [p.name, { dim: ` — ${p.role}` }, ...p.links.flatMap((l) => [" ", { text: l.label, href: l.href }])]),
         },
       ],
     },
   ],
-};
+});
 
 const labDoc: Doc = {
   path: "lab",
@@ -318,10 +318,8 @@ const contactDoc: Doc = {
   ],
 };
 
-/** every machine page, in index order */
-export const docs: readonly Doc[] = [homeDoc, servicesDoc, showcaseDoc, ...caseStudies.map(caseDoc), peopleDoc, labDoc, ...labItems.map(labItemDoc), brandDoc, contactDoc];
+/** every machine page, in index order, naming `crew` (lib/server/site-people.ts) */
+export const docsWith = (crew: readonly Person[]): readonly Doc[] => [homeDoc(crew), servicesDoc, showcaseDoc, ...caseStudies.map(caseDoc), peopleDoc(crew), labDoc, ...labItems.map(labItemDoc), brandDoc, contactDoc];
 
 /** the pages the index at the top of every machine page lists */
 export const index = ["home", "services", "showcase", "people", "blog", "lab"] as const;
-
-export const docByPath = (path: string) => docs.find((d) => d.path === path);
