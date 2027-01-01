@@ -43,7 +43,7 @@ function up(x0: number, x: number, low: number, high: number, leaves: boolean, j
  * The git lines behind the whole timeline, drawn once as one picture: main from the first day to now, a branch beside it
  * from where it left to where the client said yes, and dashed from now to the launch for what is still open.
  */
-export function Lines({ at, ids, stretches, phone, lit, live }: { at: ReadonlyMap<string, number>; /** the history's rows, newest first */ ids: readonly string[]; stretches: readonly Stretch[]; phone: boolean; /** the branch being looked at: the others step back */ lit: string | null; /** there is a launch above it all */ live: boolean }) {
+export function Lines({ at, ids, stretches, phone, lit, live, state }: { at: ReadonlyMap<string, number>; /** the history's rows, newest first */ ids: readonly string[]; stretches: readonly Stretch[]; phone: boolean; /** the branch being looked at: the others step back */ lit: string | null; /** there is a launch above it all */ live: boolean; /** one strand on its own: main is that line, in its colour */ state?: Branch["state"] }) {
   const still = useReducedMotion();
   const y = (id: string | undefined) => (id === undefined ? undefined : at.get(id));
   const [top, bottom] = [y(ids[0]), y(ids.at(-1))];
@@ -57,7 +57,7 @@ export function Lines({ at, ids, stretches, phone, lit, live }: { at: ReadonlyMa
     <svg className="pointer-events-none absolute left-0 top-0 h-full w-32 overflow-visible fill-none" aria-hidden>
       <g style={dim("main")}>
         {launch !== undefined && <path d={`M${x0} ${top} V${launch}`} stroke="#7a7a7a" {...dashed} />}
-        <motion.path d={`M${x0} ${bottom} V${top}`} stroke="#8c8c8c" strokeWidth={2} {...draw} />
+        <motion.path d={`M${x0} ${bottom} V${top}`} stroke={state ? tone(state) : "#8c8c8c"} strokeWidth={2} {...draw} />
       </g>
       {stretches.toReversed().map(({ branch: b, from, to, merged }) => {
         const [low, high, next] = [y(ids[from]), y(ids[to]), y(`ahead-${b.id}`)];

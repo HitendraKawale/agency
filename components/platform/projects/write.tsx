@@ -155,7 +155,7 @@ function About({ value, all, onPick }: { value: string | null; all: readonly str
   );
 }
 
-export type Ask = { title: string; about?: string | null; placeholder: string; broken?: boolean; /** the message it answers */ to?: string; /** what was pressed to open it */ from?: Element | null };
+export type Ask = { title: string; about?: string | null; placeholder: string; broken?: boolean; /** the message it answers */ to?: string; /** the strand it sends back to us */ back?: string; /** what was pressed to open it */ from?: Element | null };
 
 /** The same box over the page: in the middle of a wide screen, at the bottom of a phone where the thumb is. */
 export function WriteSheet({ ask, onClose, abouts, note, onSend }: { ask: Ask | null; onClose: () => void; abouts: readonly string[]; note: ReactNode; onSend: (d: Draft, ask: Ask) => void }) {

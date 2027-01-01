@@ -24,15 +24,49 @@ test("their turn is what moves the launch first, then money, then what we need s
   assert.deepEqual(settle(lumen, []).turns.map((t) => t.id), ["hindi", "pay-14", "Clinic photos"]);
 });
 
-test("agreeing to a change moves the launch, adds its price and merges its branch", () => {
+test("agreeing to a change moves the launch, adds its price and starts the work on its branch", () => {
   const before = settle(lumen, []);
   const after = settle(lumen, [did({ kind: "answer", change: "hindi", yes: true })]);
   assert.equal(after.liveIso, addDays(before.liveIso!, 4));
   const sum = (d: typeof after) => moneySummary(d.money!, todayIso).totalPaise;
   assert.equal(sum(after) - sum(before), 4_956_000);
-  assert.equal(after.history[0]!.merges, "hindi");
-  assert.equal(after.branches.find((b) => b.id === "hindi")!.state, undefined);
+  assert.deepEqual([after.history[0]!.branch, after.history[0]!.merges], ["hindi", undefined]);
+  assert.equal(after.branches.find((b) => b.id === "hindi")!.state, "active");
   assert.ok(!after.turns.some((t) => t.id === "hindi"));
+});
+
+test("a line comes home on the second yes, and \"not yet\" sends it back to us", () => {
+  const yes = did({ kind: "answer", change: "hindi", yes: true });
+  const ready = did({ kind: "ready", strand: "hindi" }, "crew");
+  const back = did({ kind: "say", text: "The SMS is still English", about: "Hindi on the booking flow", pieces: [], back: "hindi" });
+  const right = did({ kind: "right", strand: "hindi" });
+  const at = (...d: Deed[]) => settle(lumen, d).strands.find((s) => s.id === "hindi")!.stage;
+  assert.equal(at(), "priced");
+  assert.equal(at(yes), "building");
+  // nothing skips a step: it can't be ready before a yes, or right before it is ready
+  assert.equal(at(ready), "priced");
+  assert.equal(at(yes, right), "building");
+  assert.equal(at(yes, ready), "ready");
+  assert.equal(at(yes, ready, back), "building");
+  assert.equal(at(yes, ready, back, right), "building");
+  // what they sent back is open until they have it to try again, and whoever says so isn't who built it
+  assert.equal(settle(lumen, [yes, ready, back]).open.length, 1);
+  assert.equal(settle(lumen, [yes, ready, back, did({ kind: "ready", strand: "hindi" }, "crew")]).open.length, 0);
+  assert.equal(settle(lumen, [yes, ready]).strands.find((s) => s.id === "hindi")!.who, "mayank");
+  const home = settle(lumen, [yes, ready, back, did({ kind: "ready", strand: "hindi" }, "crew"), right]);
+  assert.equal(home.strands.find((s) => s.id === "hindi")!.stage, "in");
+  assert.equal(home.history[0]!.merges, "hindi");
+  assert.equal(home.money!.toInvoice.at(-1)!.label, "ready to invoice");
+  // and trying it is their turn while it is ready
+  assert.ok(settle(lumen, [yes, ready]).turns.some((t) => t.id === "try-hindi"));
+  assert.ok(!settle(lumen, [yes, ready, back]).turns.some((t) => t.id === "try-hindi"));
+});
+
+test("work that is in the contract needs no price, only the yes at the end", () => {
+  const sms = (d: Deed[]) => settle(lumen, d).strands.find((s) => s.id === "sms")!;
+  assert.deepEqual([sms([]).stage, sms([]).change, sms([]).who], ["building", null, "mayank"]);
+  const ready = did({ kind: "ready", strand: "sms" }, "crew");
+  assert.equal(sms([ready, did({ kind: "right", strand: "sms" })]).stage, "in");
 });
 
 test("a no changes neither the day nor the price, and the last answer is the one that counts", () => {

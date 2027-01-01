@@ -17,8 +17,11 @@ export type Piece = { id: string; name: string; kind: "image" | "pdf" | "voice" 
 
 /** One act. `by` is the side and `who` the person. */
 export type Act =
-  | { kind: "say"; text: string; about: string | null; pieces: Piece[]; /** they are telling us something is broken */ broken?: boolean; /** the message this answers */ to?: string }
+  | { kind: "say"; text: string; about: string | null; pieces: Piece[]; /** they are telling us something is broken */ broken?: boolean; /** the message this answers */ to?: string; /** they tried it and it isn't right yet: the strand goes back to us */ back?: string }
   | { kind: "answer"; change: string; yes: boolean }
+  /** we built it and they can try it; `right` is their second yes, the one that brings its line home */
+  | { kind: "ready"; strand: string }
+  | { kind: "right"; strand: string }
   | { kind: "need"; task: string; pieces: Piece[] }
   /** the client says they paid; the crew recording it is what counts */
   | { kind: "paid"; invoice: number; reference: string }
@@ -32,9 +35,18 @@ export type Act =
 export type Deed = { id: string; by: Side; who: string; iso: string; time: string } & Act;
 
 export type Change = NonNullable<ClientOverview["forClient"]>["changes"][number] & { answer: "yes" | "no" | null; /** they asked us something about it, and we haven't answered */ asked: boolean };
+/**
+ * A strand is one piece of work on its way into the project: a line on the timeline. A change starts with a price and takes
+ * two yeses, one to the price and one to the result; work that is in the contract takes only the second.
+ */
+export const stages = ["asked", "priced", "building", "ready", "in", "out"] as const;
+export type Stage = (typeof stages)[number];
+export type Strand = { id: string; title: string; stage: Stage; change: Change | null; /** whoever of ours last worked on it, which isn't whoever said it was ready */ who: string | null; /** its part of the history, newest first */ commits: Commit[] };
+
 export type Turn =
   | { kind: "sign"; id: string; record: ProposalRecord }
   | { kind: "change"; id: string; change: Change }
+  | { kind: "try"; id: string; strand: Strand }
   | { kind: "pay"; id: string; invoice: InvoiceRecord }
   | { kind: "need"; id: string; task: Task };
 export type Feeling = { emoji: string; who: string[] };
@@ -48,6 +60,7 @@ export type Desk = {
   agreedIso: string | null;
   liveIso: string | null;
   branches: Branch[];
+  strands: Strand[];
   /** newest first */
   history: Commit[];
   feelings: ReadonlyMap<string, Feeling[]>;
@@ -87,9 +100,24 @@ export function sentLine(pieces: readonly Piece[]): string {
   return parts.length > 1 ? `Sent ${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : `Sent ${parts[0] ?? "nothing"}`;
 }
 
-/** What each side asked that the other hasn't answered: an answer names the message, or is a later one about the same thing. */
+/** What each side asked that the other hasn't answered: an answer names the message, or is a later one about the same thing. What they sent back is answered by having it to try again. */
 export const unanswered = (deeds: readonly Deed[], from: Side): Said[] =>
-  deeds.filter((d, i): d is Said => d.kind === "say" && d.by === from && !deeds.slice(i + 1).some((e) => e.kind === "say" && e.by !== from && (e.to === d.id || (d.about !== null && e.about === d.about))));
+  deeds.filter((d, i): d is Said => d.kind === "say" && d.by === from && !deeds.slice(i + 1).some((e) => (e.kind === "say" && e.by !== from && (e.to === d.id || (d.about !== null && e.about === d.about))) || (e.kind === "ready" && e.strand === d.back)));
+
+/** Where a strand has got to, from what was done to it. `built` is work that needs no price: it starts being built. */
+export function stageOf(id: string, change: Pick<Change, "id" | "title"> | null, deeds: readonly Deed[]): Stage {
+  let stage: Stage = change ? "priced" : "building";
+  let asked: string | null = null;
+  for (const d of deeds) {
+    if (d.kind === "answer" && d.change === change?.id) stage = d.yes ? "building" : "out";
+    else if (d.kind === "ready" && d.strand === id && stage === "building") stage = "ready";
+    else if (d.kind === "right" && d.strand === id && stage === "ready") stage = "in";
+    else if (d.kind === "say" && d.back === id && stage === "ready") stage = "building";
+    else if (d.kind === "say" && d.by === "client" && d.about === change?.title) asked = d.id;
+    else if (d.kind === "say" && d.by === "crew" && asked && (d.to === asked || d.about === change?.title)) asked = null;
+  }
+  return stage === "priced" && asked ? "asked" : stage;
+}
 
 export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
   const { facts, todayIso } = base;
@@ -120,7 +148,7 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
   const money = books && {
     ...books,
     invoices: books.invoices.map((i) => (received.has(i.id) && isUnpaid(i.state) ? { ...i, receivedPaise: i.receivedPaise + owed(i), state: "paid" as const } : i)),
-    toInvoice: [...books.toInvoice, ...yes.map((c) => ({ title: c.title, label: "once it is done", amountPaise: c.billedPaise ?? c.pricePaise, monthly: false, whenIso: null }))],
+    toInvoice: [...books.toInvoice, ...yes.map((c) => ({ title: c.title, label: stageOf(c.branch ?? c.id, c, deeds) === "in" ? "ready to invoice" : "once it is right", amountPaise: c.billedPaise ?? c.pricePaise, monthly: false, whenIso: null }))],
     maintenance: books.maintenance && { ...books.maintenance, startsIso: liveIso ?? books.maintenance.startsIso },
   };
   const claims = new Map(deeds.flatMap((d) => (d.kind === "paid" && !received.has(d.invoice) ? [[d.invoice, d.reference] as const] : [])));
@@ -131,13 +159,22 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
       : base.record;
 
   const given = new Set(deeds.flatMap((d) => (d.kind === "need" ? [d.task] : [])));
-  const answered = new Map(changes.filter((c) => c.answer).map((c) => [c.branch ?? c.id, c.answer]));
-  const branches = facts.branches.map((b) => (answered.has(b.id) ? { ...b, state: undefined } : b));
+  const history = [...commits(base, deeds, tasks).reverse(), ...facts.history];
+  const strands = facts.branches.map((b): Strand => {
+    const change = changes.find((c) => (c.branch ?? c.id) === b.id) ?? null;
+    const mine = history.filter((c) => c.branch === b.id || c.merges === b.id);
+    const title = change?.title ?? b.label;
+    return { id: b.id, title, change, stage: b.state ? stageOf(b.id, change, deeds) : "in", who: (mine.find((c) => !c.moment && facts.team.includes(c.who)) ?? mine.find((c) => facts.team.includes(c.who)))?.who ?? null, commits: mine };
+  });
+  // yellow is theirs to answer, green is ours to do, and what is settled has no colour
+  const colour: Record<Stage, Branch["state"]> = { asked: "active", priced: "waiting", building: "active", ready: "waiting", in: undefined, out: undefined };
+  const branches = facts.branches.map((b) => ({ ...b, state: colour[strands.find((s) => s.id === b.id)!.stage] }));
 
   const unpaid = money?.invoices.filter((i) => isUnpaid(i.state) && !claims.has(i.id)) ?? [];
   const turns: Turn[] = [
     ...(record && !record.signed && record.versions.length > 0 && !open.some((o) => o.about?.startsWith(CONTRACT)) ? [{ kind: "sign" as const, id: "sign", record }] : []),
     ...changes.filter((c) => !c.answer && !c.asked).map((change) => ({ kind: "change" as const, id: change.id, change })),
+    ...strands.filter((s) => s.stage === "ready").map((strand) => ({ kind: "try" as const, id: `try-${strand.id}`, strand })),
     ...unpaid.map((invoice) => ({ kind: "pay" as const, id: `pay-${invoice.id}`, invoice })),
     ...tasks
       .filter((t) => t.kind === "ask" && !given.has(t.id) && !open.some((o) => o.about === t.title) && t.startIso <= addDays(todayIso, AHEAD))
@@ -157,18 +194,20 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
     ...(facts.site?.problems ?? []),
   ];
 
-  return { tasks, team, agreedIso, liveIso, branches, history: [...commits(base, deeds, tasks).reverse(), ...facts.history], feelings: feelings(facts.history, deeds), money, claims, record, changes, problems, given, turns, open };
+  return { tasks, team, agreedIso, liveIso, branches, strands, history, feelings: feelings(facts.history, deeds), money, claims, record, changes, problems, given, turns, open };
 }
 
 /** Each act as a line of the history, oldest first. Moving the same work twice is one line: where it ended up. */
 function commits(base: DeskBase, deeds: readonly Deed[], tasks: readonly Task[]): Commit[] {
   return deeds.flatMap((d, i): Commit[] => {
     const line = (text: string, more: Partial<Commit> = {}): Commit[] => [{ id: d.id, text, who: d.who, whenIso: d.iso, time: d.time, branch: "main", ...more }];
+    /** the line something belongs on, while that line is still open */
     const branchOf = (about: string | null) => {
       const change = base.changes.find((c) => c.title === about);
-      const id = change?.branch ?? change?.id;
-      return base.facts.branches.some((b) => b.id === id && b.state) && !deeds.slice(0, i).some((e) => e.kind === "answer" && e.change === change?.id) ? id! : "main";
+      const branch = base.facts.branches.find((b) => b.state && (b.id === (change?.branch ?? change?.id) || b.label === about));
+      return branch && !["in", "out"].includes(stageOf(branch.id, change ?? null, deeds.slice(0, i))) ? branch.id : "main";
     };
+    const strandTitle = (id: string) => base.changes.find((c) => (c.branch ?? c.id) === id)?.title ?? base.facts.branches.find((b) => b.id === id)?.label ?? id;
     switch (d.kind) {
       case "say": {
         const text = first(d.text);
@@ -180,7 +219,13 @@ function commits(base: DeskBase, deeds: readonly Deed[], tasks: readonly Task[])
         if (!change || deeds.slice(i + 1).some((e) => e.kind === "answer" && e.change === d.change)) return [];
         const branch = branchOf(change.title);
         if (!d.yes) return line(`Said no to ${change.title}`, { branch });
-        return line(`Agreed to ${change.title}`, { moment: true, merges: branch === "main" ? undefined : branch, detail: daysOf(change) ? `It adds ${daysWord(daysOf(change))}.` : undefined });
+        return line(`Agreed to ${change.title}`, { moment: true, branch, detail: daysOf(change) ? `It adds ${daysWord(daysOf(change))}. We start on it now.` : "We start on it now." });
+      }
+      case "ready":
+        return line(`${strandTitle(d.strand)} is ready to try`, { moment: true, branch: branchOf(strandTitle(d.strand)) });
+      case "right": {
+        const on = branchOf(strandTitle(d.strand));
+        return line(`Said yes to ${strandTitle(d.strand)}`, { moment: true, merges: on === "main" ? undefined : on });
       }
       case "need":
         return line(d.pieces.length ? `${sentLine(d.pieces)} for ${titleOf(tasks, d.task)}` : `Gave ${titleOf(tasks, d.task)}`, { pieces: d.pieces });

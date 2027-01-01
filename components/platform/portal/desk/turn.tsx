@@ -8,7 +8,8 @@ import { Button, ButtonLink } from "@/components/platform/button";
 import { Face } from "@/components/platform/projects/face";
 import { piecesOf } from "@/components/platform/projects/pieces";
 import { useProject } from "@/components/platform/projects/project-provider";
-import { CONTRACT, daysWord, liveWith, type Change, type Turn } from "@/lib/platform/desk";
+import { StrandActs, strandHref, tryLine } from "@/components/platform/projects/strand";
+import { CONTRACT, daysWord, liveWith, type Change, type Strand, type Turn } from "@/lib/platform/desk";
 import { daysBetween, firstName, formatRupees, shortDate } from "@/lib/platform/format";
 import type { Task } from "@/lib/platform/project";
 import { owed } from "@/lib/invoices/status";
@@ -80,6 +81,8 @@ function One({ turn }: { turn: Turn }) {
   switch (turn.kind) {
     case "change":
       return <Priced change={turn.change} />;
+    case "try":
+      return <ToTry strand={turn.strand} />;
     case "pay":
       return <Owed turn={turn} />;
     case "need":
@@ -107,10 +110,11 @@ function Figures({ of }: { of: [string, string][] }) {
 
 /** A change we priced: yes, no, or a question, and what each does to the day and the bill. */
 function Priced({ change: c }: { change: Change }) {
-  const { act, write, liveIso, agreedIso, tasks, facts } = useProject();
+  const { liveIso, agreedIso, tasks, facts, strands } = useProject();
   const to = liveWith({ agreedIso, tasks }, c);
   const days = liveIso ? daysBetween(liveIso, to) : 0;
   const from = facts.people.find((p) => p.name === c.note.author);
+  const strand = strands.find((s) => s.change?.id === c.id);
   return (
     <>
       <Title>{c.title}</Title>
@@ -119,10 +123,26 @@ function Priced({ change: c }: { change: Change }) {
         <span className="text-pretty">{c.note.body}</span>
       </p>
       <Figures of={[[formatRupees(c.pricePaise), c.billedPaise && c.billedPaise !== c.pricePaise ? `more, ${formatRupees(c.billedPaise)} with tax` : "more"], [shortDate(to), days ? `live, ${daysWord(days)} later` : "live, no later"]]} />
+      {strand && (
+        <Acts>
+          <StrandActs strand={strand} />
+        </Acts>
+      )}
+    </>
+  );
+}
+
+/** Something we built, for them to try: their second yes, or what isn't right yet. */
+function ToTry({ strand: s }: { strand: Strand }) {
+  const { facts, person, href } = useProject();
+  return (
+    <>
+      <Title>{`${s.title} is ready`}</Title>
+      <Say>{tryLine(s.who && person(s.who).name)}</Say>
+      {facts.site && <p className="mt-3 text-[14px] font-medium text-ink">{facts.site.address}</p>}
       <Acts>
-        <Button size="md" tone="primary" onClick={() => act({ kind: "answer", change: c.id, yes: true }, days ? `Agreed. Live moves to ${shortDate(to)}.` : "Agreed. The launch stays where it is.")}>Agree</Button>
-        <Button size="md" onClick={() => act({ kind: "answer", change: c.id, yes: false }, `Left out. ${c.meanwhile.charAt(0).toUpperCase()}${c.meanwhile.slice(1)}.`)}>Not this</Button>
-        <Button size="md" onClick={() => write({ title: c.title, about: c.title, placeholder: "Ask something, or say what you'd add or change" })}>Ask or change it</Button>
+        <StrandActs strand={s} />
+        <ButtonLink size="md" href={strandHref(href("activity"), s.id)}>See how it got here</ButtonLink>
       </Acts>
     </>
   );

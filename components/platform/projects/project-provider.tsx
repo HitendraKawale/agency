@@ -89,10 +89,14 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
   const overview: ClientOverview = {
     ...given,
     money: all ?? undefined,
-    onClient: given.onClient.filter((w) => ![...done].some((t) => w.title.startsWith(t)) && !paid.some((i) => i.number && w.title.includes(i.number))),
+    onClient: [
+      ...desk.strands.filter((s) => s.stage === "ready").map((s) => ({ id: `try-${s.id}`, glyph: "waiting" as const, title: s.title, body: "It is ready, and they haven't said if it is right.", action: { label: "Open it", href: `${sectionHref(served.id, "activity")}?line=${s.id}` } })),
+      ...given.onClient.filter((w) => ![...done].some((t) => w.title.startsWith(t)) && !paid.some((i) => i.number && w.title.includes(i.number))),
+    ],
     onUs: [
       ...desk.open.map((d) => ({ id: d.id, glyph: d.broken ? ("failed" as const) : ("waiting" as const), title: `${firstName(them.name)} wrote${d.about ? ` about ${d.about}` : ""}`, body: d.text || "No words, only what they sent.", action: { label: "Answer", href: sectionHref(served.id, "activity") } })),
       ...(all?.invoices ?? []).filter((i) => desk.claims.has(i.id)).map((i) => ({ id: `claim-${i.id}`, glyph: "issued" as const, title: `${firstName(them.name)} says ${i.title} is paid`, body: `Look for ${formatRupees(owed(i))}${desk.claims.get(i.id) ? `, reference ${desk.claims.get(i.id)}` : ""}.`, action: { label: "Check it", href: sectionHref(served.id, "money") } })),
+      ...desk.strands.filter((s) => s.stage === "building" && s.change).map((s) => ({ id: `build-${s.id}`, glyph: "active" as const, title: s.title, body: `${firstName(them.name)} agreed to the price. Say when it is ready to try.`, action: { label: "Open it", href: `${sectionHref(served.id, "activity")}?line=${s.id}` } })),
       ...given.onUs,
     ],
   };
@@ -100,7 +104,7 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
   const to = side === "client" ? (lead?.name ?? "us") : firstName(them.name);
   const note = side === "client" && lead ? `${lead.name} answers` : `Goes to ${to}`;
   const sent = (d: Draft, a?: Ask) => {
-    act({ kind: "say", ...d, ...(a?.broken && { broken: true }), ...(a?.to && { to: a.to }) }, `Sent to ${to}`);
+    act({ kind: "say", ...d, ...(a?.broken && { broken: true }), ...(a?.to && { to: a.to }), ...(a?.back && { back: a.back }) }, `Sent to ${to}`);
     setAsk(null);
   };
   const value: Project = {
@@ -117,7 +121,7 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
     them,
     lead,
     yours: (who) => side === "client" && who === me,
-    abouts: [...desk.changes.map((c) => c.title), ...given.phases.map((p) => p.name), ...(desk.record ? ["Contract"] : []), ...(all ? ["Money"] : [])],
+    abouts: [...desk.strands.filter((s) => s.stage !== "in" && s.stage !== "out").map((s) => s.title), ...given.phases.map((p) => p.name), ...(desk.record ? ["Contract"] : []), ...(all ? ["Money"] : [])],
     money: all && sum ? { all, sum } : null,
     act,
     write: (a) => setAsk({ ...a, from: document.activeElement }),
