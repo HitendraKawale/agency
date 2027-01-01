@@ -1,5 +1,6 @@
 // Every machine page, built from the same content the human pages render. Nothing here is new copy
 // except each page's title and `#` line, which follow basement's.
+import { colours, inks, libraries, markFile, zipOf } from "@/content/brand";
 import { contact } from "@/content/contact";
 import { home, site } from "@/content/home";
 import { lab, labGroups, labItems, sourceUrl, type LabItem } from "@/content/lab";
@@ -229,6 +230,47 @@ const labItemDoc = (i: LabItem): Doc => ({
   ],
 });
 
+const brandDoc: Doc = {
+  path: "brand",
+  title: `${name} :: brand files`,
+  note: "# our logos as SVG and PNG, our films and our colours.",
+  upper: false,
+  head: { title: `Brand machine view | ${site.name}`, description: `Logos, films and colours of ${libraries.map((l) => l.name).join(" and ")}, to download.` },
+  sections: [
+    ...libraries.map(
+      (l): Section => ({
+        name: l.name.toUpperCase().replaceAll(" ", "_"),
+        blocks: [
+          {
+            kind: "list",
+            lines: [
+              [{ text: "Everything in one zip", href: zipOf(l.id) }],
+              ...(l.github ? [[{ text: "Source on GitHub", href: l.github }]] : []),
+              ...l.marks.flatMap((m) =>
+                inks.map((ink): Line => [`${m.name}, ${ink.label}: `, { text: "SVG", href: markFile(l.id, m, ink.id, "svg") }, " ", { text: "PNG", href: markFile(l.id, m, ink.id, "png") }]),
+              ),
+              ...[l.lead, ...(l.motion ?? []).flat()].flatMap((f): Line[] => (f?.kind === "film" ? [[`${f.name}: `, { text: "MP4", href: f.src }]] : [])),
+            ],
+          },
+        ],
+      }),
+    ),
+    {
+      name: "COLOURS",
+      blocks: [
+        {
+          kind: "rows",
+          rows: [
+            { key: "depth, far to near", value: [colours.depth.join(" ")] },
+            ...colours.heat.map((c): Row => ({ key: `heat ${c.name.toLowerCase()}`, value: [c.hex] })),
+            ...colours.neutral.map((c): Row => ({ key: c.name.toLowerCase(), value: [c.hex] })),
+          ],
+        },
+      ],
+    },
+  ],
+};
+
 // /contact.md: what the "Need your agent to fill this in?" link on /contact points a visitor's own
 // agent at. The agent builds a prefilled link; the person checks it and presses Send.
 const fill = new URL("/contact", site.url);
@@ -277,7 +319,7 @@ const contactDoc: Doc = {
 };
 
 /** every machine page, in index order */
-export const docs: readonly Doc[] = [homeDoc, servicesDoc, showcaseDoc, ...caseStudies.map(caseDoc), peopleDoc, labDoc, ...labItems.map(labItemDoc), contactDoc];
+export const docs: readonly Doc[] = [homeDoc, servicesDoc, showcaseDoc, ...caseStudies.map(caseDoc), peopleDoc, labDoc, ...labItems.map(labItemDoc), brandDoc, contactDoc];
 
 /** the pages the index at the top of every machine page lists */
 export const index = ["home", "services", "showcase", "people", "blog", "lab"] as const;

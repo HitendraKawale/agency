@@ -1,0 +1,28 @@
+:root {
+  --depth-0: #30123b;
+  --depth-1: #4040a1;
+  --depth-2: #466be3;
+  --depth-3: #4193fe;
+  --depth-4: #28bbeb;
+  --depth-5: #17dcc2;
+  --depth-6: #32f197;
+  --depth-7: #6dfd62;
+  --depth-8: #a4fc3b;
+  --depth-9: #caed33;
+  --depth-10: #ecd139;
+  --depth-11: #fcae34;
+  --depth-12: #fb8022;
+  --depth-13: #ec520e;
+  --depth-14: #d23005;
+  --depth-15: #ac1601;
+  --depth-16: #7a0402;
+  --heat-blue: #186add;
+  --heat-sky: #9bbfd3;
+  --heat-mint: #86d9a6;
+  --heat-yellow: #f6da75;
+  --heat-red: #d72f21;
+  --white: #ffffff;
+  --sandpaper: #f1efeb;
+  --noir: #0e0e0e;
+  --black: #000000;
+}

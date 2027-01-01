@@ -46,6 +46,17 @@
   /* the one curve the whole page moves on; GSAP registers it as "out" (lib/motion/gsap.ts) */
   --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
+  /* the download arrow on hover (components/brand/actions.tsx): out through the tray, in from above */
+  --animate-drop: drop 0.45s var(--ease-expo);
+  @keyframes drop {
+    40% {
+      transform: translateY(12px);
+    }
+    40.01% {
+      transform: translateY(-12px);
+    }
+  }
+
   /* basement's grey for the blog's category tags (brand-g2) */
   --color-tag: #2e2e2e;
 
