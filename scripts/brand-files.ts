@@ -1,5 +1,5 @@
 // Writes public/brand from content/brand.ts: each mark as SVG and a 2400px PNG in white and black, the
-// colours as CSS and JSON, and one zip for each library, which also carries its downloadable films.
+// colours as CSS and JSON, and one zip for each library, which also carries its films.
 //   pnpm brand:files
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -36,7 +36,7 @@ async function write(lib: Library) {
     writeFileSync(join(dir, "colours.json"), `${JSON.stringify(colours, null, 2)}\n`);
     files.push(join(dir, "colours.css"), join(dir, "colours.json"));
   }
-  const films = [lib.lead, ...(lib.motion ?? []).flat()].filter((f) => f?.kind === "film" && f.download);
+  const films = [lib.lead, ...(lib.motion ?? []).flat()].filter((f) => f?.kind === "film");
   files.push(...films.map((f) => join(pub, f!.src)));
 
   // the files sit in one folder inside the zip, so unpacking never spills over the desktop

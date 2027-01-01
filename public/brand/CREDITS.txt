@@ -1,0 +1,16 @@
+3D models in the artwork
+
+The heat artwork is rendered from these models, each CC BY 4.0. We changed their materials, light and framing.
+
+- "Aston Martin F1 AMR23 2023" by Redgrund: https://sketchfab.com/3d-models/f6ba825a43b146a9b669934a4e1fd529
+- "The Creation of Adam" by Loic Norgeot: https://sketchfab.com/3d-models/the-creation-of-adam-4d1727c7b83e4e6284bbadb63dbb537e
+- "Head Of Michelangelo's David, Optimised" by Thomas Flynn: https://sketchfab.com/3d-models/head-of-michelangelos-david-optimised-d29af50360624e5e9b1855666475380d
+- "Plato / Platon" by rjordanb2026: https://sketchfab.com/3d-models/plato-platon-a1329338f74045a3b9b84eb18a6111c0
+- "Bust of the Ancient Greek Philosopher Socrates" by nikolettarok: https://sketchfab.com/3d-models/bust-of-the-ancient-greek-philosopher-socrates-34d7fd9ffa954e2e81a8f14a9bb51c91
+- "Head of Christ by Jean-Baptiste Clésinger" by avi: https://sketchfab.com/3d-models/head-of-christ-by-jean-baptiste-clesinger-0d924f5e5b284beeba21f67b19d86d92
+- "Christ the Redeemer" by JuanG3D: https://sketchfab.com/3d-models/christ-the-redeemer-d143e5357efd42529777438d0f72c79c
+- "Saturn V Rocket - Nasa" by dannzjs: https://sketchfab.com/3d-models/saturn-v-rocket-nasa-9b61dbd396334aca8faac51f9ef63f2e
+- "SpaceX Falcon Heavy" by sunnychen753: https://sketchfab.com/3d-models/spacex-falcon-heavy-2f11453207944cedba00e2c6c1aa1269
+- "SpaceX Starship" by MartianDays: https://sketchfab.com/3d-models/spacex-starship-a8a0b69f776841a1a465cd9fb3762fd2
+- "Tesla Cybertruck" by TheOminousDuck: https://sketchfab.com/3d-models/tesla-cybertruck-1ab0c3f248fa47019c4311abce9731a0
+- "2008 Tesla Roadster" by the_86_guy: https://sketchfab.com/3d-models/2008-tesla-roadster-317dabbe5e824948a92091f7bd39c2de

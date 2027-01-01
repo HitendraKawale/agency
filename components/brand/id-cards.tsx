@@ -67,7 +67,7 @@ export function IdCards() {
   const go = (i: number) => panel.current?.scrollTo({ left: i * STOP, behavior: still ? "instant" : "smooth" });
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <div className="relative">
         <div
           ref={panel}

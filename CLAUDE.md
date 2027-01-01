@@ -96,7 +96,7 @@ The crew dashboard and the client dashboard, built from the Doop canvas pinned i
 
 ## Brand library (`/brand`)
 
-`content/brand.ts` lists every library (Blank Interfaces, Blank Translation), its marks, films and artwork; a new library is one more entry. `pnpm brand:files` then writes its SVG, PNG, colours and zip into `public/brand/<library>`. The artwork is WebP from Doop (`https://doop.design/i/<frame id>.png?scale=2`, which redirects) and is view only, because of mockup licences and other companies' products in it. The nav's wordmark is `components/brand/logo-menu.tsx`: right-click or Shift and a click opens the menu. The ID cards are the /join badge, mounted only near the screen.
+`content/brand.ts` lists every library (Blank Interfaces, Blank Translation), its marks, films and artwork; a new library is one more entry. `pnpm brand:files` then writes its SVG, PNG, colours and zip into `public/brand/<library>`. The artwork is WebP from Doop (`https://doop.design/i/<frame id>.png?scale=2`, which redirects); people can copy it or save it as a PNG, made in their browser. A Doop frame marked "live" screenshots as a flat blue box: record it as a film (`live` in `brand.ts`, a six second loop) instead. `public/brand/CREDITS.txt` names the 3D models' authors, which their licence requires, so add to it with a new model. The moving colour fields are `components/brand/field.tsx`. The nav's wordmark is `components/brand/logo-menu.tsx`: right-click or Shift and a click opens the menu. The ID cards are the /join badge, mounted only near the screen.
 
 ## State
 

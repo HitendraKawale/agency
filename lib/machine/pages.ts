@@ -248,7 +248,7 @@ const brandDoc: Doc = {
               ...l.marks.flatMap((m) =>
                 inks.map((ink): Line => [`${m.name}, ${ink.label}: `, { text: "SVG", href: markFile(l.id, m, ink.id, "svg") }, " ", { text: "PNG", href: markFile(l.id, m, ink.id, "png") }]),
               ),
-              ...[l.lead, ...(l.motion ?? []).flat()].flatMap((f): Line[] => (f?.kind === "film" && f.download ? [[`${f.name}: `, { text: "MP4", href: f.src }]] : [])),
+              ...[l.lead, ...(l.motion ?? []).flat()].flatMap((f): Line[] => (f?.kind === "film" ? [[`${f.name}: `, { text: "MP4", href: f.src }]] : [])),
             ],
           },
         ],

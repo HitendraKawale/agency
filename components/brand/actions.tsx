@@ -30,13 +30,25 @@ export function CopyIcon({ done }: { done: boolean }) {
   );
 }
 
-/** Puts `text` on the clipboard; `done` stays true for a moment after it worked, `failed` after it didn't. */
+/** An image of ours as a PNG, the one format every clipboard and design tool takes. */
+async function pngOf(src: string): Promise<Blob> {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const c = Object.assign(document.createElement("canvas"), { width: img.naturalWidth, height: img.naturalHeight });
+  c.getContext("2d")?.drawImage(img, 0, 0);
+  return new Promise((done, no) => c.toBlob((b) => (b ? done(b) : no(new Error("no PNG"))), "image/png"));
+}
+
+/** Copies text or an image (`{ image: src }`); `done` stays true for a moment after it worked, `failed` after it didn't. */
 export function useCopy() {
   const [state, setState] = useState<"idle" | "done" | "failed">("idle");
   const timer = useRef(0);
   useEffect(() => () => clearTimeout(timer.current), []);
-  const copy = async (text: string) => {
-    const went = await navigator.clipboard.writeText(text).then(() => true, () => false);
+  const copy = async (what: string | { image: string }) => {
+    // the PNG goes in as a promise: Safari only lets a page write while the press is still being handled
+    const write = async () => (typeof what === "string" ? navigator.clipboard.writeText(what) : navigator.clipboard.write([new ClipboardItem({ "image/png": pngOf(what.image) })]));
+    const went = await write().then(() => true, () => false);
     setState(went ? "done" : "failed");
     clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setState("idle"), 1600);
@@ -47,7 +59,7 @@ export function useCopy() {
 const pill =
   "group/take inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md bg-raised px-2.5 text-[13px] leading-none font-medium whitespace-nowrap text-ink-1 transition-[background-color,color,scale] duration-150 hover:bg-raised-hover hover:text-ink active:scale-[0.97]";
 
-export function CopyPill({ text, children, label }: { text: string; children: ReactNode; label: string }) {
+export function CopyPill({ text, children, label }: { text: string | { image: string }; children: ReactNode; label: string }) {
   const { copy, done, failed } = useCopy();
   return (
     <button type="button" className={pill} aria-label={label} onClick={() => void copy(text)}>
@@ -63,5 +75,26 @@ export function DownloadPill({ href, children, label }: { href: string; children
       <DownloadIcon />
       {children}
     </a>
+  );
+}
+
+/** Saves a piece of art as a PNG, made from the WebP the page already has. */
+export function SavePngPill({ src, name }: { src: string; name: string }) {
+  const [failed, setFailed] = useState(false);
+  const save = async () => {
+    try {
+      const url = URL.createObjectURL(await pngOf(src));
+      Object.assign(document.createElement("a"), { href: url, download: `${src.split("/").pop()?.replace(/\.webp$/, "") ?? "blank"}.png` }).click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  };
+  return (
+    <button type="button" className={pill} aria-label={`Download ${name} as PNG`} onClick={() => void save()}>
+      <DownloadIcon />
+      <span aria-live="polite">{failed ? "Try again" : "PNG"}</span>
+    </button>
   );
 }
