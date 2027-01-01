@@ -14,8 +14,8 @@ import { styleLabel, type PassStyle } from "@/lib/crew/pass";
 import { cn } from "@/lib/utils";
 
 const person = { name: "Aryan Kathawale", title: "Founder", city: "Mumbai" };
-// the Formula 1 car in heat first; the Adam card is left out of this page on purpose
-const cards = ["car", "bunker", "sign", "rain", "black"] as const satisfies readonly PassStyle[];
+// the Formula 1 car in heat first, then the two newest
+const cards = ["car", "sf", "adam", "bunker", "sign", "rain", "black"] as const satisfies readonly PassStyle[];
 // px from one card to the next. The badge doesn't travel, so this is only how far you push: a wheel's notch
 // (about 110) passes the halfway point and snaps on, where a stop as wide as the panel pulled it back.
 const STOP = 200;
@@ -86,7 +86,7 @@ export function IdCards() {
           ))}
         </div>
       </div>
-      <div ref={strip} className="relative grid grid-cols-5 gap-3 max-sm:flex max-sm:overflow-x-auto max-sm:[scrollbar-width:none]" role="group" aria-label="ID cards">
+      <div ref={strip} className="relative grid grid-cols-7 gap-3 max-sm:flex max-sm:overflow-x-auto max-sm:[scrollbar-width:none]" role="group" aria-label="ID cards">
         {cards.map((s, i) => (
           <button
             key={s}
@@ -94,7 +94,7 @@ export function IdCards() {
             aria-pressed={i === at}
             aria-label={`${styleLabel[s]} card`}
             onClick={() => go(i)}
-            className={cn("cursor-pointer rounded-md bg-ground px-[18%] py-6 transition-[background-color] duration-150 hover:bg-raised max-sm:w-[42%] max-sm:shrink-0 max-sm:px-[7%] max-sm:py-4", i === at && "bg-raised")}
+            className={cn("cursor-pointer rounded-md bg-ground px-[14%] py-5 transition-[background-color] duration-150 hover:bg-raised max-sm:w-[42%] max-sm:shrink-0 max-sm:px-[7%] max-sm:py-4", i === at && "bg-raised")}
           >
             <PassFace {...person} style={s} />
           </button>
