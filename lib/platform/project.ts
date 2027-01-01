@@ -2,6 +2,7 @@
 // Pipeline and the Client page already know.
 import { addDays, daysBetween } from "@/lib/platform/format";
 import type { Feeling, Piece, Side } from "@/lib/platform/desk";
+import { portraitOf } from "@/lib/platform/portraits";
 import type { PipelineRow } from "@/lib/platform/pipeline";
 import type { GlyphState } from "@/components/platform/status-glyph";
 
@@ -79,14 +80,22 @@ export type ProjectFacts = {
 export function storedFacts(row: PipelineRow, crew: readonly { id: string; name: string; initials: string }[]): ProjectFacts {
   const initials = (name: string) => name.replace(/^(Dr|Mr|Mrs|Ms)\.?\s+/, "").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
   const client: Person = { id: "client", name: row.contact.name, initials: initials(row.contact.name), role: row.name };
-  const people: Person[] = [...crew.map((c) => ({ ...c, role: "Crew" })), { id: "blank", name: "Blank", initials: "B", role: "Automatic" }, client];
+  const people: Person[] = [...crew.map((c) => ({ ...c, ...portraitOf(c.id), role: "Crew" })), { id: "blank", name: "Blank", initials: "B", role: "Automatic" }, client];
+  /** automations sign as B or BI; anyone else we can't place, who signed under another name or has left, keeps their initials */
+  const author = (initials: string): Person => {
+    const known = crew.some((c) => c.initials === initials) ? people.find((p) => p.initials === initials) : initials === client.initials ? client : ["B", "BI"].includes(initials) ? people.find((p) => p.id === "blank") : people.find((p) => p.id === `by-${initials}`);
+    if (known) return known;
+    const other = { id: `by-${initials}`, name: initials, initials, role: "" };
+    people.push(other);
+    return other;
+  };
   return {
     people,
     team: row.ownerId ? [row.ownerId] : [],
     stack: [],
     liveIso: null,
     branches: [],
-    history: row.activity.map((a, i) => ({ id: String(a.id ?? i), text: a.text, detail: a.quote, who: (crew.find((c) => c.initials === a.initials) ?? (a.initials === client.initials ? client : { id: "blank" })).id, whenIso: a.whenIso, branch: "main" })),
+    history: row.activity.map((a, i) => ({ id: String(a.id ?? i), text: a.text, detail: a.quote, who: author(a.initials).id, whenIso: a.whenIso, branch: "main" })),
     tasks: [],
     site: null,
   };

@@ -26,7 +26,7 @@ export default async function ProjectLayout({ params, children }: Props) {
   const priced = may(me, "money");
   // a stored project is told only from what is stored, whatever its id
   const facts = data.live ? storedFacts(row, data.crew) : projectFixture(row, data.todayIso);
-  const whole = data.live ? plainOverview(row) : clientFixture(row, data.todayIso);
+  const whole = data.live ? { ...plainOverview(row), headline: contract?.record.versions.at(-1)?.content.title || row.description || row.summary } : clientFixture(row, data.todayIso);
   return (
     <ProjectShell
       key={row.id}
