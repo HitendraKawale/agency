@@ -141,6 +141,20 @@
       "when": 1798768275591,
       "tag": "0019_deleted_projects",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798776074605,
+      "tag": "0020_projects_on_real_data",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798776571812,
+      "tag": "0021_change_done_by",
+      "breakpoints": true
     }
   ]
 }

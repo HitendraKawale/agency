@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { barsOf, chapters, goLive, quiet, storedFacts, stretches, weekday, weeksBetween, type Branch, type Commit, type Task } from "./project";
+import { barsOf, chapters, goLive, quiet, stretches, weekday, weeksBetween, type Branch, type Commit, type Task } from "./project";
 
 const task = (id: string, startIso: string, endIso: string): Task => ({ id, who: "a", title: id, startIso, endIso, kind: "work" });
 
@@ -43,10 +43,4 @@ test("every line of the history is in one chapter, in the order it was in", () =
 
 test("rows stand apart for the days between them, up to a limit", () => {
   assert.deepEqual([quiet("2026-12-02", "2026-12-02"), quiet("2026-12-02", "2026-12-01"), quiet("2026-12-05", "2026-12-01"), quiet("2026-12-31", "2026-10-01")], [0, 0, 21, 64]);
-});
-
-test("a stored line is only put to someone who did it", () => {
-  const row = { name: "Lumen", contact: { name: "Dr. Priya Shetty" }, ownerId: "a", activity: ["AK", "PS", "BI", "TP"].map((initials) => ({ initials, text: "x", whenIso: "2026-12-01" })) } as unknown as Parameters<typeof storedFacts>[0];
-  const facts = storedFacts(row, [{ id: "a", name: "Aryan", initials: "AK" }]);
-  assert.deepEqual(facts.history.map((h) => facts.people.find((p) => p.id === h.who)?.name), ["Aryan", "Dr. Priya Shetty", "Blank", "TP"]);
 });

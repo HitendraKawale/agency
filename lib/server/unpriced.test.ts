@@ -13,7 +13,7 @@ const atIso = "2026-12-02T05:30:00.000Z";
 
 describe("without prices", () => {
   it("takes what was typed out of a change, its basis and the signed lines", () => {
-    const change: Change = { id: 1, messageId: null, title: "Hindi, 4.5 lakh", body: "For INR 450000", basis: line.basis, pricePaise: 5, days: 3, rev: 0, state: "draft", by, sentAtIso: null, sentIso: null, answered: null, doneIso: null, mailed: null };
+    const change: Change = { id: 1, messageId: null, title: "Hindi, 4.5 lakh", body: "For INR 450000", basis: line.basis, pricePaise: 5, days: 3, rev: 0, state: "draft", by, sentAtIso: null, sentIso: null, answered: null, ready: null, doneIso: null, doneAtIso: null, doneBy: null, mailed: null };
     const seen = unpricedChanges({ changes: [change], lines: [line] });
     assert.deepEqual(seen, { changes: [{ ...change, title: "Hindi", body: "For", basis: bare.basis, pricePaise: null }], lines: [bare] });
   });

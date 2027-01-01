@@ -19,6 +19,7 @@ import { Cursor, useSwap } from "@/components/platform/cursor";
 import { LinkTabs, SwitchTabs } from "@/components/platform/view-tabs";
 import { Composer, EventLine, Message, UpdatePost } from "@/components/platform/thread";
 import { Icon } from "@/components/platform/icon";
+import { Pieces } from "@/components/platform/projects/pieces";
 import { toast } from "@/components/platform/toast";
 import { fixReply } from "@/lib/changes/change";
 import type { Command, CommandLead } from "@/lib/platform/commands";
@@ -555,7 +556,7 @@ function Entry({ entry: e, nowIso, verdict, action }: { entry: ThreadEntry; nowI
     case "update":
       return <UpdatePost state={e.health} phase={e.phase} body={e.body} initials={e.author.initials} author={e.author.name} when={messageTime(e.atIso, nowIso)} />;
     case "message":
-      return <Message state={e.state} initials={e.author.initials} author={e.author.name} when={messageTime(e.atIso, nowIso)} body={e.body} anchor={e.anchor} verdict={verdict ?? e.verdict} action={action} />;
+      return <Message state={e.state} initials={e.author.initials} author={e.author.name} when={messageTime(e.atIso, nowIso)} body={e.body} anchor={e.anchor} verdict={verdict ?? e.verdict} action={action}>{e.pieces && e.pieces.length > 0 && <div className="mt-2"><Pieces pieces={e.pieces} /></div>}</Message>;
     case "note":
       return <Message state={e.state === "sending" ? "sending" : "note"} initials={e.author.initials} author={e.author.name} when={messageTime(e.atIso, nowIso)} body={e.body} />;
     case "event":

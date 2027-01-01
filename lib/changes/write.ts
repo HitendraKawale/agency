@@ -9,6 +9,7 @@ import { Effect } from "effect";
 import { wake } from "@/lib/chase/wake";
 import { Db } from "@/lib/db/db";
 import { activity, audit, change, crew, message, project } from "@/lib/db/schema";
+import { stillAsked } from "@/lib/inbox/load";
 import { replyToClient } from "@/lib/inbox/write";
 import { enqueue, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { firstName, formatRupees } from "@/lib/platform/format";
@@ -17,10 +18,11 @@ import { stillTheirs, takenBack } from "@/lib/projects/take-back";
 import { lockProject, moveTo, refused, transact, type Outcome } from "@/lib/projects/transact";
 import { initials, type Tx } from "@/lib/requests/save";
 import { readProjectWork } from "@/lib/work/load";
-import { currentPhase } from "@/lib/work/plan";
-import { contactOf, setPhase, stopped, theirs } from "@/lib/work/write";
+import { currentPhase, MAX_MESSAGE, notRight } from "@/lib/work/plan";
+import { cantSend } from "@/lib/projects/files";
+import { contactOf, setPhase, stopped, theirs, wrote } from "@/lib/work/write";
 import { changeProblem, endMove, fixReply, type ChangeFields } from "./change";
-import { changeKey, readSignedLines, stateOf } from "./load";
+import { changeKey, readSignedLines, readyKey, stateOf } from "./load";
 
 type Project = typeof project.$inferSelect;
 type Row = typeof change.$inferSelect;
@@ -100,14 +102,16 @@ export const saveChange = Effect.fn("saveChange")(function* (input: { projectId:
     }
 
     await tx.update(change).set({ pricedAt: now, pricedBy: by.id }).where(eq(change.id, c.id));
-    await tx.update(project).set({ ...moveTo("client", now), rev: p.rev + 1 }).where(eq(project.id, projectId));
+    // the move is theirs, unless they have asked something this doesn't answer
+    const state = (await stillAsked(tx, p)) ? { ball: p.ball, waitingSince: p.waitingSince } : moveTo("client", now);
+    await tx.update(project).set({ ...state, rev: p.rev + 1 }).where(eq(project.id, projectId));
     await log(tx, {
       projectId,
       by,
       action: "send change",
       text: `${by.name} sent ${firstName(contact.name)} a price for ${c.title}, ${formatRupees(c.pricePaise)}`,
       before: { ball: p.ball, waitingSince: p.waitingSince?.toISOString() ?? null },
-      after: { changeId: c.id, ...kept(c), ball: "client", waitingSince: now.toISOString() },
+      after: { changeId: c.id, ...kept(c), ball: state.ball, waitingSince: state.waitingSince?.toISOString() ?? null },
       at: now,
     });
     await enqueue(tx, { kind: "change", key: changeKey(c.id), payload: { changeId: c.id }, runAfter: new Date(now.getTime() + UNDO_MS) });
@@ -191,20 +195,65 @@ export const setChangeDone = Effect.fn("setChangeDone")(function* (input: Mine &
     const { p, c } = found;
     // nothing outside the proposal is worked on before they accept it
     if (stateOf(c) !== (done ? "accepted" : "done")) return refused(`change ${id} is ${stateOf(c)}`);
-    await tx.update(change).set({ doneAt: done ? now : null, rev: rev + 1 }).where(eq(change.id, id));
+    await tx.update(change).set({ doneAt: done ? now : null, doneBy: null, ...(!done && { readyAt: null, readyBy: null }), rev: rev + 1 }).where(eq(change.id, id));
+    // what they were asked to try is settled, so the move isn't theirs for it any more
+    if (c.readyAt && p.ball === "client" && !(await stillTheirs(tx, p.id))) await tx.update(project).set({ ...moveTo("us", now), rev: p.rev + 1 }).where(eq(project.id, p.id));
     await log(tx, { projectId: p.id, by, action: done ? "change done" : "change not done", text: done ? `${by.name} finished ${c.title}` : `${by.name} marked ${c.title} as not done`, after: { changeId: id }, at: now });
     return { kind: "done", rev: rev + 1 };
   });
 });
 
-/** Send its email again after it failed. */
+/** Say an accepted change is built and ask the client to try it, by email 10 seconds later. Their yes is what finishes it (`approveChange`). */
+export const setChangeReady = Effect.fn("setChangeReady")(function* (input: Mine) {
+  const { id, rev, by } = input;
+  const now = input.now ?? new Date();
+  return yield* transact(async (tx): Promise<Outcome<{ rev: number }>> => {
+    const found = await ours(tx, id, rev, now);
+    if (found.kind !== "ours") return found;
+    const { p, c } = found;
+    if (stateOf(c) !== "accepted") return refused(`change ${id} is ${stateOf(c)}`);
+    if (c.readyAt) return refused(`they have been asked to try change ${id}`);
+    const contact = await contactOf(tx, p);
+    if (!p.sharedAt || !contact.email) return refused(`${p.id} isn't shared with anyone who could try it`);
+    await tx.update(change).set({ readyAt: now, readyBy: by.id, rev: rev + 1 }).where(eq(change.id, id));
+    await tx.update(project).set({ ...(!(await stillAsked(tx, p)) && moveTo("client", now)), rev: p.rev + 1 }).where(eq(project.id, p.id));
+    await log(tx, { projectId: p.id, by, action: "change ready", text: `${by.name} asked ${firstName(contact.name)} to try ${c.title}`, before: { ball: p.ball, waitingSince: p.waitingSince?.toISOString() ?? null }, after: { changeId: id }, at: now });
+    await enqueue(tx, { kind: "ready", key: readyKey(id, now), payload: { changeId: id, projectId: p.id, readyAt: now.toISOString() }, runAfter: new Date(now.getTime() + UNDO_MS) });
+    return { kind: "done", rev: rev + 1 };
+  });
+});
+
+/** Take that back before the client can see it. The move goes back too, unless someone has set it since. */
+export const undoChangeReady = Effect.fn("undoChangeReady")(function* (input: Mine) {
+  const { id, rev, by } = input;
+  const now = input.now ?? new Date();
+  return yield* transact(async (tx): Promise<Outcome<object>> => {
+    const found = await ours(tx, id, rev, now);
+    if (found.kind !== "ours") return found;
+    const { p, c } = found;
+    if (!c.readyAt || c.readyBy !== by.id || c.doneAt) return refused(`change ${id} isn't ${by.id}'s to take back`);
+    if (now.getTime() - c.readyAt.getTime() >= UNDO_MS || !(await stopJob(tx, readyKey(id, c.readyAt)))) return refused(`they can see that change ${id} is ready`);
+    const [row] = await tx.select({ before: audit.before }).from(audit).where(and(eq(audit.projectId, p.id), eq(audit.action, "change ready"), eq(audit.at, c.readyAt)));
+    const since = row?.before.waitingSince;
+    const move = p.ball === "client" && p.waitingSince?.getTime() === c.readyAt.getTime() ? (row?.before.ball === "client" ? { ball: "client" as const, waitingSince: typeof since === "string" ? new Date(since) : now } : moveTo("us", now)) : {};
+    await tx.update(change).set({ readyAt: null, readyBy: null, rev: rev + 1 }).where(eq(change.id, id));
+    await tx.update(project).set({ ...move, rev: p.rev + 1 }).where(eq(project.id, p.id));
+    await tx.delete(activity).where(and(eq(activity.projectId, p.id), eq(activity.at, c.readyAt), eq(activity.initials, by.initials)));
+    await log(tx, { projectId: p.id, by, action: "undo change ready", after: { changeId: id }, at: now });
+    return { kind: "done" };
+  });
+});
+
+/** Send its email again after it failed: the one with its price, or the one that says it can be tried. */
 export const resendChange = Effect.fn("resendChange")(function* (input: Mine) {
   const { id, rev, by } = input;
   const now = input.now ?? new Date();
   return yield* transact(async (tx): Promise<Outcome<object>> => {
     const found = await ours(tx, id, rev, now);
     if (found.kind !== "ours") return found;
-    if (stateOf(found.c) !== "sent" || !(await reviveJob(tx, changeKey(id), now))) return refused(`change ${id}'s email hasn't failed`);
+    const { c } = found;
+    const key = stateOf(c) === "sent" ? changeKey(id) : stateOf(c) === "accepted" && c.readyAt ? readyKey(id, c.readyAt) : null;
+    if (!key || !(await reviveJob(tx, key, now))) return refused(`change ${id}'s email hasn't failed`);
     await log(tx, { projectId: found.p.id, by, action: "resend change", after: { changeId: id }, at: now });
     return { kind: "done" };
   });
@@ -237,6 +286,49 @@ export const answerChange = Effect.fn("answerChange")(function* (input: { projec
       .where(eq(project.id, projectId));
     await tx.insert(activity).values({ projectId, initials: initials(contact.name), text: accept ? `${firstName(contact.name)} accepted ${c.title}, ${formatRupees(c.pricePaise)}` : `${firstName(contact.name)} said not now to ${c.title}`, at: now });
     await wake(tx, p, contact.name, now);
+    return { kind: "done" };
+  });
+});
+
+/** Change `id` of a project `email` is on, when they have been asked to try it and can see that they have. */
+async function toTry(tx: Tx, projectId: string, email: string, id: number, now: Date) {
+  const found = await theirs(tx, projectId, email, now);
+  if (found.kind !== "theirs") return found;
+  const [c] = await tx.select().from(change).where(and(eq(change.id, id), eq(change.projectId, projectId)));
+  if (!c?.readyAt || stateOf(c) !== "accepted" || now.getTime() - c.readyAt.getTime() < UNDO_MS) return refused(`change ${id} isn't waiting for them to try it`);
+  return { ...found, kind: "trying" as const, c };
+}
+
+/** The client tried it and it is right, which finishes it. */
+export const approveChange = Effect.fn("approveChange")(function* (input: { projectId: string; email: string; id: number; now?: Date }) {
+  const { projectId, email, id } = input;
+  const now = input.now ?? new Date();
+  return yield* transact(async (tx): Promise<Outcome<object>> => {
+    const found = await toTry(tx, projectId, email, id, now);
+    if (found.kind !== "trying") return found;
+    const { p, c, contact } = found;
+    await tx.update(change).set({ doneAt: now, doneBy: contact.name, rev: c.rev + 1 }).where(eq(change.id, id));
+    await tx.update(project).set({ ...moveTo((await stillTheirs(tx, p.id)) ? "client" : "us", now), rev: p.rev + 1 }).where(eq(project.id, p.id));
+    await tx.insert(activity).values({ projectId, initials: initials(contact.name), text: `${firstName(contact.name)} said ${c.title} is right`, at: now });
+    await wake(tx, p, contact.name, now);
+    return { kind: "done" };
+  });
+});
+
+/** The client tried it and something isn't right: it is ours again, with what they said in the Inbox. */
+export const sendBackChange = Effect.fn("sendBackChange")(function* (input: { projectId: string; email: string; id: number; body: string; files?: readonly string[]; now?: Date }) {
+  const { projectId, email, id, files = [] } = input;
+  const body = input.body.trim();
+  const now = input.now ?? new Date();
+  return yield* transact(async (tx): Promise<Outcome<object>> => {
+    if ((!body && !files.length) || body.length > MAX_MESSAGE) return refused(`a message is 1 to ${MAX_MESSAGE} characters`);
+    const found = await toTry(tx, projectId, email, id, now);
+    if (found.kind !== "trying") return found;
+    const { p, c, contact } = found;
+    const why = await cantSend(tx, projectId, files, { clientName: contact.name });
+    if (why) return refused(why);
+    await tx.update(change).set({ readyAt: null, readyBy: null, rev: c.rev + 1 }).where(eq(change.id, id));
+    await wrote(tx, p, contact.name, { anchor: notRight(c.title), body, files, text: `${firstName(contact.name)} says something isn't right with ${c.title}` }, now);
     return { kind: "done" };
   });
 });

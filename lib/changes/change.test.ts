@@ -5,7 +5,7 @@ import { starter } from "@/lib/proposals/content";
 import type { Work, WorkPhase } from "@/lib/work/plan";
 import { changeProblem, endMove, fixReply, moveLine, priceMove, signedLines, withChanges, type Change } from "./change";
 
-const change = (over: Partial<Change> = {}): Change => ({ id: 1, messageId: null, title: "Hindi on the booking flow", body: "Both", basis: "Version 1, Booking flow", pricePaise: 42_000_00, days: 4, rev: 0, state: "sent", by: { name: "Mayank", initials: "MK" }, sentAtIso: "2026-12-01T06:00:00Z", sentIso: "2026-12-01", answered: null, doneIso: null, mailed: "sent", ...over });
+const change = (over: Partial<Change> = {}): Change => ({ id: 1, messageId: null, title: "Hindi on the booking flow", body: "Both", basis: "Version 1, Booking flow", pricePaise: 42_000_00, days: 4, rev: 0, state: "sent", by: { name: "Mayank", initials: "MK" }, sentAtIso: "2026-12-01T06:00:00Z", sentIso: "2026-12-01", answered: null, ready: null, doneIso: null, doneAtIso: null, doneBy: null, mailed: "sent", ...over });
 const phase = (over: Partial<WorkPhase>): WorkPhase => ({ id: "build", name: "Build", lines: [], startIso: "2026-11-01", endIso: "2026-11-29", agreedEndIso: "2026-11-29", state: "now", askedAtIso: null, mailed: null, approved: null, ...over });
 const work = (...phases: WorkPhase[]): Work => ({ title: "Site", startedIso: "2026-11-01", phases, needs: [], updates: [] });
 

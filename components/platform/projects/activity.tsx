@@ -31,7 +31,8 @@ type Side = "all" | "them" | "us";
  * sides, from the box at the top.
  */
 export function Activity() {
-  const { side: mine, history: all, branches: every, strands, overview, them, lead, todayIso, liveIso, abouts, act, live } = useProject();
+  const { side: mine, history: all, branches: every, strands, overview, theirs, alone, to, lead, todayIso, liveIso, abouts, act, live, writes } = useProject();
+  const keys = keysOf(all);
   const [side, setSide] = useState<Side>("all");
   const [open, setOpen] = useState<string | null>(null);
   const [lit, setLit] = useState<string | null>(null);
@@ -43,15 +44,15 @@ export function Activity() {
   const history = strand ? strand.commits.map((c): Commit => ({ ...c, branch: "main", opens: undefined, about: c.about === strand.title ? undefined : c.about })) : all;
   const branches = strand ? [] : every;
   const client = mine === "client";
-  const to = client ? (lead?.name ?? "us") : firstName(them.name);
   const lines = stretches(history, branches);
   const ahead = lines.filter((l) => !l.merged && l.branch.state).map((l) => l.branch);
   const launch = !strand && liveIso && liveIso >= todayIso ? liveIso : null;
   const ids = history.map((c) => c.id);
   const at = useNodes(box, `${line}-${ids.length}-${ahead.length}-${launch}-${phone}`);
   const pad = laneAt(Math.max(0, ...lines.map((l) => l.branch.lane)), phone) + (phone ? 20 : 30);
-  // the phase that is on ends the day it goes live, wherever that has moved to
-  const parts = chapters(history, strand ? [] : overview.phases.map((p) => (launch && p.state === "active" ? { ...p, endIso: launch } : p)));
+  // a phase that has run over its days keeps what happened since, until the next one starts; the last ends the day it goes live
+  const begun = overview.phases.filter((p) => p.state !== "next");
+  const parts = chapters(history, strand || begun.some((p) => !p.startIso || !p.endIso) ? [] : begun.map((p) => (launch && p === overview.phases.at(-1) ? { ...p, endIso: launch } : p)));
 
   const step = (by: number) => {
     const rows = [...(box.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])];
@@ -68,9 +69,8 @@ export function Activity() {
       <div className="grid gap-x-10 xl:grid-cols-[minmax(0,1fr)_64px]">
         <div className="min-w-0">
           {strand && <StrandHead strand={strand} />}
-          {/* a stored project's messages are written from the Inbox until these are saved */}
-          {!live && <Write key={line ?? "all"} about={strand?.title} placeholder={strand ? `Write about ${strand.title}` : client ? "Tell us something, or ask" : `Write to ${to}`} abouts={strand ? [] : abouts} note={client && lead ? `${lead.name} answers` : undefined} onSend={(d) => act({ kind: "say", ...d }, `Sent to ${to}`)} />}
-          <SwitchTabs label="Whose" className={cn("mb-6 flex gap-1.5", !live && "mt-6")} active={side} onChange={setSide} tabs={[{ id: "all", label: "Everyone" }, { id: "them", label: client ? "You" : overview.shortName }, { id: "us", label: client ? "Blank" : "Us" }]} />
+          {writes && <Write key={line ?? "all"} about={strand?.title} placeholder={strand ? `Write about ${strand.title}` : client ? "Tell us something, or ask" : `Write to ${to}`} abouts={strand ? [] : abouts} note={client && lead ? `${lead.name} answers` : undefined} onSend={(d) => void act({ kind: "say", ...d }, `Sent to ${to}`)} />}
+          <SwitchTabs label="Whose" className={cn("mb-6 flex gap-1.5", writes && "mt-6")} active={side} onChange={setSide} tabs={[{ id: "all", label: "Everyone" }, { id: "them", label: alone ? "You" : overview.shortName }, { id: "us", label: client ? "Blank" : "Us" }]} />
           {history.length === 0 && <None>Nothing has happened yet.</None>}
           <div ref={box} className="relative" style={{ "--pad": `${pad}px` } as React.CSSProperties}>
             <Lines at={at} ids={ids} stretches={lines} phone={phone} lit={strand ? null : lit} live={launch !== null} state={every.find((b) => b.id === strand?.id)?.state} />
@@ -78,7 +78,7 @@ export function Activity() {
             {parts.map((p, i) => (
               <Part key={p.name ?? "all"} part={p} newer={parts[i - 1]?.commits.at(-1) ?? null}>
                 {p.commits.map((c, j) => (
-                  <Row key={c.id} commit={c} newer={p.commits[j - 1] ?? null} phone={phone} dim={(side !== "all" && (c.who === them.id) !== (side === "them")) || (!strand && lit !== null && c.branch !== lit && c.merges !== lit && !c.opens?.includes(lit))} open={open === c.id} onOpen={() => setOpen(open === c.id ? null : c.id)} onLit={setLit} />
+                  <Row key={live ? keys.get(c.id) : c.id} commit={c} newer={p.commits[j - 1] ?? null} phone={phone} dim={(side !== "all" && theirs(c.who) !== (side === "them")) || (!strand && lit !== null && c.branch !== lit && c.merges !== lit && !c.opens?.includes(lit))} open={open === c.id} onOpen={() => setOpen(open === c.id ? null : c.id)} onLit={setLit} />
                 ))}
               </Part>
             ))}
@@ -87,6 +87,22 @@ export function Activity() {
         {history.length > 0 && <DayRail history={history} todayIso={todayIso} liveIso={launch} box={box} />}
       </div>
     </Body>
+  );
+}
+
+/**
+ * What a row is known by: who did what, and the how-manieth time. What was just pressed comes back as a stored line with a
+ * number of its own, and is the same row all the same.
+ */
+function keysOf(history: readonly Commit[]): Map<string, string> {
+  const times = new Map<string, number>();
+  return new Map(
+    history.toReversed().map((c) => {
+      const what = `${c.who} ${c.text}`;
+      const n = (times.get(what) ?? 0) + 1;
+      times.set(what, n);
+      return [c.id, `${what} ${n}`];
+    }),
   );
 }
 
@@ -104,7 +120,7 @@ function Ahead({ launch, branches, phone, onLit }: { launch: string | null; bran
   const { side, todayIso, tasks, given, strands, href } = useProject();
   const standing = useStanding();
   const left = launch ? daysBetween(todayIso, launch) : 0;
-  const before = tasks.filter((t) => t.endIso >= todayIso && !given.has(t.id)).length;
+  const before = tasks.filter((t) => !t.undated && t.endIso >= todayIso && !given.has(t.id)).length;
   return (
     <ul className="mb-3" aria-label="Ahead">
       {launch && (
@@ -168,7 +184,7 @@ function Part({ part: p, newer, children }: { part: Chapter; newer: Commit | nul
 const spring = { duration: 0.42, ease: [0.16, 1, 0.3, 1] as const };
 
 function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Commit; newer: Commit | null; phone: boolean; dim: boolean; open: boolean; onOpen: () => void; onLit: (id: string | null) => void }) {
-  const { side, href, strands, branches: every, feelings, open: unanswered, them, lead, me, person, yours, todayIso, act, write, live } = useProject();
+  const { side, href, strands, branches: every, feelings, open: unanswered, lead, me, person, yours, todayIso, act, answer, live, looking, writes } = useProject();
   const still = useReducedMotion();
   const client = side === "client";
   const who = person(c.who);
@@ -181,7 +197,7 @@ function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Co
   const folds = words !== null && !moment;
   const gap = newer ? quiet(newer.whenIso, c.whenIso) : 0;
   const days = newer ? daysBetween(c.whenIso, newer.whenIso) : 0;
-  const waits = unanswered.find((d) => d.id === c.id);
+  const waits = unanswered.find((d) => d.id === (c.says ?? c.id));
   const felt = feelings.get(c.id) ?? [];
   const title = (
     <span className={cn("min-w-0 break-words", moment ? "text-[18px] font-semibold leading-6 tracking-[-0.03em] text-ink max-md:text-[16px]" : "text-[13px] font-medium leading-[18px] text-ink-1")}>
@@ -200,8 +216,9 @@ function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Co
   const beside = (
     <span className="flex min-h-11 shrink-0 items-center gap-2 text-[13px] max-md:min-h-8">
       {waits && client && <span className="text-faint">{lead ? `${lead.name} has it` : "We have it"}</span>}
-      {waits && !client && <Button onClick={() => write({ title: `Answer ${firstName(them.name)}`, about: waits.about, to: waits.id, placeholder: waits.text || "What do you say?" })}>Answer</Button>}
-      {!live && !c.inside && <Reactions under={phone} on={felt} me={me} nameOf={(id) => (id === me ? "You" : person(id).name)} onToggle={(emoji, on) => act({ kind: "react", commit: c.id, emoji, on })} />}
+      {waits && !client && writes && <Button onClick={() => answer(waits)}>Answer</Button>}
+      {/* one that is still being stored has no number to react to */}
+      {!c.inside && !looking && (writes || client) && (!live || c.line !== undefined) && <Reactions under={phone} on={felt} me={me} nameOf={(id) => (id === me ? "You" : person(id).name)} onToggle={(emoji, on) => void act({ kind: "react", commit: c.id, emoji, on })} />}
     </span>
   );
   return (

@@ -1,0 +1,1 @@
+ALTER TABLE "change" ADD COLUMN "done_by" text;

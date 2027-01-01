@@ -41,8 +41,11 @@ function NavLink({ href, label, active = false, rail, hint, count, onNavigate, c
   );
 }
 
-/** `side` is whose sidebar it is: the client has no other projects to go back to here. `waiting` is how much is theirs to do. */
-export function ProjectNav({ id, side = "crew", waiting, rail = false, onNavigate }: { id: string; side?: Side; waiting?: number; rail?: boolean; onNavigate?: () => void }) {
+/**
+ * `side` is whose sidebar it is. `home` is whether the client has a page of all their projects to go back to, and `more` the
+ * pages of theirs that aren't sections. `waiting` is how much is theirs to do.
+ */
+export function ProjectNav({ id, side = "crew", home = false, more = [], waiting, rail = false, onNavigate }: { id: string; side?: Side; home?: boolean; more?: { label: string; href: string }[]; waiting?: number; rail?: boolean; onNavigate?: () => void }) {
   const section = sectionAt(usePathname());
   const router = useRouter();
   useKey(sections.map((s) => s.key).join(","), (e) => {
@@ -51,9 +54,9 @@ export function ProjectNav({ id, side = "crew", waiting, rail = false, onNavigat
   }, [id, side, router]);
   return (
     <>
-      {side === "crew" && (
+      {(side === "crew" || home) && (
         <ul className="mb-3">
-          <NavLink href="/admin/projects" label="All projects" rail={rail} onNavigate={onNavigate}>
+          <NavLink href={side === "crew" ? "/admin/projects" : "/c"} label={side === "crew" ? "All projects" : "Your projects"} rail={rail} onNavigate={onNavigate}>
             <Glyph d={glyphs.back} />
           </NavLink>
         </ul>
@@ -65,6 +68,15 @@ export function ProjectNav({ id, side = "crew", waiting, rail = false, onNavigat
           </NavLink>
         ))}
       </ul>
+      {more.length > 0 && (
+        <ul className="mt-3">
+          {more.map((m) => (
+            <NavLink key={m.href} href={m.href} label={m.label} rail={rail} onNavigate={onNavigate}>
+              <Glyph d={glyphs.sheet} />
+            </NavLink>
+          ))}
+        </ul>
+      )}
     </>
   );
 }

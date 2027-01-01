@@ -1,10 +1,11 @@
 // Reading changes out of Postgres, for /admin, the Inbox and /c. The client's are read with `settled`: a price that can still
 // be taken back isn't there yet, and neither is any draft.
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import type { Database } from "@/lib/db/db";
 import { acceptance, change, crew, outbox, proposalVersion } from "@/lib/db/schema";
 import { UNDO_MS } from "@/lib/jobs/outbox";
 import { istDate } from "@/lib/platform/format";
+import type { Mailed } from "@/lib/work/plan";
 import { signedLines, type Change, type ChangeState, type SignedLine } from "./change";
 
 type Reader = Pick<Database, "select">;
@@ -12,6 +13,8 @@ type Row = typeof change.$inferSelect;
 
 /** The outbox key of the email with its price. */
 export const changeKey = (changeId: number) => `change:${changeId}`;
+/** And of the one that says it can be tried. Saying it again is another email. */
+export const readyKey = (changeId: number, at: Date) => `ready:${changeId}:${at.getTime()}`;
 
 export function stateOf(c: Pick<Row, "pricedAt" | "answer" | "doneAt" | "withdrawnAt">): ChangeState {
   if (!c.pricedAt) return "draft";
@@ -32,11 +35,15 @@ export async function readChanges(db: Reader, projectIds: string[], settled?: Da
   const rows = settled ? found.filter((r) => !neverSeen(r)) : found;
   if (rows.length === 0) return new Map();
   const people = await db.select({ id: crew.id, name: crew.name, initials: crew.initials }).from(crew);
-  const jobs = await db.select({ key: outbox.key, doneAt: outbox.doneAt, deadAt: outbox.deadAt }).from(outbox).where(inArray(outbox.key, rows.map((r) => changeKey(r.id))));
+  const jobs = await db.select({ key: outbox.key, doneAt: outbox.doneAt, deadAt: outbox.deadAt }).from(outbox).where(inArray(outbox.key, rows.flatMap((r) => [changeKey(r.id), ...(r.readyAt ? [readyKey(r.id, r.readyAt)] : [])])));
+  const mailed = (key: string): Mailed => {
+    const job = jobs.find((j) => j.key === key);
+    return job ? (job.deadAt ? "failed" : job.doneAt ? "sent" : "sending") : null;
+  };
   const all = rows.map((r): [string, Change] => {
-    const doneAt = r.doneAt && settled && r.doneAt > settled ? null : r.doneAt;
+    // their own yes is theirs at once; ours can still be taken back
+    const doneAt = r.doneAt && !r.doneBy && settled && r.doneAt > settled ? null : r.doneAt;
     const who = people.find((p) => p.id === (r.pricedBy ?? r.createdBy));
-    const job = jobs.find((j) => j.key === changeKey(r.id));
     return [
       r.projectId,
       {
@@ -53,8 +60,11 @@ export async function readChanges(db: Reader, projectIds: string[], settled?: Da
         sentAtIso: r.pricedAt?.toISOString() ?? null,
         sentIso: r.pricedAt && istDate(r.pricedAt),
         answered: r.answeredAt && r.answeredBy ? { by: r.answeredBy, atIso: r.answeredAt.toISOString(), dayIso: istDate(r.answeredAt) } : null,
+        ready: r.readyAt && !(settled && r.readyAt > settled) ? { atIso: r.readyAt.toISOString(), crewId: r.readyBy, mailed: mailed(readyKey(r.id, r.readyAt)) } : null,
         doneIso: doneAt && istDate(doneAt),
-        mailed: job ? (job.deadAt ? "failed" : job.doneAt ? "sent" : "sending") : null,
+        doneAtIso: doneAt?.toISOString() ?? null,
+        doneBy: doneAt && r.doneBy,
+        mailed: mailed(changeKey(r.id)),
       },
     ];
   });
@@ -70,9 +80,9 @@ export async function readSignedLines(db: Reader, projectIds: string[]): Promise
   return new Map(rows.map((r) => [r.id, signedLines(r.version, r.content)]));
 }
 
-/** Whether the client still has a price to answer on this project. */
+/** Whether the client still has a price to answer on this project, or something we built for one to try. */
 export async function awaitsAnswer(db: Reader, projectId: string): Promise<boolean> {
-  const [open] = await db.select({ id: change.id }).from(change).where(and(eq(change.projectId, projectId), isNotNull(change.pricedAt), isNull(change.answer), isNull(change.withdrawnAt))).limit(1);
+  const [open] = await db.select({ id: change.id }).from(change).where(and(eq(change.projectId, projectId), isNull(change.withdrawnAt), or(and(isNotNull(change.pricedAt), isNull(change.answer)), and(isNotNull(change.readyAt), isNull(change.doneAt))))).limit(1);
   return open !== undefined;
 }
 

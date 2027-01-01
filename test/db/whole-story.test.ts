@@ -8,7 +8,7 @@ import { answerChange, saveChange, setChangeDone } from "@/lib/changes/write";
 import { readProjectChanges } from "@/lib/changes/load";
 import { loadPipeline } from "@/lib/db/pipeline";
 import { loadPortalProject } from "@/lib/db/portal";
-import { crew, handover, outbox, project, referrer } from "@/lib/db/schema";
+import { activity, crew, handover, outbox, message, project, referrer } from "@/lib/db/schema";
 import { isReady } from "@/lib/handover/handover";
 import { readHandover } from "@/lib/handover/load";
 import { answerQuote, openHandover, saveFile, saveHandover } from "@/lib/handover/write";
@@ -21,7 +21,10 @@ import { createDraft, issueInvoice, recordPayment, saveBilling, saveBusiness } f
 import { enqueueDue } from "@/lib/jobs/due";
 import { drain } from "@/lib/jobs/outbox";
 import { handlers } from "@/lib/jobs/tick";
+import { settle } from "@/lib/platform/desk";
 import { istDate } from "@/lib/platform/format";
+import { readDesk } from "@/lib/projects/desk-load";
+import { sayToCrew } from "@/lib/projects/desk-write";
 import { isDone, stepWord } from "@/lib/platform/pipeline";
 import { waitingOn } from "@/lib/platform/waiting";
 import { editProject, type Editor } from "@/lib/projects/edit";
@@ -30,7 +33,7 @@ import { loadProposal } from "@/lib/proposals/load";
 import { acceptProposal, askAbout, saveDraft, sendProposal, startDraft } from "@/lib/proposals/write";
 import { addRequest } from "@/lib/requests/add";
 import { readProjectWork } from "@/lib/work/load";
-import { approvePhase, askApproval, postUpdate, sendNeed, setNeedReceived, startWork, writeToCrew } from "@/lib/work/write";
+import { approvePhase, askApproval, postUpdate, sendNeed, setNeedReceived, startWork } from "@/lib/work/write";
 import { startHarness } from "./harness";
 
 const aryan: Editor = { id: "aryan", name: "Aryan", initials: "AK" };
@@ -148,8 +151,10 @@ test("one project, from the call to the handover", async () => {
   assert.equal((await row(ist("10-20"))).phase, "Phase 2 of 2, Build");
 
   // 5. she wants online payment after all: priced, accepted, done and billed on its own
-  await h.run(writeToCrew({ ...who, anchor: "Build", body: "We do want online payment.", now: ist("10-22") }));
-  const change = await h.run(saveChange({ projectId: id, of: null, messageId: null, fields: { title: "Online payment", body: "Parents pay by UPI or card when they book.", lineId: "booking", pricePaise: 60_000_00, days: 5 }, send: true, by: aryan, now: ist("10-22", "14:00:00") }));
+  await h.run(sayToCrew({ ...who, about: "Build", body: "We do want online payment.", now: ist("10-22") }));
+  // priced from her message, which is what answers it
+  const asked = (await db.select({ id: message.id }).from(message).where(eq(message.projectId, id)).orderBy(message.id)).at(-1)!;
+  const change = await h.run(saveChange({ projectId: id, of: null, messageId: asked.id, fields: { title: "Online payment", body: "Parents pay by UPI or card when they book.", lineId: "booking", pricePaise: 60_000_00, days: 5 }, send: true, by: aryan, now: ist("10-22", "14:00:00") }));
   assert.deepEqual(await mailed(ist("10-22", "14:00:11")), ["Online payment, ₹60,000"]);
   await h.run(answerChange({ ...who, id: change.id, accept: true, toIso: "2026-11-18", now: ist("10-23") }));
   assert.deepEqual([(await p()).valuePaise, (await p()).dueOn, (await p()).ball], [4_60_000_00, "2026-11-18", "us"]);
@@ -164,6 +169,20 @@ test("one project, from the call to the handover", async () => {
   assert.equal((await hers(ist("11-18", "13:00:00")))?.handover, null);
   await h.run(approvePhase({ ...who, phaseId: "build", now: ist("11-19") }));
   assert.ok((await cards(ist("11-19", "13:00:00")))[0]?.includes("Handover"));
+
+  // her pages and ours tell the same story, a line for each thing that happened
+  const told = await Promise.all(
+    ([{ kind: "crew", priced: true }, { kind: "client", settled: ist("11-19", "12:59:50") }] as const).map(async (viewer) => {
+      const stored = await readDesk(db, id, viewer, ist("11-19", "13:00:00"));
+      assert.ok(stored);
+      const d = settle({ facts: stored.facts, money: null, changes: stored.changes, record: null, todayIso: "2026-11-19" }, stored.deeds);
+      return { strands: d.strands.map((s) => `${s.title}, ${s.stage}`), live: d.liveIso, open: d.open.length, turns: d.turns.length, lines: d.history.length, unplaced: d.history.filter((c) => c.who.startsWith("by-")) };
+    }),
+  );
+  const lines = await db.select({ id: activity.id }).from(activity).where(eq(activity.projectId, id));
+  const story = { strands: ["Design, in", "Build, in", "Online payment, in"], live: "2026-11-19", open: 0, turns: 0, unplaced: [] };
+  assert.deepEqual(told[0], { ...story, lines: lines.length });
+  assert.deepEqual({ ...told[1], lines: 0 }, { ...story, lines: 0 });
 
   // 7. everything that is left to bill
   const { billables } = (await books(ist("11-19"))).toBill;

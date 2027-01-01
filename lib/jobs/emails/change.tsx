@@ -1,8 +1,10 @@
 // "Hindi on the booking flow, ₹38,000" (lib/jobs/change.ts sends it), drawn as the Doop frame "D6 Change priced": what they
-// get, and a card with the price, what it does to the end date and what the project comes to.
+// get, and a card with the price, what it does to the end date and what the project comes to. And the one that says it is
+// built and can be tried.
 import { endMove, type Change } from "@/lib/changes/change";
 import { firstName, formatRupees, shortDate } from "@/lib/platform/format";
 import { gstShort } from "@/lib/platform/tax";
+import type { Work } from "@/lib/work/plan";
 import { Action, artOf, Card, Letter, Small, Typed, type Signed } from "./parts";
 
 export type ChangeEmailProps = {
@@ -42,6 +44,18 @@ export function ChangeEmail({ base, change: c, project, contact, total, move, ic
         {gstShort} This isn&apos;t in what you signed. {c.basis}. Fixes to anything in your proposal are never charged.
       </Small>
       <Action label="Accept or say not now" url={url} />
+    </Letter>
+  );
+}
+
+export const readySubject = (title: string) => `${title} is ready to try`;
+
+export function ReadyEmail({ base, change: c, work, icon, sign, url }: { base: string; change: Pick<Change, "title" | "body" | "basis" | "answered">; work: Pick<Work, "title">; icon: string | null; sign: Signed; url: string }) {
+  return (
+    <Letter base={base} preview={`${sign.name} finished it and asks you to try it.`} about={work.title} statement={`${c.title} is\nready to try.`} lead={`${sign.name} finished it. It counts as done once you say it's right.`} signature={sign}>
+      <Card base={base} name={c.title} sub="A change you accepted" fields={c.answered ? [["Accepted", shortDate(c.answered.dayIso)] as const] : []} icon={icon} art={artOf(base, 0.9, 0.1)} />
+      <Typed body={c.body} first={36} />
+      <Action label="Open the project" url={url} note="Say it's right there, or tell us what isn't." />
     </Letter>
   );
 }

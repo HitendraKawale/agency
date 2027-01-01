@@ -3,7 +3,7 @@
 // in Deleted, and no issued invoice, whose number has to stay. What is left is one audit row saying who did it and to what.
 import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { acceptance, activity, audit, billing, change, client, costLine, decision, deliverable, handover, invoice, message, needReceived, note, outbox, phaseProgress, project, projectPerson, proposal, proposalVersion, referralCut, referrer, request, workUpdate } from "@/lib/db/schema";
+import { acceptance, activity, attachment, audit, billing, change, client, costLine, decision, deliverable, handover, invoice, message, needReceived, note, outbox, paymentClaim, phaseProgress, project, projectCrew, projectPerson, proposal, proposalVersion, reaction, referralCut, referrer, request, task, workUpdate } from "@/lib/db/schema";
 import { lockClients } from "@/lib/referrals/credit";
 import { hasIssued, ISSUED, type Editor } from "./edit";
 import { lockProject, refused, transact, type Outcome } from "./transact";
@@ -36,8 +36,8 @@ export const eraseProject = Effect.fn("eraseProject")(function* (input: { projec
 
     // a decision is ours and outlives it
     await tx.update(decision).set({ projectId: null }).where(eq(decision.projectId, id));
-    // what points at something else of the project goes before it: a change at its message, a signature at its version
-    for (const table of [change, acceptance, proposalVersion, proposal, invoice, message, request, note, activity, audit, projectPerson, phaseProgress, needReceived, workUpdate, costLine, deliverable, handover, referralCut])
+    // what points at something else of the project goes before it: a change and a file at its message, a signature at its version
+    for (const table of [change, attachment, reaction, paymentClaim, task, projectCrew, acceptance, proposalVersion, proposal, invoice, message, request, note, activity, audit, projectPerson, phaseProgress, needReceived, workUpdate, costLine, deliverable, handover, referralCut])
       await tx.delete(table).where(eq(table.projectId, id));
     await tx.delete(project).where(eq(project.id, id));
 

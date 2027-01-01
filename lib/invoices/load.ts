@@ -1,11 +1,11 @@
 // Invoices out of Postgres, in the shape the pages read (./record.ts). The PDF's bytes are only read by `loadPdf`: every
 // other query leaves the column out, so a list never carries the files.
-import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, isNull, max, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { kept } from "@/lib/projects/kept";
 import { readAccepted } from "@/lib/changes/load";
 import { Db, type Database } from "@/lib/db/db";
-import { acceptance, billing, business, client, crew, invoice, outbox, payment, project, proposal, proposalVersion } from "@/lib/db/schema";
+import { acceptance, billing, business, client, crew, invoice, outbox, payment, paymentClaim, project, proposal, proposalVersion } from "@/lib/db/schema";
 import { istDate } from "@/lib/platform/format";
 import { billables, type Agreed, type Billable } from "./billable";
 import { noBilling, noBusiness, type BillingDetails, type BusinessDetails } from "./details";
@@ -70,6 +70,7 @@ export async function readInvoices(db: Reader, todayIso: string, projectId?: str
     .orderBy(desc(invoice.id));
   if (rows.length === 0) return [];
   const payments = await db.select({ p: payment }).from(payment).innerJoin(invoice, eq(invoice.id, payment.invoiceId)).where(mine).orderBy(asc(payment.receivedOn), asc(payment.id));
+  const claims = await db.select({ c: paymentClaim }).from(paymentClaim).innerJoin(invoice, eq(invoice.id, paymentClaim.invoiceId)).where(and(mine, isNull(paymentClaim.checkedAt))).orderBy(desc(paymentClaim.id));
   const people = await db.select({ id: crew.id, name: crew.name, initials: crew.initials }).from(crew);
   const ours = await readBusiness(db);
   const keys = [...rows.filter((r) => r.i.number).map((r) => invoiceKey(r.i.id)), ...payments.map((x) => receiptKey(x.p.id))];
@@ -122,6 +123,7 @@ export async function readInvoices(db: Reader, todayIso: string, projectId?: str
       credits,
       payments: paid.map((p) => ({ id: p.id, receivedPaise: p.receivedPaise, tdsPaise: p.tdsPaise, onIso: p.receivedOn, method: p.method, reference: p.reference, by: person(p.recordedBy), atIso: p.at.toISOString(), receipt: emailOf(receiptKey(p.id)) })),
       email: i.number ? emailOf(invoiceKey(i.id)) : null,
+      claim: claims.flatMap(({ c }) => (c.invoiceId === i.id ? [{ id: c.id, reference: c.reference, by: c.clientName, onIso: istDate(c.at) }] : []))[0],
       reminders: chased.flatMap((c) => (c.invoiceId === String(i.id) ? [{ onIso: c.onIso, email: c.deadAt ? ("failed" as const) : c.doneAt ? ("sent" as const) : ("sending" as const) }] : [])),
     };
   });

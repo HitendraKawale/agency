@@ -19,12 +19,13 @@ import { istDate } from "@/lib/platform/format";
 import { waitingOn } from "@/lib/platform/waiting";
 import { editProject, type Editor } from "@/lib/projects/edit";
 import type { Content } from "@/lib/proposals/content";
+import { sayToCrew } from "@/lib/projects/desk-write";
 import { loadProposal } from "@/lib/proposals/load";
 import { acceptProposal, saveDraft, sendProposal, startDraft } from "@/lib/proposals/write";
 import { addRequest } from "@/lib/requests/add";
 import { readProjectWork } from "@/lib/work/load";
 import { digestBefore } from "@/lib/jobs/work";
-import { approvePhase, askApproval, postUpdate, recordApproval, resendWork, sendBack, sendNeed, setNeedReceived, startWork, undoWork, writeToCrew } from "@/lib/work/write";
+import { approvePhase, askApproval, postUpdate, recordApproval, resendWork, sendBack, sendNeed, setNeedReceived, startWork, undoWork } from "@/lib/work/write";
 import { startHarness } from "./harness";
 
 const aryan: Editor = { id: "aryan", name: "Aryan", initials: "AK" };
@@ -152,14 +153,14 @@ describe("the work on Postgres", () => {
     assert.deepEqual([(await row(id, ist("10-21"))).health, (await p(id)).dueOn], ["atrisk", "2026-10-27"]);
 
     // she writes about it; Mayank answers in the Inbox, and the email is about the work, not a proposal
-    await h.run(writeToCrew({ ...who, anchor: "Discovery", body: "Is the launch still in November?", now: ist("10-21") }));
+    await h.run(sayToCrew({ ...who, about: "Discovery", body: "Is the launch still in November?", now: ist("10-21") }));
     assert.equal((await item(id, ist("10-21", "13:00:00")))?.asks, true);
     await h.run(replyToClient({ projectId: id, body: "Yes, 29 November holds.", after: null, by: mayank, now: ist("10-21", "13:00:00") }));
     assert.deepEqual([(await p(id)).ball, (await p(id)).waitingSince], ["us", null], "she owes us nothing now");
     await drainAt(ist("10-21", "13:00:11"));
     const answer = h.sent.at(-1);
     assert.equal(answer?.subject, "Your message about Discovery");
-    assert.match(answer?.text ?? "", new RegExp(`/c/${id}/messages`));
+    assert.match(answer?.text ?? "", new RegExp(`/c/${id}/activity`));
     assert.doesNotMatch(answer?.text ?? "", /proposal/i);
     assert.deepEqual((await seen(who, ist("10-22")))?.said.map((m) => m.from), ["client", "crew"]);
 
@@ -257,17 +258,16 @@ describe("the work on Postgres", () => {
     const other = await started();
     const { projectId: id } = who;
     const refused = async (what: string, e: Effect.Effect<unknown, { _tag: string }, Db | Mailer>) => assert.equal(await failure(e), "EditRefused", what);
-    await refused("work hasn't started", writeToCrew({ ...who, anchor: null, body: "Hello", now: ist("10-05") }));
     await h.run(startWork({ projectId: id, rev: await rev(id), by: aryan, now: ist("10-06") }));
     assert.equal(await failure(startWork({ projectId: id, rev: (await rev(id)) - 1, by: aryan, now: ist("10-06") })), "StaleEdit");
     await refused("already started", startWork({ projectId: id, rev: await rev(id), by: aryan, now: ist("10-06") }));
-    await refused("another client", writeToCrew({ projectId: id, email: other.email, anchor: null, body: "Hello", now: ist("10-07") }));
+    await refused("another client", sayToCrew({ projectId: id, email: other.email, about: null, body: "Hello", now: ist("10-07") }));
     await refused("another client's need", sendNeed({ projectId: id, email: other.email, needId: "photos", note: "", now: ist("10-07") }));
     await refused("nobody asked", approvePhase({ ...who, phaseId: "discovery", now: ist("10-07") }));
     await refused("a phase that isn't on", askApproval({ projectId: id, rev: await rev(id), phaseId: "build", by: aryan, now: ist("10-07") }));
     await refused("too long", postUpdate({ projectId: id, rev: await rev(id), phaseId: "discovery", health: "ontrack", body: "x".repeat(281), movedTo: null, by: aryan, now: ist("10-07") }));
     await h.run(editProject({ projectId: id, rev: await rev(id), change: { kind: "pause" }, by: aryan, now: ist("10-08") }));
-    await refused("paused", writeToCrew({ ...who, anchor: null, body: "Hello", now: ist("10-08") }));
+    await refused("paused", sayToCrew({ ...who, about: null, body: "Hello", now: ist("10-08") }));
     await refused("paused for us too", postUpdate({ projectId: id, rev: await rev(id), phaseId: "discovery", health: "ontrack", body: "Hi", movedTo: null, by: aryan, now: ist("10-08") }));
     assert.equal((await row(id, ist("10-09"))).step, "paused");
   });

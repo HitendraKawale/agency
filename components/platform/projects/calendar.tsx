@@ -2,13 +2,15 @@
 
 import { LayoutGroup, MotionConfig, motion } from "motion/react";
 import { useRef, useState, type PointerEvent } from "react";
+import { useMay } from "@/components/platform/access";
+import { Button } from "@/components/platform/button";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { addDays, daysBetween, shortDate } from "@/lib/platform/format";
 import { barsOf, goLive, moveTask, weeksBetween, type Bar, type Task } from "@/lib/platform/project";
 import { cn } from "@/lib/utils";
 import { Face } from "./face";
 import { Body, None } from "./panel";
-import { Stored } from "./stored";
+import { TaskForm } from "./task-form";
 import { useProject } from "./project-provider";
 import "./projects.css";
 
@@ -22,23 +24,31 @@ type Held = { task: Task; by: number };
 /**
  * One person's days, week under week. Drag their work to another day, or move it with the arrow keys: the day the project
  * goes live follows as you drag, because it can't come before the work ends. The client sees everyone's days and moves only
- * the ones they owe us.
+ * the ones they owe us. On a stored project the day was agreed with them, so our work doesn't move it: work that runs past it
+ * is marked late, and the client's own days stay where the contract put them. Press a bar to change it.
  */
 export function PersonCalendar() {
-  const { side, me, live: stored, agreedIso, tasks, given, team, person, yours, todayIso, act } = useProject();
+  const { side, me, live: stored, agreed, agreedIso, tasks: all, late, given, team, person, yours, theirs, todayIso, act, overview, row, facts } = useProject();
+  const mayPlan = useMay("projects") && side === "crew";
+  const tasks = all.filter((t) => !t.undated);
   const ids = [...new Set([...team, ...tasks.map((t) => t.who)])];
   // the client's own days come first for them
-  const people = (side === "client" ? [me, ...ids.filter((i) => i !== me)] : ids).map(person);
-  const [who, setWho] = useState(side === "client" ? "" : (people[0]?.id ?? ""));
+  const people = (side === "client" ? [...ids.filter(theirs), ...ids.filter((i) => !theirs(i))] : ids).map(person);
+  const everyone = side === "client" || stored;
+  const [who, setWho] = useState(everyone ? "" : (people[0]?.id ?? ""));
+  const [form, setForm] = useState<{ task: Task; isNew: boolean } | null>(null);
   const [held, setHeld] = useState<Held | null>(null);
   const grid = useRef<HTMLDivElement>(null);
-  if (stored) return <Stored what="Its phases and days are on the Client page." tab="work" />;
-  if (!agreedIso) return <Body><None>The days show here once the contract is signed.</None></Body>;
+  const early = ["request", "proposal", "revision"].includes(row.step);
+  if (!agreedIso && (early || !stored)) return <Body><None>The days show here once the contract is signed.</None></Body>;
 
   const seen = held ? tasks.map((t) => (t.id === held.task.id ? moveTask(t, held.by) : t)) : tasks;
-  const live = goLive(agreedIso, seen);
-  const mine = seen.filter((t) => !who || t.who === who);
-  const weeks = weeksBetween(addDays(todayIso, -7), addDays(seen.reduce((end, t) => (t.endIso > end ? t.endIso : end), live), 9));
+  const liveWith = (ts: readonly Task[]) => (agreed || !agreedIso ? agreedIso : goLive(agreedIso, ts));
+  const live = liveWith(seen);
+  // what the contract says stands over what each of us does in it
+  const phases = stored ? overview.phases.flatMap((p): Task[] => (p.startIso && p.endIso ? [{ id: `phase:${p.name}`, who: "", title: p.name, startIso: p.startIso, endIso: p.endIso, kind: "work" }] : [])) : [];
+  const mine = [...(who ? [] : phases), ...seen.filter((t) => !who || t.who === who)];
+  const weeks = weeksBetween(addDays(todayIso, -7), addDays([...seen, ...phases].reduce((end, t) => (t.endIso > end ? t.endIso : end), live ?? todayIso), 9));
 
   // work can end today and no sooner: a day that has passed would read as done
   const noSooner = (task: Task, by: number) => Math.max(by, daysBetween(task.endIso, todayIso));
@@ -46,8 +56,8 @@ export function PersonCalendar() {
     const by = noSooner(task, wanted);
     if (!by) return;
     const next = tasks.map((t) => (t.id === task.id ? moveTask(t, by) : t));
-    const [was, is] = [goLive(agreedIso, tasks), goLive(agreedIso, next)];
-    act({ kind: "move", task: task.id, days: by }, `${task.title}, now ${shortDate(addDays(task.endIso, by))}.${was === is ? "" : ` Live moves to ${shortDate(is)}.`}`);
+    const [was, is] = [liveWith(tasks), liveWith(next)];
+    void act({ kind: "move", task: task.id, days: by }, `${task.title}, now ${shortDate(addDays(task.endIso, by))}.${was === is || !is ? "" : ` Live moves to ${shortDate(is)}.`}`);
   };
   // the window listens, not the bar: a bar dragged into another week is drawn there anew, and would lose the pointer
   const lift = (e: PointerEvent<HTMLButtonElement>, task: Task) => {
@@ -59,7 +69,10 @@ export function PersonCalendar() {
     const stop = (keep: boolean) => {
       end.abort();
       setHeld(null);
-      if (keep) move(task, by);
+      if (!keep) return;
+      if (by) move(task, by);
+      // pressed and not dragged
+      else if (mayPlan) setForm({ task, isNew: false });
     };
     const on = { signal: end.signal };
     window.addEventListener("pointermove", (m) => {
@@ -82,8 +95,10 @@ export function PersonCalendar() {
     const on = held?.task.id === t.id;
     const done = t.endIso < todayIso || given.has(t.id);
     // each side moves its own days: we our work, they what they owe us
-    const mayMove = !done && (side === "client" ? t.who === me : t.kind === "work");
-    const whose = !who && <Face person={person(t.who)} size={16} />;
+    const phase = t.id.startsWith("phase:") && t.who === "";
+    const mayMove = !done && !phase && (side === "client" ? t.who === me && !stored : t.kind === "work" && mayPlan);
+    const over = late.some((l) => l.id === t.id);
+    const whose = !who && !phase && <Face person={person(t.who)} size={16} />;
     if (t.kind === "ask" && !mayMove)
       return (
         <span key={id} title={name} className="absolute flex h-6 items-center gap-1.5 px-1.5 text-[12px] font-medium text-ink-1" style={place}>
@@ -98,7 +113,8 @@ export function PersonCalendar() {
         layoutId={id}
         type="button"
         title={name}
-        aria-label={mayMove ? `${name}. Arrow keys move it a day` : name}
+        aria-label={mayMove ? `${name}. Arrow keys move it a day, Enter changes it` : name}
+        onClick={(e) => e.detail === 0 && mayMove && mayPlan && setForm({ task: t, isNew: false })}
         onPointerDown={(e) => mayMove && lift(e, t)}
         data-task={b.starts ? t.id : undefined}
         onKeyDown={(e) => {
@@ -114,12 +130,13 @@ export function PersonCalendar() {
           b.starts && "rounded-l-md",
           b.ends && "rounded-r-md",
           mayMove && "touch-none",
-          done ? "cursor-default bg-raised text-faint" : !mayMove ? "cursor-default bg-[#2a2a2a] text-ink-1" : on ? "z-10 cursor-grabbing bg-ink text-noir" : side === "client" ? "cursor-grab bg-ink text-noir hover:bg-ink-1" : "cursor-grab bg-[#333] text-ink hover:bg-[#404040]",
+          phase ? "cursor-default bg-raised text-ink-2" : done ? "cursor-default bg-raised text-faint" : !mayMove ? "cursor-default bg-[#2a2a2a] text-ink-1" : on ? "z-10 cursor-grabbing bg-ink text-noir" : side === "client" ? "cursor-grab bg-ink text-noir hover:bg-ink-1" : "cursor-grab bg-[#333] text-ink hover:bg-[#404040]",
         )}
         style={place}
       >
         {whose}
         <span className={cn("truncate", !b.starts && b.from === 0 && "opacity-60", "max-sm:sr-only")}>{t.title}</span>
+        {over && b.ends && <span className={cn("ml-auto shrink-0", on ? "" : "text-state-attention")}>Late</span>}
       </motion.button>
     );
   };
@@ -127,7 +144,7 @@ export function PersonCalendar() {
   return (
     <Body>
       <div className="mb-4 flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Whose days">
-        {side === "client" && (
+        {everyone && (
           <button type="button" role="tab" aria-selected={!who} onClick={() => setWho("")} className={cn("h-8 rounded-md px-2.5 text-[13px] font-medium transition-colors duration-150 hover:duration-0", who ? "text-faint hover:text-ink-1" : "bg-raised text-ink")}>
             Everyone
           </button>
@@ -139,9 +156,11 @@ export function PersonCalendar() {
           </button>
         ))}
         <span className="ml-auto text-[13px] tabular-nums text-faint" aria-live="polite">
-          Goes live <span className={cn("font-medium", live === agreedIso ? "text-ink-1" : "text-state-attention")}>{shortDate(live)}</span>
-          {live !== agreedIso && `, was ${shortDate(agreedIso)}`}
+          {live ? "Goes live " : !facts.stopped && "No launch day yet"}
+          {live && <span className={cn("font-medium", live === agreedIso ? "text-ink-1" : "text-state-attention")}>{shortDate(live)}</span>}
+          {live && agreedIso && live !== agreedIso && `, was ${shortDate(agreedIso)}`}
         </span>
+        {mayPlan && <Button onClick={() => setForm({ isNew: true, task: { id: `new-${crypto.randomUUID()}`, who: who && !theirs(who) ? who : (team[0] ?? ""), title: "", startIso: todayIso, endIso: todayIso, kind: "work" } })}>Add work</Button>}
       </div>
 
       <div className="sticky top-0 z-20 grid grid-cols-7 gap-1 bg-surface py-1.5 text-[12px] text-faint">
@@ -192,6 +211,7 @@ export function PersonCalendar() {
           </li>
         ))}
       </ul>
+      {form && <TaskForm key={form.task.id} task={form.task} isNew={form.isNew} onClose={() => setForm(null)} />}
     </Body>
   );
 }

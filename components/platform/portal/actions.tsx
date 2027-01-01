@@ -1,55 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { setInvoiceEmailAction } from "@/app/(platform)/c/[project]/invoices/actions";
-import { Button, ButtonLink } from "@/components/platform/button";
+import { Button } from "@/components/platform/button";
 import { Field } from "@/components/platform/primitives";
 import { acknowledge } from "@/lib/platform/fake-server";
-
-/**
- * A waiting card's one action on the client's side. A link goes where it says (an invoice opens as its PDF in a
- * new tab). An upload opens the file picker and shows what was sent at once, with "Sending" until the server has
- * it, the way the crew's sends work.
- */
-export function PortalAction({ label, primary, href, external, upload }: { label: string; primary?: boolean; href?: string; external?: boolean; upload?: { sent: string } }) {
-  const input = useRef<HTMLInputElement>(null);
-  const [state, setState] = useState<{ count: number; sending: boolean } | null>(null);
-  if (href) {
-    return (
-      <ButtonLink href={href} size="md" tone={primary ? "primary" : "quiet"} target={external ? "_blank" : undefined}>
-        {label}
-      </ButtonLink>
-    );
-  }
-  if (state) {
-    return (
-      <p className="pf-sent pf-c-sent" aria-live="polite">
-        {upload?.sent}, {state.count} {state.count === 1 ? "file" : "files"}
-        {state.sending && <span className="dim"> · Sending</span>}
-      </p>
-    );
-  }
-  return (
-    <>
-      <Button size="md" tone={primary ? "primary" : "quiet"} onClick={() => input.current?.click()}>
-        {label}
-      </Button>
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        multiple
-        hidden
-        onChange={(e) => {
-          const count = e.target.files?.length ?? 0;
-          if (!count) return;
-          setState({ count, sending: true });
-          void acknowledge().then(() => setState({ count, sending: false }));
-        }}
-      />
-    </>
-  );
-}
 
 /** C7's answer to a priced change: accept it, or not now. The answer shows at once with "Sending". */
 export function ChangeAnswer({ newDate, notNow }: { newDate: string; notNow: string }) {

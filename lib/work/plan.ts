@@ -178,16 +178,8 @@ const how: Record<Health, string> = { ontrack: "is on track", atrisk: "is at ris
 /** "Build is at risk, now ends 5 Dec": an update in a line, as its email's subject and in /c. */
 export const updateTitle = (u: Pick<WorkUpdate, "phase" | "health" | "movedTo">): string => `${u.phase} ${how[u.health]}${u.movedTo ? `, now ends ${shortDate(u.movedTo)}` : ""}`;
 
-/** What a client's message says it is about, when they answer an update. */
-export const updateAnchor = (u: Pick<WorkUpdate, "phase" | "dayIso">): string => `${u.phase}, update of ${shortDate(u.dayIso)}`;
-/** What it says when they were asked to approve a phase and something isn't right. */
+/** What a client's message says it is about when they were asked to approve a phase and something isn't right. */
 export const notRight = (phase: string): string => `${phase}, not approved`;
-/** What they can write about, the phase they are in first. */
-export function anchorsOf(w: Work): string[] {
-  const now = currentPhase(w)?.name;
-  return [...new Set([...(now ? [now] : []), ...w.updates.slice(0, 3).map(updateAnchor), ...w.phases.map((p) => p.name), ...w.needs.map((n) => n.label)])];
-}
-
 /** Why an update can't be posted as it is, or null. The composer and the server both ask. */
 export function updateProblem(w: Work, u: { phaseId: string; health: Health; body: string; movedTo: string | null }, todayIso: string): string | null {
   const phase = w.phases.find((p) => p.id === u.phaseId);

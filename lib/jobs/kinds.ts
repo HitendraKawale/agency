@@ -18,6 +18,7 @@ const names = new Map(Object.entries({
   approval: "Ask to approve a phase",
   need: "Ask for something we need",
   change: "Send the price of a change",
+  ready: "Ask to try a change",
   chase: "Warn a client who has gone quiet",
   nudge: "Nudge a client",
   "invoice-due": "Invoice reminder",

@@ -1,12 +1,13 @@
 // The back and forth on a project. Each side's acts are kept in the order they happened (`Deed`), and everything both
 // sides see is worked out from them: whose turn it is, the day it goes live, what is owed, the history. Nothing derived
-// is stored, so the crew's page and the client's can never disagree. Pure.
+// is stored, so the crew's page and the client's can never disagree. A stored project's acts are its rows
+// (lib/projects/desk-load.ts), each with its line of the history already written. Pure.
 import type { InvoiceRecord } from "@/lib/invoices/record";
 import { isUnpaid, owed } from "@/lib/invoices/status";
 import type { ClientOverview } from "@/lib/platform/client";
 import { addDays, daysBetween, shortDate } from "@/lib/platform/format";
 import type { ClientMoney } from "@/lib/platform/money";
-import { goLive, moveTask, type Branch, type Commit, type Problem, type ProjectFacts, type Task } from "@/lib/platform/project";
+import { goLive, moveTask, type Branch, type Commit, type Problem, type ProjectFacts, type SiteFacts, type Task } from "@/lib/platform/project";
 import { paymentAmounts, total } from "@/lib/proposals/content";
 import type { ProposalRecord } from "@/lib/proposals/load";
 
@@ -31,8 +32,16 @@ export type Act =
   | { kind: "sign"; version: number; name: string; company: string; path: string }
   | { kind: "react"; commit: string; emoji: string; on: boolean }
   | { kind: "move"; task: string; days: number }
-  | { kind: "team"; team: string[] };
-export type Deed = { id: string; by: Side; who: string; iso: string; time: string } & Act;
+  /** who is on it, whoever leads it first */
+  | { kind: "team"; team: string[] }
+  /** a stretch of days for one of us: a new one, or what an old one is now */
+  | { kind: "plan"; task: Task }
+  | { kind: "unplan"; task: string }
+  /** we looked, and the payment they told us about isn't here */
+  | { kind: "unpaid"; invoice: number }
+  /** where the site can be seen */
+  | { kind: "link"; url: string };
+export type Deed = { id: string; by: Side; who: string; iso: string; time: string; /** it is stored, and so is its line of the history */ told?: boolean; /** a stored message that has had its answer */ answered?: boolean } & Act;
 
 export type Change = NonNullable<ClientOverview["forClient"]>["changes"][number] & { answer: "yes" | "no" | null; /** they asked us something about it, and we haven't answered */ asked: boolean };
 /**
@@ -56,9 +65,13 @@ export type DeskBase = { facts: ProjectFacts; money: ClientMoney | null; changes
 export type Desk = {
   tasks: Task[];
   team: string[];
+  /** who answers the client */
+  leadId: string | null;
   /** the day agreed with the client, and the day it goes live once every task has had its days */
   agreedIso: string | null;
   liveIso: string | null;
+  /** the day agreed stands, whatever our own work does (ProjectFacts.agreed) */
+  agreed: boolean;
   branches: Branch[];
   strands: Strand[];
   /** newest first */
@@ -70,8 +83,11 @@ export type Desk = {
   record: ProposalRecord | null;
   changes: Change[];
   problems: Problem[];
+  site: SiteFacts | null;
   /** asked for and given */
   given: ReadonlySet<string>;
+  /** our work that runs past the day agreed with the client, on a project where it can't move that day */
+  late: Task[];
   /** what the client has to do next, what moves the launch first */
   turns: Turn[];
   /** what they asked that nobody has answered, oldest first */
@@ -79,7 +95,9 @@ export type Desk = {
 };
 
 export const CONTRACT = "Contract";
-export const aboutLine = (title: string) => `${CONTRACT}, ${title}`;
+/** How a message about one line of it starts. */
+export const ABOUT_CONTRACT = `${CONTRACT}, `;
+export const aboutLine = (title: string) => `${ABOUT_CONTRACT}${title}`;
 
 /** How far ahead something we need from them becomes their turn. */
 const AHEAD = 7;
@@ -88,7 +106,11 @@ const AHEAD = 7;
 export const daysOf = (c: Pick<Change, "goLive">) => daysBetween(c.goLive.fromIso, c.goLive.toIso);
 export const daysWord = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 /** The day it would go live if they agreed: never before the work is done, so it can be the day it already is. */
-export const liveWith = (d: Pick<Desk, "agreedIso" | "tasks">, c: Change) => (d.agreedIso ? goLive(addDays(d.agreedIso, daysOf(c)), d.tasks) : c.goLive.toIso);
+export const liveWith = (d: Pick<Desk, "agreedIso" | "tasks" | "agreed">, c: Change) => {
+  if (!d.agreedIso) return c.goLive.toIso;
+  const iso = addDays(d.agreedIso, daysOf(c));
+  return d.agreed ? iso : goLive(iso, d.tasks);
+};
 
 const first = (text: string) => text.trim().split("\n")[0] ?? "";
 const count = (n: number, one: string, many = `${one}s`) => (n === 1 ? `a ${one}` : `${n} ${many}`);
@@ -102,7 +124,7 @@ export function sentLine(pieces: readonly Piece[]): string {
 
 /** What each side asked that the other hasn't answered: an answer names the message, or is a later one about the same thing. What they sent back is answered by having it to try again. */
 export const unanswered = (deeds: readonly Deed[], from: Side): Said[] =>
-  deeds.filter((d, i): d is Said => d.kind === "say" && d.by === from && !deeds.slice(i + 1).some((e) => (e.kind === "say" && e.by !== from && (e.to === d.id || (d.about !== null && e.about === d.about))) || (e.kind === "ready" && e.strand === d.back)));
+  deeds.filter((d, i): d is Said => d.kind === "say" && d.by === from && !d.answered && !deeds.slice(i + 1).some((e) => (e.kind === "say" && e.by !== from && (e.to === d.id || (d.about !== null && e.about === d.about))) || (e.kind === "ready" && e.strand === d.back) || (e.kind === "fixed" && e.problem === d.id)));
 
 /** Where a strand has got to, from what was done to it. `built` is work that needs no price: it starts being built. */
 export function stageOf(id: string, change: Pick<Change, "id" | "title"> | null, deeds: readonly Deed[]): Stage {
@@ -113,7 +135,7 @@ export function stageOf(id: string, change: Pick<Change, "id" | "title"> | null,
     else if (d.kind === "ready" && d.strand === id && stage === "building") stage = "ready";
     else if (d.kind === "right" && d.strand === id && stage === "ready") stage = "in";
     else if (d.kind === "say" && d.back === id && stage === "ready") stage = "building";
-    else if (d.kind === "say" && d.by === "client" && d.about === change?.title) asked = d.id;
+    else if (d.kind === "say" && d.by === "client" && d.about === change?.title && !d.answered) asked = d.id;
     else if (d.kind === "say" && d.by === "crew" && asked && (d.to === asked || d.about === change?.title)) asked = null;
   }
   return stage === "priced" && asked ? "asked" : stage;
@@ -130,8 +152,15 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
   // once it is signed, its phases are the work and it goes live the day after the last, until there is a closer plan
   const plan = !facts.liveIso && at ? at.content.phases.flatMap((p): Task[] => (p.startIso && p.endIso ? [{ id: p.id, who: facts.team[0] ?? "", title: p.name, startIso: p.startIso, endIso: p.endIso, kind: "work" }] : [])) : [];
   const planned = facts.liveIso ?? (plan.length ? goLive("", plan) : null);
-  const tasks = [...facts.tasks, ...plan].map((t) => (moved.get(t.id) ? moveTask(t, moved.get(t.id)!) : t));
-  const team = last("team", () => true)?.team ?? facts.team;
+  const drawn = new Map([...facts.tasks, ...plan].map((t) => [t.id, t]));
+  for (const d of deeds) {
+    if (d.kind === "plan") drawn.set(d.task.id, d.task);
+    else if (d.kind === "unplan") drawn.delete(d.task);
+  }
+  const tasks = [...drawn.values()].map((t) => (moved.get(t.id) ? moveTask(t, moved.get(t.id)!) : t));
+  const put = last("team", () => true)?.team;
+  const team = put ?? facts.team;
+  const leadId = (put || !facts.unled ? team[0] : undefined) ?? null;
 
   const open = unanswered(deeds, "client");
   const changes = base.changes.map((c): Change => {
@@ -141,17 +170,23 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
   const yes = changes.filter((c) => c.answer === "yes");
   // each change they agreed to moves the launch by its own days, on top of the others
   const agreedIso = planned && yes.reduce((iso, c) => addDays(iso, daysOf(c)), planned);
-  const liveIso = agreedIso && goLive(agreedIso, tasks);
+  const liveIso = agreedIso && (facts.agreed ? agreedIso : goLive(agreedIso, tasks));
+  const late = facts.agreed && agreedIso ? tasks.filter((t) => t.kind === "work" && t.endIso >= agreedIso) : [];
 
   const received = new Set(deeds.flatMap((d) => (d.kind === "received" ? [d.invoice] : [])));
   const books: ClientMoney | null = base.money ?? (at ? { invoices: [], toInvoice: paymentAmounts(at.content).map((amountPaise, i) => ({ title: at.content.payments[i]!.when, label: `${at.content.payments[i]!.share}%`, amountPaise, monthly: false, whenIso: at.content.payments[i]!.aboutIso })), tax: { word: "No GST", why: "" } } : null);
   const money = books && {
     ...books,
     invoices: books.invoices.map((i) => (received.has(i.id) && isUnpaid(i.state) ? { ...i, receivedPaise: i.receivedPaise + owed(i), state: "paid" as const } : i)),
-    toInvoice: [...books.toInvoice, ...yes.map((c) => ({ title: c.title, label: stageOf(c.branch ?? c.id, c, deeds) === "in" ? "ready to invoice" : "once it is right", amountPaise: c.billedPaise ?? c.pricePaise, monthly: false, whenIso: null }))],
+    // one that is stored is in the books already
+    toInvoice: [...books.toInvoice, ...yes.filter((c) => !last("answer", (d) => d.change === c.id)?.told).map((c) => ({ title: c.title, label: stageOf(c.branch ?? c.id, c, deeds) === "in" ? "ready to invoice" : "once it is right", amountPaise: c.billedPaise ?? c.pricePaise, monthly: false, whenIso: null }))],
     maintenance: books.maintenance && { ...books.maintenance, startsIso: liveIso ?? books.maintenance.startsIso },
   };
-  const claims = new Map(deeds.flatMap((d) => (d.kind === "paid" && !received.has(d.invoice) ? [[d.invoice, d.reference] as const] : [])));
+  const claims = new Map<number, string>();
+  for (const d of deeds) {
+    if (d.kind === "paid" && !received.has(d.invoice) && books?.invoices.some((i) => i.id === d.invoice && isUnpaid(i.state))) claims.set(d.invoice, d.reference);
+    else if (d.kind === "unpaid") claims.delete(d.invoice);
+  }
 
   const record: ProposalRecord | null =
     base.record && signing && at
@@ -171,7 +206,8 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
   const branches = facts.branches.map((b) => ({ ...b, state: colour[strands.find((s) => s.id === b.id)!.stage] }));
 
   const unpaid = money?.invoices.filter((i) => isUnpaid(i.state) && !claims.has(i.id)) ?? [];
-  const turns: Turn[] = [
+  const site = last("link", () => true);
+  const todo: Turn[] = [
     ...(record && !record.signed && record.versions.length > 0 && !open.some((o) => o.about?.startsWith(CONTRACT)) ? [{ kind: "sign" as const, id: "sign", record }] : []),
     ...changes.filter((c) => !c.answer && !c.asked).map((change) => ({ kind: "change" as const, id: change.id, change })),
     ...strands.filter((s) => s.stage === "ready").map((strand) => ({ kind: "try" as const, id: `try-${strand.id}`, strand })),
@@ -181,6 +217,9 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
       .sort((a, b) => a.startIso.localeCompare(b.startIso))
       .map((task) => ({ kind: "need" as const, id: task.id, task })),
   ];
+
+  // nothing but money is asked for while it is paused or closed
+  const turns = facts.stopped ? todo.filter((t) => t.kind === "pay") : todo;
 
   const problems: Problem[] = [
     ...deeds
@@ -194,12 +233,13 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
     ...(facts.site?.problems ?? []),
   ];
 
-  return { tasks, team, agreedIso, liveIso, branches, strands, history, feelings: feelings(facts.history, deeds), money, claims, record, changes, problems, given, turns, open };
+  return { tasks, team, leadId, site: facts.site && { ...facts.site, address: site?.url ?? facts.site.address }, late, agreedIso, liveIso, agreed: Boolean(facts.agreed), branches, strands, history, feelings: feelings(facts.history, deeds), money, claims, record, changes, problems, given, turns, open };
 }
 
 /** Each act as a line of the history, oldest first. Moving the same work twice is one line: where it ended up. */
 function commits(base: DeskBase, deeds: readonly Deed[], tasks: readonly Task[]): Commit[] {
   return deeds.flatMap((d, i): Commit[] => {
+    if (d.told) return [];
     const line = (text: string, more: Partial<Commit> = {}): Commit[] => [{ id: d.id, text, who: d.who, whenIso: d.iso, time: d.time, branch: "main", ...more }];
     /** the line something belongs on, while that line is still open */
     const branchOf = (about: string | null) => {
@@ -246,8 +286,18 @@ function commits(base: DeskBase, deeds: readonly Deed[], tasks: readonly Task[])
         const told = deeds.find((e) => e.id === d.problem);
         return told?.kind === "say" ? line(`Fixed: ${first(told.text) || "what you sent"}`) : [];
       }
+      case "plan": {
+        const was = base.facts.tasks.find((t) => t.id === d.task.id);
+        return line(was ? `Changed ${d.task.title}` : `Planned ${d.task.title}, ${shortDate(d.task.startIso)} to ${shortDate(d.task.endIso)}`);
+      }
+      case "unplan": {
+        const was = base.facts.tasks.find((t) => t.id === d.task);
+        return was ? line(`Took ${was.title} off the calendar`) : [];
+      }
       case "react":
       case "team":
+      case "unpaid":
+      case "link":
         return [];
     }
   });

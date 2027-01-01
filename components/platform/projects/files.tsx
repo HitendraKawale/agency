@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { SwitchTabs } from "@/components/platform/view-tabs";
 import { slugOf } from "@/lib/invoices/number";
+import { hostOf } from "@/lib/handover/handover";
 import type { Piece } from "@/lib/platform/desk";
 import { firstName, formatRupees, istDate, shortDate } from "@/lib/platform/format";
 import { cn } from "@/lib/utils";
@@ -12,14 +13,17 @@ import { openPiece } from "./pieces";
 import { useProject } from "./project-provider";
 import { Write } from "./write";
 
-type File = { id: string; name: string; who: string; iso: string; picture?: string; /** drawn as the page it is: the contract's cover, or an invoice and what it asks for */ page?: "contract" | { paise: number; title: string }; href?: string; piece?: Piece };
+type File = { id: string; name: string; who: string; /** empty for a link, which shows where it goes instead */ iso: string; picture?: string; /** drawn as the page it is: the contract's cover, or an invoice and what it asks for */ page?: "contract" | { paise: number; title: string }; href?: string; piece?: Piece };
 
 /** Everything either side has handed over: what was sent, the contract's versions and the invoices. Newest first. */
 export function Files() {
-  const { side, row, history, record, money, them, lead, me, person, act, live } = useProject();
+  const { side, row, facts, history, record, money, theirs, lead, me, person, act, live, delivered, writes, alone, to, overview } = useProject();
   const [whose, setWhose] = useState<"all" | "them" | "us">("all");
   const client = side === "client";
+  /** whoever of ours it says sent it; they may not lead the project any more */
+  const from = (name: string | undefined) => facts.people.find((p) => p.name === name && !theirs(p.id))?.id ?? lead?.id ?? "blank";
   const files: File[] = [
+    ...delivered.map((f) => ({ id: `d${f.id}`, name: f.label, who: lead?.id ?? "blank", iso: "", href: f.url })),
     ...history.flatMap((c) => [
       ...(c.picture ? [{ id: `${c.id}-p`, name: c.text, who: c.who, iso: c.whenIso, picture: c.picture.src, href: c.picture.src }] : []),
       ...(c.pieces ?? []).filter((p) => p.kind !== "voice").map((p) => ({ id: p.id, name: p.name, who: c.who, iso: c.whenIso, picture: p.kind === "image" ? p.src : undefined, piece: p })),
@@ -27,24 +31,23 @@ export function Files() {
     ...(record?.versions ?? []).map((v) => ({
       id: `v${v.version}`,
       name: `Contract, version ${v.version}`,
-      who: lead?.id ?? "aryan",
+      who: from(v.by.name),
       iso: istDate(new Date(v.sentAtIso)),
       page: "contract" as const,
       href: client || live ? `/c/${row.id}/proposal/pdf?version=${v.version}` : `/admin/projects/${row.id}/contract/pdf?version=${v.version}`,
     })),
-    ...(money?.all.invoices ?? []).flatMap((i) => (i.number && i.issuedIso ? [{ id: `i${i.id}`, name: `Invoice, ${i.title}`, who: lead?.id ?? "aryan", iso: i.issuedIso, page: { paise: i.totalPaise, title: i.title }, href: client ? `/c/${row.id}/invoices/${slugOf(i.number)}` : `/admin/invoices/${i.id}/pdf` }] : [])),
-  ].sort((a, b) => b.iso.localeCompare(a.iso));
-  const shown = files.filter((f) => whose === "all" || (f.who === them.id) === (whose === "them"));
-  const to = client ? (lead?.name ?? "us") : firstName(them.name);
+    ...(money?.all.invoices ?? []).flatMap((i) => (i.number && i.issuedIso ? [{ id: `i${i.id}`, name: `Invoice, ${i.title}`, who: from(i.issuedBy?.name), iso: i.issuedIso, page: { paise: i.totalPaise, title: i.title }, href: client ? `/c/${row.id}/invoices/${slugOf(i.number)}` : `/admin/invoices/${i.id}/pdf` }] : [])),
+    // what we delivered stands first
+  ].sort((a, b) => (a.iso && b.iso ? b.iso.localeCompare(a.iso) : a.iso.localeCompare(b.iso)));
+  const shown = files.filter((f) => whose === "all" || theirs(f.who) === (whose === "them"));
   return (
     <Body>
-      {!live && (
+      {writes && (
         <div className="mb-6">
-          <Write placeholder={client ? "Drop files here, or paste a link we should look at" : `Drop files here for ${to}`} onSend={(d) => act({ kind: "say", ...d }, `Sent to ${to}`)} />
+          <Write placeholder={client ? "Drop files here, or paste a link we should look at" : `Drop files here for ${to}`} onSend={(d) => void act({ kind: "say", ...d }, `Sent to ${to}`)} />
         </div>
       )}
-      <SwitchTabs label="Whose" className="mb-4 flex gap-1.5" active={whose} onChange={setWhose} tabs={[{ id: "all", label: "Everything" }, { id: "them", label: client ? "From you" : `From ${firstName(them.name)}` }, { id: "us", label: "From us" }]} />
-      {live && <p className="mb-4 text-[13px] text-faint">The contract only. Its invoices and delivered files are on the Client page.</p>}
+      <SwitchTabs label="Whose" className="mb-4 flex gap-1.5" active={whose} onChange={setWhose} tabs={[{ id: "all", label: "Everything" }, { id: "them", label: alone ? "From you" : `From ${overview.shortName}` }, { id: "us", label: "From us" }]} />
       {shown.length === 0 && <None>{whose === "them" ? "Nothing yet. Photos, PDFs and links show here as they are sent." : "Nothing yet."}</None>}
       <ul className="grid grid-cols-2 gap-x-2.5 gap-y-5 md:grid-cols-3 xl:grid-cols-4">
         {shown.map((f) => {
@@ -62,7 +65,7 @@ export function Files() {
               </span>
               <span className="mt-2.5 block truncate text-[13px] font-medium text-ink-1">{f.name}</span>
               <span className="block truncate text-[13px] text-faint">
-                {f.who === me ? "You" : firstName(person(f.who).name)}, {shortDate(f.iso)}
+                {f.iso ? `${f.who === me ? "You" : firstName(person(f.who).name)}, ${shortDate(f.iso)}` : hostOf(f.href ?? "")}
               </span>
             </>
           );

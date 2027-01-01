@@ -2,8 +2,6 @@
 // Pipeline and the Client page already know.
 import { addDays, daysBetween } from "@/lib/platform/format";
 import type { Feeling, Piece, Side } from "@/lib/platform/desk";
-import { portraitOf } from "@/lib/platform/portraits";
-import type { PipelineRow } from "@/lib/platform/pipeline";
 import type { GlyphState } from "@/components/platform/status-glyph";
 
 export const sections = [
@@ -20,7 +18,7 @@ export type SectionId = (typeof sections)[number]["id"];
 export const sectionHref = (id: string, section: SectionId, side: Side = "crew") => `${side === "crew" ? "/admin/projects" : "/c"}/${id}${section === "overview" ? "" : `/${section}`}`;
 
 /** Someone on a project. `photo` is theirs, the initials stand in without one. */
-export type Person = { id: string; name: string; initials: string; photo?: string; /** where the face is in it, for a small circle */ face?: string; role: string };
+export type Person = { id: string; name: string; initials: string; photo?: string; /** where the face is in it, for a small circle */ face?: string; role: string; /** nobody to put on a project: they have left, or it is an automation */ off?: boolean };
 
 /** One thing that happened. The history reads like a git graph: `main` is what the client has agreed to, and a piece of work is a branch off it. */
 export type Commit = {
@@ -36,6 +34,8 @@ export type Commit = {
   opens?: string[];
   /** the branch that comes back in here: the client said yes */
   merges?: string;
+  /** the message this line is, on a stored project, whose lines and messages are numbered apart */
+  says?: string;
   /** what a message is about, and what came with it */
   about?: string;
   pieces?: Piece[];
@@ -44,12 +44,14 @@ export type Commit = {
   moment?: boolean;
   /** the crew's own: never sent to the client */
   inside?: boolean;
+  /** the number of its stored line, for a reaction to it */
+  line?: number;
 };
 /** `lane` is its column in the graph; `state` colours a branch that is still open. */
 export type Branch = { id: string; label: string; lane: 1 | 2; state?: "active" | "waiting" };
 
 /** A stretch of days one person has. `ask` is a single day the client owes us something: files, or only their word. */
-export type Task = { id: string; who: string; title: string; startIso: string; endIso: string; kind: "work" | "ask"; give?: "files" | "word"; /** what it holds up */ why?: string };
+export type Task = { id: string; who: string; title: string; startIso: string; endIso: string; kind: "work" | "ask"; give?: "files" | "word"; /** what it holds up */ why?: string; /** no day was agreed for it, so it isn't on the calendar */ undated?: boolean };
 
 export type Problem = { id: string; title: string; where: string; state: "open" | "fixed"; seen: number; whenIso: string; who?: string; note?: string; /** who told us, when it was a person */ from?: string };
 export type SiteFacts = {
@@ -63,43 +65,22 @@ export type SiteFacts = {
 
 export type ProjectFacts = {
   people: Person[];
+  /** whoever leads it first */
   team: string[];
+  /** nobody leads it, so the first of `team` is only on it */
+  unled?: boolean;
   stack: string[];
   shot?: { src: string; alt: string };
   liveIso: string | null;
+  /** `liveIso` is what the client was told, so our own work running late doesn't move it: only an update or a change they accept does */
+  agreed?: boolean;
+  /** paused or closed: nobody is asked for anything but money */
+  stopped?: boolean;
   branches: Branch[];
   history: Commit[];
   tasks: Task[];
   site: SiteFacts | null;
 };
-
-/**
- * A stored project's people and history, from its Pipeline row. A line is the client's only when it carries their initials:
- * what an automation did is Blank's. Its days, site and stack aren't stored yet, so there are none.
- */
-export function storedFacts(row: PipelineRow, crew: readonly { id: string; name: string; initials: string }[]): ProjectFacts {
-  const initials = (name: string) => name.replace(/^(Dr|Mr|Mrs|Ms)\.?\s+/, "").split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
-  const client: Person = { id: "client", name: row.contact.name, initials: initials(row.contact.name), role: row.name };
-  const people: Person[] = [...crew.map((c) => ({ ...c, ...portraitOf(c.id), role: "Crew" })), { id: "blank", name: "Blank", initials: "B", role: "Automatic" }, client];
-  /** automations sign as B or BI; anyone else we can't place, who signed under another name or has left, keeps their initials */
-  const author = (initials: string): Person => {
-    const known = crew.some((c) => c.initials === initials) ? people.find((p) => p.initials === initials) : initials === client.initials ? client : ["B", "BI"].includes(initials) ? people.find((p) => p.id === "blank") : people.find((p) => p.id === `by-${initials}`);
-    if (known) return known;
-    const other = { id: `by-${initials}`, name: initials, initials, role: "" };
-    people.push(other);
-    return other;
-  };
-  return {
-    people,
-    team: row.ownerId ? [row.ownerId] : [],
-    stack: [],
-    liveIso: null,
-    branches: [],
-    history: row.activity.map((a, i) => ({ id: String(a.id ?? i), text: a.text, detail: a.quote, who: author(a.initials).id, whenIso: a.whenIso, branch: "main" })),
-    tasks: [],
-    site: null,
-  };
-}
 
 /** A launch can't come before the work: it is the day agreed, or the day after the last task ends, whichever is later. */
 export function goLive(agreedIso: string, tasks: readonly Task[]): string {

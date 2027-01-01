@@ -6,13 +6,16 @@
 import { and, asc, desc, eq, exists, gte, inArray, isNotNull, isNull, max, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { changeLine, endMove, isAccepted } from "@/lib/changes/change";
-import { readChanges, readSignedLines } from "@/lib/changes/load";
-import { Db } from "@/lib/db/db";
-import { acceptance, audit, change, client, crew, handover, message, needReceived, note, outbox, phaseProgress, project, proposal, proposalVersion, request } from "@/lib/db/schema";
+import { readChanges, readProjectChanges, readSignedLines } from "@/lib/changes/load";
+import { Db, type Database } from "@/lib/db/db";
+import { acceptance, attachment, audit, change, client, crew, handover, invoice, message, needReceived, note, outbox, paymentClaim, phaseProgress, project, proposal, proposalVersion, request } from "@/lib/db/schema";
+import { sentLine } from "@/lib/platform/desk";
 import type { InboxData, InboxItem, Thread, ThreadEntry } from "@/lib/platform/inbox";
 import { firstName, formatRupees } from "@/lib/platform/format";
-import { initials, summaryOf } from "@/lib/requests/save";
-import { readWork } from "@/lib/work/load";
+import { answersElsewhere, unansweredIn, type Elsewhere } from "@/lib/projects/answered";
+import { pieceOf } from "@/lib/projects/files";
+import { initials, summaryOf, type Tx } from "@/lib/requests/save";
+import { readProjectWork, readWork } from "@/lib/work/load";
 import type { Work } from "@/lib/work/plan";
 
 /** How many spam requests are listed, newest first. */
@@ -26,6 +29,32 @@ const NEWS_MS = 7 * 24 * 3_600_000;
 export const replyKey = (messageId: number) => `reply:${messageId}`;
 const sqlReplyKey = sql<string>`'reply:' || ${message.id}`;
 const sqlVersionKey = sql<string>`'proposal:' || ${proposalVersion.id}`;
+
+/** One of us said by hand that the move is the client's: `handed` (lib/projects/answered.ts), in a query. */
+const sqlHanded = sql`${audit.action} = 'ball' and ${audit.after}->>'ball' = 'client'`;
+
+/** What has answered project `id`'s client besides a reply, for a write that has to know whether anything is still open. */
+export async function answeredElsewhere(db: Pick<Database, "select"> | Tx, id: string): Promise<Elsewhere> {
+  const [versions, byHand, changes, work, progress] = await Promise.all([
+    db.select({ at: proposalVersion.sentAt }).from(proposalVersion).where(eq(proposalVersion.projectId, id)),
+    db.select({ at: audit.at }).from(audit).where(and(eq(audit.projectId, id), sqlHanded)),
+    readProjectChanges(db, id),
+    readProjectWork(db, id),
+    db.select({ id: phaseProgress.phaseId, at: phaseProgress.approvedAt }).from(phaseProgress).where(eq(phaseProgress.projectId, id)),
+  ]);
+  return answersElsewhere({ whole: [...versions, ...byHand].map((x) => x.at), changes, work, approvedAt: new Map(progress.flatMap((x) => (x.at ? [[x.id, x.at] as const] : []))) });
+}
+
+/**
+ * Whether project `p`'s client has asked something nobody has answered, so the move stays ours whatever else we send them.
+ * `ready` is the title of work they are being asked to try now, which answers what they said wasn't right with it.
+ */
+export async function stillAsked(tx: Tx, p: { id: string; ball: string }, ready?: { title: string; at: Date }): Promise<boolean> {
+  if (p.ball !== "us") return false;
+  const said = await tx.select({ id: message.id, crewId: message.crewId, anchor: message.anchor, at: message.at, answers: message.answers, fixedAt: message.fixedAt }).from(message).where(eq(message.projectId, p.id)).orderBy(asc(message.id));
+  const other = await answeredElsewhere(tx, p.id);
+  return unansweredIn(said, ready ? { ...other, readyAt: new Map([...other.readyAt, [ready.title, ready.at]]) } : other).length > 0;
+}
 
 export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
   const { use } = yield* Db;
@@ -47,7 +76,8 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
       db.select({ id: proposalVersion.projectId }).from(outbox).innerJoin(proposalVersion, eq(outbox.key, sqlVersionKey)).where(isNotNull(outbox.deadAt)),
       db.select({ id: phaseProgress.projectId }).from(phaseProgress).where(and(isNull(phaseProgress.approvedCrew), gte(phaseProgress.approvedAt, lately))),
       db.select({ id: needReceived.projectId }).from(needReceived).where(and(isNull(needReceived.crewId), gte(needReceived.at, lately))),
-      db.select({ id: change.projectId }).from(change).where(or(gte(change.pricedAt, recent), gte(change.answeredAt, lately))),
+      db.select({ id: change.projectId }).from(change).where(or(gte(change.pricedAt, recent), gte(change.answeredAt, lately), and(isNotNull(change.doneBy), gte(change.doneAt, lately)))),
+      db.select({ id: paymentClaim.projectId }).from(paymentClaim).where(and(isNull(paymentClaim.checkedAt), gte(paymentClaim.at, lately))),
       db.select({ id: handover.projectId }).from(handover).where(or(gte(handover.quoteApprovedAt, lately), and(eq(handover.quote, ""), gte(handover.quoteAskedAt, lately)))),
     ].map((ids) => inArray(project.id, ids));
     const [people, open, junk] = await Promise.all([
@@ -62,7 +92,7 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
     const all = [...open, ...junk];
     const ids = all.map((x) => x.p.id);
 
-    const [messages, notes, versions, signed, work, progress, sentNeeds, touched, allChanges, signedLines, handovers] = ids.length
+    const [messages, notes, versions, signed, work, progress, sentNeeds, touched, allChanges, signedLines, handovers, claims, files, byHand] = ids.length
       ? await Promise.all([
           db
             .select({ m: message, name: crew.name, initials: crew.initials, doneAt: outbox.doneAt, deadAt: outbox.deadAt })
@@ -93,20 +123,34 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
           readChanges(db, ids),
           readSignedLines(db, ids),
           db.select().from(handover).where(inArray(handover.projectId, ids)),
+          db.select({ projectId: paymentClaim.projectId, by: paymentClaim.clientName, at: paymentClaim.at, number: invoice.number }).from(paymentClaim).innerJoin(invoice, eq(invoice.id, paymentClaim.invoiceId)).where(and(inArray(paymentClaim.projectId, ids), isNull(paymentClaim.checkedAt))),
+          // never its bytes
+          db
+            .select({ id: attachment.id, messageId: attachment.messageId, name: attachment.name, kind: attachment.kind, seconds: attachment.seconds, peaks: attachment.peaks })
+            .from(attachment)
+            .where(and(inArray(attachment.projectId, ids), isNotNull(attachment.messageId)))
+            .orderBy(asc(attachment.at), asc(attachment.id)),
+          db.select({ projectId: audit.projectId, at: audit.at }).from(audit).where(and(inArray(audit.projectId, ids), sqlHanded)),
         ])
-      : [[], [], [], [], new Map<string, Work>(), [], [], [], new Map<string, never[]>(), new Map<string, never[]>(), []];
+      : [[], [], [], [], new Map<string, Work>(), [], [], [], new Map<string, never[]>(), new Map<string, never[]>(), [], [], [], []];
 
     const items: InboxItem[] = [];
     const threads: Thread[] = [];
     for (const { r, p, contactName, contactEmail } of all) {
       const mine = messages.filter((x) => x.m.projectId === p.id);
       const sent = versions.filter((v) => v.projectId === p.id);
-      const [version, reply, asked] = [sent.at(-1), mine.findLast((x) => x.m.crewId), mine.findLast((x) => !x.m.crewId)];
+      const [version, reply] = [sent.at(-1), mine.findLast((x) => x.m.crewId)];
+      const changes = allChanges.get(p.id) ?? [];
+      const plan = work.get(p.id);
+      const piecesOf = (messageId: number) => files.filter((f) => f.messageId === messageId).map(pieceOf);
+      // everything of theirs that is still open; handing them the move says there is nothing
+      const approvedAt = new Map(progress.flatMap((x) => (x.projectId === p.id && x.approvedAt ? [[x.phaseId, x.approvedAt] as const] : [])));
+      const left = p.ball === "client" ? [] : unansweredIn(mine.map((x) => x.m), answersElsewhere({ whole: [...sent, ...byHand.filter((x) => x.projectId === p.id)].map((x) => x.at), changes, work: plan, approvedAt }));
+      const asked = left.at(-1) ?? mine.findLast((x) => !x.m.crewId)?.m;
       // what they are waiting on: the last thing they wrote, or the request that started it
       const waiting = asked
-        ? { id: `message-${asked.m.id}`, name: asked.m.clientName ?? contactName, body: asked.m.body, at: asked.m.at }
+        ? { id: `message-${asked.id}`, name: asked.clientName ?? contactName, body: asked.body || sentLine(piecesOf(asked.id)), at: asked.at }
         : r && { id: `request-${r.id}`, name: r.name, body: r.details, at: r.at };
-      const changes = allChanges.get(p.id) ?? [];
       // a price answers what they asked; one whose email failed is on the Client page, where it can go again
       const priced = changes.flatMap((c) => (c.sentAtIso && c.state !== "withdrawn" ? [{ at: new Date(c.sentAtIso), deadAt: null }] : []))[0];
       // and our last answer to it, by whichever went later; a proposal they have signed got there, whatever became of its email
@@ -116,7 +160,6 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
         .at(-1);
       const unsent = Boolean(ours?.deadAt);
       // a project added by hand has nothing to answer until its client writes, or an email to them fails
-      const plan = work.get(p.id);
       const phaseName = (id: string) => plan?.phases.find((x) => x.id === id)?.name ?? "a phase";
       const approvals = progress.flatMap((x) => (x.projectId === p.id && x.approvedAt ? [{ ...x, at: x.approvedAt }] : []));
       // what they said about the quote; a no is an empty one, with when they said it (lib/handover/load.ts)
@@ -128,6 +171,8 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
         ...approvals.filter((x) => !x.approvedCrew).map((x) => ({ at: x.at, glyph: "done" as const, line: `${who} approved ${phaseName(x.phaseId)}` })),
         ...sentNeeds.filter((x) => x.projectId === p.id).map((x) => ({ at: x.at, glyph: "waiting" as const, line: `${who} says ${plan?.needs.find((n) => n.id === x.needId)?.label ?? "it"} is sent` })),
         ...changes.flatMap((c) => (c.answered ? [{ at: new Date(c.answered.atIso), glyph: isAccepted(c) ? ("accepted" as const) : ("closed" as const), line: `${who} ${isAccepted(c) ? "accepted" : "said not now to"} ${c.title}` }] : [])),
+        ...changes.flatMap((c) => (c.doneBy && c.doneAtIso ? [{ at: new Date(c.doneAtIso), glyph: "done" as const, line: `${firstName(c.doneBy)} said ${c.title} is right` }] : [])),
+        ...claims.filter((x) => x.projectId === p.id).map((x) => ({ at: x.at, glyph: "waiting" as const, line: `${firstName(x.by)} says ${x.number ?? "an invoice"} is paid` })),
         ...(quoted ? [quoted] : []),
       ]
         .sort((a, b) => a.at.getTime() - b.at.getTime())
@@ -135,7 +180,7 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
       const seenAt = touched.find((x) => x.projectId === p.id)?.at;
       const fresh = news && news.at >= lately && (!seenAt || news.at > seenAt) ? news : undefined;
       if (!waiting && !unsent && !fresh) continue;
-      const settled = ours !== undefined && !unsent && (!waiting || ours.at >= waiting.at);
+      const settled = !unsent && (asked ? left.length === 0 : ours !== undefined && (!waiting || ours.at >= waiting.at));
       const told = fresh && (settled || !waiting) && !unsent ? fresh : undefined;
       const answered = settled && !told;
       const name = waiting?.name ?? contactName;
@@ -145,7 +190,7 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
       const entries: ThreadEntry[] = [];
       if (r) entries.push({ kind: "message", id: `request-${r.id}`, author: { name: r.name, initials: initials(r.name) }, crew: false, atIso: r.at.toISOString(), body: r.details, state: "sent" });
       for (const { m, name, initials: letters, doneAt, deadAt } of mine) {
-        const from = { id: `message-${m.id}`, kind: "message" as const, atIso: m.at.toISOString(), body: m.body };
+        const from = { id: `message-${m.id}`, kind: "message" as const, atIso: m.at.toISOString(), body: m.body, pieces: piecesOf(m.id) };
         if (m.crewId) entries.push({ ...from, author: { name: name ?? "", initials: letters ?? "" }, crew: true, state: deadAt ? "failed" : doneAt ? "sent" : "sending", messageId: m.id });
         else {
           // a withdrawn price or a no leaves the message free to be priced again

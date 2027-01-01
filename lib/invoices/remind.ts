@@ -27,9 +27,11 @@ const autoKey = (invoiceId: number, day: number) => `invoice-due:${invoiceId}:${
 const handKey = (invoiceId: number, todayIso: string) => `invoice-reminder:${invoiceId}:${todayIso}`;
 
 /** Which of the four is due on `todayIso` for an invoice, given that reminders were switched on at `onAt`; null for none. Pure. */
-export function reminderDue(i: Pick<InvoiceRecord, "kind" | "state" | "dueIso" | "issuedIso" | "email" | "reminders">, todayIso: string, onAt: Date): number | null {
+export function reminderDue(i: Pick<InvoiceRecord, "kind" | "state" | "dueIso" | "issuedIso" | "email" | "claim" | "reminders">, todayIso: string, onAt: Date): number | null {
   // one they never got has to be sent first
   if (i.kind !== "invoice" || !isUnpaid(i.state) || !i.dueIso || !i.issuedIso || i.email !== "sent") return null;
+  // they say it is paid, so it is ours to look first
+  if (i.claim) return null;
   const day = reminderDays.findLast((d) => d <= daysBetween(i.dueIso ?? "", todayIso));
   if (day === undefined) return null;
   const dayIso = addDays(i.dueIso, day);

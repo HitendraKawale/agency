@@ -164,6 +164,8 @@ export const project = pgTable(
     icon: text().references(() => icon.hash),
     /** where the icon came from, as R9 says it: a domain ("lumenclinics.in"), or who uploaded it ("uploaded by Aryan") */
     iconSource: text(),
+    /** where the site can be seen, as its Site page links to it; https */
+    siteUrl: text(),
   },
   (t) => [index("project_client").on(t.clientId), index("project_referrer").on(t.referrerId)],
 );
@@ -263,6 +265,12 @@ export const message = pgTable(
     anchor: text(),
     body: text().notNull(),
     at: at("at").notNull().defaultNow(),
+    /** the client's message this one of ours answers; null answers everything they wrote before it (lib/projects/desk-load.ts) */
+    answers: bigint({ mode: "number" }).references((): AnyPgColumn => message.id),
+    /** the client says something is broken, which the Site page lists until we say it is mended */
+    broken: boolean().notNull().default(false),
+    fixedAt: at("fixed_at"),
+    fixedBy: text().references(() => crew.id),
   },
   (t) => [
     index("message_project_at").on(t.projectId, t.at),
@@ -750,13 +758,127 @@ export const change = pgTable(
     answer: text({ enum: ["accepted", "declined"] }),
     answeredAt: at("answered_at"),
     answeredBy: text(),
+    /** we built it and they can try it: their yes is what sets `done_at`, and sending it back clears this */
+    readyAt: at("ready_at"),
+    readyBy: text().references(() => crew.id),
     doneAt: at("done_at"),
+    /** whoever of the client's said it is right; null when we marked it done */
+    doneBy: text(),
     withdrawnAt: at("withdrawn_at"),
   },
   (t) => [index("change_project").on(t.projectId), check("change_answer_whole", sql`num_nonnulls(${t.answer}, ${t.answeredAt}, ${t.answeredBy}) in (0, 3)`), check("change_price", sql`${t.pricePaise} >= 0`)],
 );
 
 /* ---- After launch (lib/handover, lib/costs) ---- */
+
+/* ---- A project's own pages (lib/projects/desk-load.ts, desk-write.ts) ---- */
+
+/** Who works on a project besides its owner, who leads it. */
+export const projectCrew = pgTable(
+  "project_crew",
+  {
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    crewId: text()
+      .notNull()
+      .references(() => crew.id),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.projectId, t.crewId] })],
+);
+
+/** A stretch of days someone in the crew has on a project. What the client owes us is the signed proposal's `needs`. */
+export const task = pgTable(
+  "task",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    crewId: text()
+      .notNull()
+      .references(() => crew.id),
+    title: text().notNull(),
+    startOn: date({ mode: "string" }).notNull(),
+    endOn: date({ mode: "string" }).notNull(),
+    createdBy: text()
+      .notNull()
+      .references(() => crew.id),
+    createdAt: at("created_at").notNull().defaultNow(),
+    /** taken off the calendar; kept, so it can be put back */
+    removedAt: at("removed_at"),
+  },
+  (t) => [index("task_project").on(t.projectId), check("task_days", sql`${t.endOn} >= ${t.startOn}`)],
+);
+
+/**
+ * A photo, a voice note or a file sent with a message, or with something the client owed us. It is uploaded on its own first,
+ * with neither, and one that is never sent is deleted a day later (lib/projects/files.ts).
+ */
+export const attachment = pgTable(
+  "attachment",
+  {
+    /** unguessable, since it is in the file's address */
+    id: text().primaryKey(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    messageId: bigint({ mode: "number" }).references(() => message.id),
+    needId: text(),
+    name: text().notNull(),
+    kind: text({ enum: ["image", "pdf", "voice", "file"] }).notNull(),
+    type: text().notNull(),
+    bytes: bytea().notNull(),
+    /** a voice note's length, and its shape as 0 to 1 */
+    seconds: integer(),
+    peaks: jsonb().$type<number[]>(),
+    /** who sent it: one of the crew, or someone of the client's by the name they went by */
+    crewId: text().references(() => crew.id),
+    clientName: text(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [index("attachment_project").on(t.projectId), index("attachment_message").on(t.messageId), check("attachment_one_author", sql`(${t.crewId} is null) <> (${t.clientName} is null)`)],
+);
+
+/** An emoji on a line of the history. Undoing what the line says takes them with it. */
+export const reaction = pgTable(
+  "reaction",
+  {
+    activityId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => activity.id, { onDelete: "cascade" }),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    emoji: text().notNull(),
+    /** a crew id, or someone of the client's as `client:` and their name */
+    who: text().notNull(),
+    at: at("at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.activityId, t.emoji, t.who] }), index("reaction_project").on(t.projectId)],
+);
+
+/** The client says they paid an invoice. Only a `payment` counts; this stops our reminders until we have looked. */
+export const paymentClaim = pgTable(
+  "payment_claim",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    invoiceId: bigint({ mode: "number" })
+      .notNull()
+      .references(() => invoice.id),
+    reference: text().notNull().default(""),
+    clientName: text().notNull(),
+    at: at("at").notNull().defaultNow(),
+    /** we looked and it isn't here yet */
+    checkedAt: at("checked_at"),
+    checkedBy: text().references(() => crew.id),
+  },
+  (t) => [index("payment_claim_project").on(t.projectId), index("payment_claim_invoice").on(t.invoiceId)],
+);
 
 /** A line of what a client pays each month once they are live: hosting, a database, domains. */
 export const costLine = pgTable(

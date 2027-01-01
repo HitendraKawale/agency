@@ -4,6 +4,7 @@
 import type { GlyphState } from "@/components/platform/status-glyph";
 import type { SignedLine } from "@/lib/changes/change";
 import { daysBetween, istDate } from "./format";
+import type { Piece } from "./desk";
 import type { Crew } from "./pipeline";
 
 export type Person = { name: string; initials: string };
@@ -19,6 +20,8 @@ export type ThreadEntry =
       crew: boolean;
       atIso: string;
       body: string;
+      /** photos, voice notes and files that came with it */
+      pieces?: Piece[];
       /** the chip a message is anchored to: a phase, a milestone, an invoice */
       anchor?: string;
       /**

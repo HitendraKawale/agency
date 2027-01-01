@@ -4,7 +4,7 @@ import { ProposalDocument } from "@/lib/platform/pdf/proposal-document";
 import { pdfAsk, pdfName } from "@/lib/proposals/content";
 import { proposalPdf } from "@/lib/proposals/pdf";
 import { contractPdf } from "@/lib/server/contract-pdf";
-import { clientDesk } from "@/lib/server/desk";
+import { fixtureDesk } from "@/lib/server/desk";
 import { openProject } from "@/lib/server/portal";
 
 // A sent proposal as a PDF: /c/<project>/proposal/pdf is the version they signed or else the newest, and ?version=2
@@ -12,7 +12,7 @@ import { openProject } from "@/lib/server/portal";
 // checks here who is asking: a client gets their own shared project only, the crew any.
 export async function GET(request: Request, { params }: { params: Promise<{ project: string }> }) {
   const { project: id } = await params;
-  const desk = clientDesk(id);
+  const desk = fixtureDesk(id);
   if (desk) return contractPdf(desk.record, desk.row, new URL(request.url).searchParams);
   const { project } = await openProject(id, "/proposal");
   const query = new URL(request.url).searchParams;

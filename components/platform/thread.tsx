@@ -18,6 +18,7 @@ export function Message({
   anchor,
   verdict,
   action,
+  children,
 }: {
   state: "sent" | "sending" | "failed" | "fix" | "priced" | "note";
   initials: string;
@@ -27,6 +28,8 @@ export function Message({
   anchor?: string;
   verdict?: string;
   action?: ReactNode;
+  /** what came with it: photos, files, a voice note */
+  children?: ReactNode;
 }) {
   return (
     <article className="msg" data-pf="Message" data-state={state}>
@@ -36,7 +39,8 @@ export function Message({
         <span className="mw">{when}</span>
         <span className="manc">{anchor && <Chip label={anchor} />}</span>
       </div>
-      <p className="mb">{body}</p>
+      {body && <p className="mb">{body}</p>}
+      {children}
       {verdict && (
         <p className="mv">
           {verdict}
