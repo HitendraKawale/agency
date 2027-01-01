@@ -261,6 +261,7 @@ export const home = {
     links: [
       { label: "About", href: "#" },
       { label: "Manifesto", href: "#" },
+      { label: "Brand", href: "/brand" },
       { label: "Terms", href: "#" },
       { label: "Privacy", href: "#" },
       { label: "MACHINE", href: "/ai/home" },
