@@ -16,6 +16,8 @@ export type Row = readonly [Piece] | readonly [Piece, Piece] | readonly [Piece, 
 export type Library = {
   id: string;
   name: string;
+  /** its public repository */
+  github?: string;
   /** the film under the page title */
   lead?: Film;
   marks: readonly Mark[];
@@ -33,7 +35,7 @@ const film = (file: string, name: string, aspect: string, more: Pick<Film, "web"
   kind: "film", name, aspect, src: `/brand/film/${file}.mp4`, poster: `/brand/film/${file}.webp`, ...more,
 });
 const art = (file: string, name: string, aspect: string, alt: string): Art => ({ kind: "art", name, src: `/brand/art/${file}.webp`, aspect, alt });
-/** A piece of art that moves: recorded from its live frame on Doop, a six second loop, with the still beside it. */
+/** A piece of art that moves: a loop recorded from its live page, with the still beside it. */
 const live = (file: string, name: string, aspect: string): Film => ({ ...film(file, name, aspect), image: `/brand/art/${file}.webp` });
 
 // Blank Translation: BI beside two speech blocks (Doop, page "Blank Translation")
@@ -128,21 +130,16 @@ export const libraries: readonly Library[] = [
   {
     id: "blank-translation",
     name: "Blank Translation",
+    github: "https://github.com/kiritocode1/blank-translation",
     marks: [
       mark("logo", "Logo", { width: 586, height: 240, path: `${BI.path.replaceAll("M242 0H282L304 22V218L282 240H242Z", "M240 0H280L302 22V218L280 240H240Z")} ${speechAt324}` }),
       mark("icon", "Icon", { width: 262, height: 240, path: speech }),
     ],
-    sections: [
-      {
-        rows: [
-          [art("translation-preview", "Link preview", "2 / 1", "Blank Translation: translate your React app with your own model")],
-          [
-            art("translation-banner", "Banner, black", "16 / 5", "The Blank Translation banner on black, with heat through the wordmark"),
-            art("translation-banner-sand", "Banner, sandpaper", "16 / 5", "The Blank Translation banner on sandpaper, with heat through the wordmark"),
-          ],
-        ],
-      },
+    motion: [
+      [live("translation-preview", "Link preview", "2 / 1")],
+      [film("translation-logo", "Logo in heat, black", "16 / 9"), film("translation-logo-sand", "Logo in heat, sandpaper", "16 / 9")],
     ],
+    sections: [],
   },
 ];
 

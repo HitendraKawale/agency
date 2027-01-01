@@ -245,6 +245,7 @@ const brandDoc: Doc = {
             kind: "list",
             lines: [
               [{ text: "Everything in one zip", href: zipOf(l.id) }],
+              ...(l.github ? [[{ text: "Source on GitHub", href: l.github }]] : []),
               ...l.marks.flatMap((m) =>
                 inks.map((ink): Line => [`${m.name}, ${ink.label}: `, { text: "SVG", href: markFile(l.id, m, ink.id, "svg") }, " ", { text: "PNG", href: markFile(l.id, m, ink.id, "png") }]),
               ),

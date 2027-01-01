@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CopyPill, DownloadIcon, DownloadPill, SavePngPill } from "@/components/brand/actions";
+import { CopyPill, DownloadIcon, DownloadPill, GitHubIcon, SavePngPill } from "@/components/brand/actions";
 import { Colours } from "@/components/brand/colours";
 import { FilmPlayer } from "@/components/brand/film-player";
 import { IdCards } from "@/components/brand/id-cards";
@@ -106,15 +106,20 @@ function LibrarySection({ library }: { library: Library }) {
         <h2 id={`${library.id}-title`} className="text-[76px] leading-[68px] font-semibold tracking-[-0.04em] text-ink-2 max-lg:text-[40px] max-lg:leading-[38px]">
           {library.name}
         </h2>
-        <Button
-          href={zipOf(library.id)}
-          download
-          prefetch={false}
-          variant="primary"
-          className="group/take shrink-0"
-          aria-label={`Download the ${library.name} files as a zip`}
-          label={<span className="flex items-center gap-2"><DownloadIcon />Download</span>}
-        />
+        <div className="flex shrink-0 gap-2 max-sm:flex-col max-sm:items-stretch">
+          {library.github && (
+            <Button href={library.github} prefetch={false} aria-label={`${library.name} on GitHub`} label={<span className="flex items-center gap-2"><GitHubIcon />GitHub</span>} />
+          )}
+          <Button
+            href={zipOf(library.id)}
+            download
+            prefetch={false}
+            variant="primary"
+            className="group/take shrink-0"
+            aria-label={`Download the ${library.name} files as a zip`}
+            label={<span className="flex items-center gap-2"><DownloadIcon />Download</span>}
+          />
+        </div>
       </div>
       <div className="grid grid-cols-1 gap-12">{library.marks.map((m) => <MarkPair key={m.file} library={library.id} mark={m} />)}</div>
       {library.motion && (
