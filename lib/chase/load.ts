@@ -1,9 +1,10 @@
 // The projects whose client has the next move, with how long they have had it and what comes next. The tick, the emails, the
 // nudge and the Pipeline all read this, so they can't disagree about which projects count.
-import { and, eq, exists, inArray, isNotNull, isNull, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, exists, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { readOn } from "@/lib/automations";
+import { kept } from "@/lib/projects/kept";
 import type { Database } from "@/lib/db/db";
-import { audit, client, outbox, project, proposalVersion, request } from "@/lib/db/schema";
+import { audit, client, outbox, project, proposalVersion } from "@/lib/db/schema";
 import { daysBetween, istDate } from "@/lib/platform/format";
 import { nextStep, type Quiet } from "./clock";
 import { PAUSED } from "./wake";
@@ -32,7 +33,7 @@ export async function readQuiet(db: Reader, todayIso: string, ids?: string[]): P
         isNull(project.closedAt),
         isNotNull(client.contactEmail),
         or(isNotNull(project.sharedAt), exists(db.select({ id: proposalVersion.id }).from(proposalVersion).where(eq(proposalVersion.projectId, project.id)))),
-        notInArray(project.id, db.select({ id: request.projectId }).from(request).where(isNotNull(request.spamAt))),
+        kept(db),
         ids && inArray(project.id, ids),
       ),
     );

@@ -3,8 +3,9 @@
 // paused if paused, otherwise from the proposal: accepted once signed, sent once a version is out, in revision
 // once the client asks for changes to the version they have, and Request before any of that. A signed project is Active
 // from the day the crew started the work.
-import { and, asc, desc, eq, inArray, isNotNull, isNull, max, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import { Effect } from "effect";
+import { deleted, kept } from "@/lib/projects/kept";
 import { quietFlag } from "@/lib/chase/clock";
 import { readQuiet } from "@/lib/chase/load";
 import { readHandedOver } from "@/lib/handover/load";
@@ -15,7 +16,7 @@ import { readWork } from "@/lib/work/load";
 import { workOnRow } from "@/lib/work/plan";
 import { Db } from "./db";
 import { iconPath } from "@/lib/icons/store";
-import { activity, authSession, authUser, client, crew, project, projectPerson, request } from "./schema";
+import { activity, authSession, authUser, client, crew, project, projectPerson } from "./schema";
 
 type ProjectRow = typeof project.$inferSelect;
 
@@ -40,8 +41,8 @@ function proposalOf(facts: ProposalFacts | undefined): PipelineRow["proposal"] {
   return { label: `${number}, version ${sent.version}`, validUntilIso: sent.untilIso };
 }
 
-/** Every project but the spam ones, and the crew, with `todayIso` as the Pipeline's today. */
-export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: string) {
+/** Every project but the spam and deleted ones, or only the deleted ones, and the crew, with `todayIso` as the Pipeline's today. */
+export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: string, which: "kept" | "deleted" = "kept") {
   const { use } = yield* Db;
   return yield* use(async (db): Promise<PipelineData> => {
     const [projects, clients, people, signIns] = await Promise.all([
@@ -49,7 +50,7 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
       db
         .select()
         .from(project)
-        .where(notInArray(project.id, db.select({ id: request.projectId }).from(request).where(isNotNull(request.spamAt))))
+        .where(which === "deleted" ? deleted(db) : kept(db))
         .orderBy(desc(project.createdAt)),
       db.select().from(client),
       db.select().from(crew).where(isNull(crew.removedAt)).orderBy(asc(crew.name)),
@@ -115,6 +116,7 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         people: added.filter((a) => a.projectId === p.id).map(({ name, email }) => ({ name, email })),
         activity: mine.slice(0, 20).map((a) => ({ id: a.id, initials: a.initials, text: a.text, whenIso: istDate(a.at), quote: a.quote ?? undefined })),
         rev: p.rev,
+        deletedIso: p.deletedAt ? istDate(p.deletedAt) : undefined,
         sharedIso: p.sharedAt ? istDate(p.sharedAt) : null,
         clientShared: sharedClients.has(p.clientId),
         clientSignedInIso: signedIn ? istDate(signedIn) : null,

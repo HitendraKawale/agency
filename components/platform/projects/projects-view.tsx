@@ -3,6 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState } from "react";
+import { eraseProjectsAction } from "@/app/(platform)/admin/projects/actions";
+import { useMay } from "@/components/platform/access";
+import { Button } from "@/components/platform/button";
+import { FormDialog } from "@/components/platform/form-dialog";
+import { IconPicker } from "@/components/platform/icon-picker";
+import { toast } from "@/components/platform/toast";
+import { companyDomain } from "@/content/contact";
 import { Avatar, Kbd, ProjectIcon } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { useKey } from "@/components/platform/use-key";
@@ -18,21 +25,32 @@ import { usePick } from "./project-shell";
 import { StatusMenu } from "./status-menu";
 
 /** Every project: search, whose move it is, and one row each that says what it is, what last happened and where it stands. */
-export function ProjectsView({ data, invoices, view }: { data: PipelineData; invoices: InvoiceRecord[]; view: ViewId }) {
+export function ProjectsView({ data, deleted, invoices, view }: { data: PipelineData; /** what the crew deleted, out of every other list */ deleted: PipelineRow[]; invoices: InvoiceRecord[]; view: ViewId | "deleted" }) {
   const { crew, todayIso, live } = data;
   const [picked, setPicked] = useState<ReadonlyMap<string, PipelineRow>>(new Map());
-  const pick = usePick(todayIso, live, data.rows, (row) => setPicked((m) => new Map(m).set(row.id, row)));
+  const pick = usePick(todayIso, live, [...data.rows, ...deleted], (row) => setPicked((m) => new Map(m).set(row.id, row)));
   const [find, setFind] = useState("");
   const [at, setAt] = useState(-1);
   const box = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const router = useRouter();
 
-  const all = useMemo(() => data.rows.map((r) => (picked.get(r.id)?.rev === r.rev ? (picked.get(r.id) ?? r) : r)).sort((a, b) => b.activityIso.localeCompare(a.activityIso)), [data.rows, picked]);
+  const mayEdit = useMay("projects");
+  const mayErase = useMay("people");
+  const [erasing, setErasing] = useState<readonly PipelineRow[] | null>(null);
+  const [erased, setErased] = useState<ReadonlySet<string>>(new Set());
+  const every = useMemo(() => [...data.rows, ...deleted].map((r) => (picked.get(r.id)?.rev === r.rev ? (picked.get(r.id) ?? r) : r)).filter((r) => !erased.has(r.id)).sort((a, b) => b.activityIso.localeCompare(a.activityIso)), [data.rows, deleted, picked, erased]);
+  const all = every.filter((r) => !r.deletedIso);
+  const bin = every.filter((r) => r.deletedIso);
   const words = find.trim().toLowerCase();
-  const rows = all.filter((r) => inView(r, view) && (!words || [r.name, r.contact.name, rowLine(r)].some((t) => t.toLowerCase().includes(words))));
-  const ours = all.filter((r) => r.ball === "us" && r.step !== "closed" && r.step !== "paused").sort((a, b) => a.dueIso.localeCompare(b.dueIso));
+  const found = (view === "deleted" ? bin : all).filter((r) => !words || [r.name, r.contact.name, rowLine(r)].some((t) => t.toLowerCase().includes(words)));
+  // a closed project is nobody's move, and a paused one waits on neither side
   const current = all.filter((r) => isOpen(r.step));
+  const closed = view === "all" ? found.filter((r) => r.step === "closed") : [];
+  const [showClosed, setShowClosed] = useState(false);
+  const unfolded = showClosed || words !== "";
+  const rows = [...found.filter((r) => (view === "deleted" ? true : view === "all" ? r.step !== "closed" : isOpen(r.step) && inView(r, view))), ...(unfolded ? closed : [])];
+  const ours = all.filter((r) => r.ball === "us" && r.step !== "closed" && r.step !== "paused").sort((a, b) => a.dueIso.localeCompare(b.dueIso));
   const unpaid = invoices.filter((i) => isUnpaid(i.state));
 
   const go = (to: number) => {
@@ -40,7 +58,7 @@ export function ProjectsView({ data, invoices, view }: { data: PipelineData; inv
     setAt(i);
     list.current?.children[i]?.scrollIntoView({ block: "nearest" });
   };
-  const open = (r: PipelineRow | undefined) => r && router.push(sectionHref(r.id, "overview"));
+  const open = (r: PipelineRow | undefined) => r && !r.deletedIso && router.push(sectionHref(r.id, "overview"));
   useKey("slash", (e) => {
     e.preventDefault();
     box.current?.focus();
@@ -56,13 +74,13 @@ export function ProjectsView({ data, invoices, view }: { data: PipelineData; inv
     <section className="pf-page" data-noir aria-label="Projects">
       <header className="pf-head">
         <h1>Projects</h1>
-        <LinkTabs label="Views" active={view} tabs={views.map((v) => ({ id: v.id, label: v.label, href: v.id === "all" ? "/admin/projects" : `/admin/projects?view=${v.id}` }))} />
+        <LinkTabs label="Views" active={view} tabs={[...views.map((v) => ({ id: v.id as string, label: v.label as string, href: v.id === "all" ? "/admin/projects" : `/admin/projects?view=${v.id}` })), ...(bin.length || view === "deleted" ? [{ id: "deleted", label: bin.length ? `Deleted ${bin.length}` : "Deleted", href: "/admin/projects?view=deleted" }] : [])]} />
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="mx-auto grid max-w-[1240px] gap-2.5 px-6 pb-20 pt-3 max-md:px-4">
-          <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
+          {view !== "deleted" && current.length + unpaid.length > 0 && <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
             <Panel title="Needs us" note={ours.length || undefined} className="col-span-2">
-              {ours.length === 0 && <None>Nothing. Every project is with its client.</None>}
+              {ours.length === 0 && <None>{current.length ? "Nothing. Every open project is with its client." : "Nothing is open."}</None>}
               <ul className="-mx-2 -mb-2 grid sm:grid-cols-2 sm:gap-x-4">
                 {ours.slice(0, 6).map((r) => (
                   <li key={r.id}>
@@ -91,7 +109,7 @@ export function ProjectsView({ data, invoices, view }: { data: PipelineData; inv
                 </ul>
               </Panel>
             )}
-            <Panel title="Open" note={current.length} className="max-lg:last:odd:col-span-2">
+            <Panel title="Open" note={current.length} className={cn("max-lg:last:odd:col-span-2", !unpaid.length && "lg:col-span-2")}>
               <ul className="mt-auto flex flex-wrap gap-1.5" aria-hidden>
                 {current.map((r) => (
                   <li key={r.id}>
@@ -100,7 +118,7 @@ export function ProjectsView({ data, invoices, view }: { data: PipelineData; inv
                 ))}
               </ul>
             </Panel>
-          </div>
+          </div>}
 
           <label className="flex h-10 items-center gap-2.5 rounded-xl bg-overlay px-3.5 text-faint transition-colors duration-150 focus-within:bg-raised">
             <svg viewBox="0 0 24 24" className="size-4 shrink-0 fill-none stroke-current stroke-2" aria-hidden>
@@ -133,22 +151,42 @@ export function ProjectsView({ data, invoices, view }: { data: PipelineData; inv
           </label>
 
           <div className="min-w-0 rounded-2xl bg-overlay p-1.5">
-            {rows.length === 0 && <p className="px-3 py-10 text-center text-[13px] text-faint">{words ? `Nothing matches "${find.trim()}".` : "No projects here."}</p>}
+            {rows.length === 0 && <p className="px-3 py-10 text-center text-[13px] text-faint">{words ? `Nothing matches "${find.trim()}".` : view === "deleted" ? "Nothing is deleted." : view === "needs-us" ? "Nothing needs us." : view === "waiting" ? "Nothing is waiting on a client." : "No open projects."}</p>}
             <ul ref={list}>
               {rows.map((r, i) => {
                 const owner = crew.find((c) => c.id === r.ownerId);
                 const last = r.activity[0];
                 return (
                   <li key={r.id} onPointerMove={() => at !== i && at >= 0 && setAt(-1)} className={cn("group relative grid grid-cols-[28px_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-xl px-3 py-3 transition-colors duration-150 hover:bg-raised hover:duration-0", i === at && "bg-raised")}>
-                    <ProjectIcon src={r.favicon} size="lg" />
+                    <span className="relative z-[1] flex">
+                      {r.deletedIso ? <ProjectIcon src={r.favicon} size="lg" /> : <IconPicker key={r.favicon} projectId={r.id} name={r.name} src={r.favicon} source={r.iconSource ?? null} domain={r.contact.email ? companyDomain(r.contact.email) : null} live={live} size="lg" onLocal={live ? undefined : (favicon) => setPicked((p) => new Map(p).set(r.id, { ...r, favicon }))} />}
+                    </span>
                     <span className="min-w-0">
-                      <Link href={sectionHref(r.id, "overview")} className="block truncate text-[14px] font-medium leading-5 text-ink after:absolute after:inset-0 after:rounded-lg">
-                        {r.name}
-                      </Link>
+                      {r.deletedIso ? (
+                        <span className="block truncate text-[14px] font-medium leading-5 text-ink-1">{r.name}</span>
+                      ) : (
+                        <Link href={sectionHref(r.id, "overview")} className="block truncate text-[14px] font-medium leading-5 text-ink after:absolute after:inset-0 after:rounded-lg">
+                          {r.name}
+                        </Link>
+                      )}
                       <span className="block truncate text-[13px] leading-5 text-faint">{rowLine(r)}</span>
                     </span>
-                    <span className="relative z-[1]">
-                      <StatusMenu row={r} onPick={(d) => pick(r, d)} quiet />
+                    <span className="relative z-[1] flex items-center gap-2">
+                      {r.deletedIso ? (
+                        <>
+                          {mayEdit && <Button onClick={() => pick(r, { kind: "edit", change: { kind: "restore" } })}>Restore</Button>}
+                          {mayErase && <Button tone="ghost" onClick={() => setErasing([r])}>Erase</Button>}
+                        </>
+                      ) : (
+                        <>
+                          {r.step === "closed" && mayEdit && (
+                            <span className="transition-opacity duration-150 focus-within:opacity-100 group-hover:opacity-100 md:opacity-0">
+                              <Button tone="ghost" aria-label={`Delete ${r.name}`} onClick={() => pick(r, { kind: "edit", change: { kind: "delete" } })}>Delete</Button>
+                            </span>
+                          )}
+                          <StatusMenu row={r} onPick={(d) => pick(r, d)} quiet />
+                        </>
+                      )}
                     </span>
                     {last && (
                       <span className="col-start-2 col-end-4 flex min-w-0 items-center gap-2 text-[13px] text-ink-2">
@@ -166,9 +204,54 @@ export function ProjectsView({ data, invoices, view }: { data: PipelineData; inv
                 );
               })}
             </ul>
+            {view === "deleted" && bin.length > 1 && mayErase && !words && (
+              <button type="button" onClick={() => setErasing(bin)} className="flex h-10 w-full items-center rounded-xl px-3 text-left text-[13px] text-faint transition-colors duration-150 hover:bg-raised hover:text-ink hover:duration-0">
+                Erase all {bin.length} for good
+              </button>
+            )}
+            {closed.length > 0 && !words && (
+              <button type="button" aria-expanded={showClosed} onClick={() => setShowClosed(!showClosed)} className="flex h-10 w-full items-center gap-2 rounded-xl px-3 text-left text-[13px] text-faint transition-colors duration-150 hover:bg-raised hover:text-ink hover:duration-0">
+                {showClosed ? "Hide closed" : `Show ${closed.length} closed`}
+              </button>
+            )}
           </div>
         </div>
       </div>
+      <Erase
+        rows={erasing}
+        live={live}
+        onClose={() => setErasing(null)}
+        onErased={(ids, why) => {
+          if (!live) setErased((was) => new Set([...was, ...ids]));
+          toast(why ? `${ids.length} erased. One stayed: ${why}` : ids.length === 1 ? "Erased" : `${ids.length} erased`);
+        }}
+      />
     </section>
+  );
+}
+
+/** The one thing here that can't be undone, so it says what goes and asks. */
+function Erase({ rows, live, onClose, onErased }: { rows: readonly PipelineRow[] | null; live: boolean; onClose: () => void; onErased: (ids: string[], why: string | null) => void }) {
+  const [shown, setShown] = useState(rows);
+  if (rows && rows !== shown) setShown(rows);
+  const [error, setError] = useState<string | null>(null);
+  const list = shown ?? [];
+  return (
+    <FormDialog
+      title={list.length === 1 ? `Erase ${list[0]!.name} for good?` : `Erase ${list.length} projects for good?`}
+      open={rows !== null}
+      onOpenChange={(o) => !o && onClose()}
+      submit={list.length === 1 ? "Erase it" : `Erase all ${list.length}`}
+      error={error}
+      onError={setError}
+      foot="This can't be undone."
+      onSubmit={async () => (live ? eraseProjectsAction(list.map((r) => r.id)) : { ok: true as const, erased: list.map((r) => r.id), why: null })}
+      onSaved={(r) => onErased(r.erased, r.why)}
+    >
+      <div className="col-span-full text-[13px] leading-5 text-ink-2">
+        {list.length > 1 && <p className="mb-3 max-h-40 overflow-y-auto font-medium text-ink">{list.map((r) => r.name).join(", ")}</p>}
+        <p className="text-pretty">{list.length === 1 ? "Its" : "Their"} requests, messages, notes, proposals, signatures and draft invoices go too, and a client we have nothing else with. Issued invoices can&apos;t be erased.</p>
+      </div>
+    </FormDialog>
   );
 }

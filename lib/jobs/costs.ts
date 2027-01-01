@@ -1,13 +1,14 @@
 // Monthly costs, on the 1st at 09:00 in India while an admin has that on: one email for each project that was live by the end of
 // the month before and has lines, to whoever its invoices go to. A closed project still gets one, because what we built keeps
 // running after the work ends; ending its lines is what stops it.
-import { and, eq, exists, gt, isNotNull, isNull, lt, lte, notExists, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, exists, gt, isNull, lt, lte, notExists, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
+import { kept } from "@/lib/projects/kept";
 import { authOrigins } from "@/lib/auth/auth";
 import { isOn, readOn } from "@/lib/automations";
 import { readCosts } from "@/lib/costs/load";
 import { Db } from "@/lib/db/db";
-import { acceptance, audit, billing, client, costLine, outbox, project, proposalVersion, request } from "@/lib/db/schema";
+import { acceptance, audit, billing, client, costLine, outbox, project, proposalVersion } from "@/lib/db/schema";
 import { istDate } from "@/lib/platform/format";
 import { mailIconUrl } from "@/lib/icons/store";
 import CostsEmail, { costsSubject } from "./emails/costs";
@@ -48,7 +49,7 @@ export const enqueueCosts = Effect.fn("enqueueCosts")(function* (now: Date) {
               .from(audit)
               .where(and(eq(audit.projectId, project.id), eq(audit.action, "live date"), gt(audit.at, slot), sql`coalesce(${audit.before}->>'launchedOn', '9999') >= ${`${month}-01`}`)),
           ),
-          notInArray(project.id, db.select({ id: request.projectId }).from(request).where(isNotNull(request.spamAt))),
+          kept(db),
         ),
       );
     for (const { id } of live) await enqueue(db, { kind: "costs", key: `costs:${id}:${month}`, payload: { projectId: id, month }, runAfter: now });

@@ -36,7 +36,7 @@ describe("dropOn", () => {
         if (drop?.kind !== "edit") continue;
         assert.equal(applyToRow(row, drop.change, data.todayIso).step, to, `${from} to ${to}`);
         const at = new Date(0);
-        const state = { ownerId: null, ball: "us", pausedAt: from === "paused" ? at : null, closedAt: from === "closed" ? at : null, sharedAt: null, heldAt: null } as const;
+        const state = { ownerId: null, ball: "us", pausedAt: from === "paused" ? at : null, closedAt: from === "closed" ? at : null, sharedAt: null, heldAt: null, deletedAt: null } as const;
         assert.ok(nextState(state, drop.change, at), `${from} to ${to}`);
       }
   });

@@ -56,6 +56,8 @@ export type PipelineRow = {
   phase?: string;
   /** who has the next move: drives the "Needs us" and "Waiting on client" views */
   ball: "us" | "client";
+  /** the day the crew deleted it; only the Deleted filter has such a row */
+  deletedIso?: string;
   /** the day it was handed over (lib/handover); closing it then makes it Done */
   handedIso?: string;
   /** a state worth a chip, always shown with its word */

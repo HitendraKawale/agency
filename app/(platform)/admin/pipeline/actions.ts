@@ -7,12 +7,14 @@ import { Effect, Schema } from "effect";
 import { revalidatePath } from "next/cache";
 import { allowed } from "@/lib/auth/server";
 import { mayMoveSignIn } from "@/lib/crew/access";
-import { ProjectChange } from "@/lib/projects/change";
+import { CLOSE_FIRST, ProjectChange, RESTORE_FIRST } from "@/lib/projects/change";
 import { Contact, editContact } from "@/lib/projects/contact";
-import { editProject } from "@/lib/projects/edit";
+import { editProject, ISSUED } from "@/lib/projects/edit";
 import { addRequest, NewRequest } from "@/lib/requests/add";
 import { hasDatabase, run } from "@/lib/server/runtime";
-import { NOT_YOURS, notSaved, saved, type Saved } from "@/lib/server/saved";
+import { FAILED, NOT_YOURS, notSaved, saved, type Saved } from "@/lib/server/saved";
+
+const TELL = [ISSUED, CLOSE_FIRST, RESTORE_FIRST];
 
 const Edit = Schema.Struct({ projectId: Schema.String, rev: Schema.Number, change: ProjectChange });
 
@@ -23,7 +25,8 @@ export async function editProjectAction(input: unknown): Promise<Saved<{ rev: nu
   const { kind } = decoded.value.change;
   const by = await allowed(kind === "share" || kind === "unshare" ? "clients" : "projects");
   if (!by) return notSaved(NOT_YOURS);
-  const result = await run(saved(editProject({ ...decoded.value, by })));
+  // the reasons a person can do something about are said as they are
+  const result = await run(saved(editProject({ ...decoded.value, by }), { refused: (why) => (TELL.includes(why) ? why : FAILED) }));
   // the new rows, activity and revs come back with this answer, on every page that shows them
   revalidatePath("/admin", "layout");
   return result;

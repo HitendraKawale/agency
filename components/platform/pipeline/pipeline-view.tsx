@@ -61,6 +61,10 @@ function said(change: ProjectChange, crew: PipelineData["crew"]): string {
       return "Clock stopped";
     case "release":
       return "Clock running";
+    case "delete":
+      return "Deleted";
+    case "restore":
+      return "Restored";
   }
 }
 
@@ -69,6 +73,7 @@ function undoOf(row: PipelineRow, change: ProjectChange): ProjectChange | null {
   if (change.kind === "owner") return row.ownerId === change.ownerId ? null : { kind: "owner", ownerId: row.ownerId };
   if (change.kind === "ball") return row.ball === change.ball ? null : { kind: "ball", ball: row.ball };
   if (change.kind === "pause" || change.kind === "close") return row.step === "paused" || row.step === "closed" ? null : { kind: "reopen" };
+  if (change.kind === "delete") return { kind: "restore" };
   if (change.kind === "hold") return row.held ? null : { kind: "release" };
   return null;
 }

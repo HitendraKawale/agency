@@ -24,6 +24,14 @@ export async function pipelineData(today?: string): Promise<PipelineData> {
   return may(me, "money") ? data : unpriced(data);
 }
 
+/** The projects the crew deleted, for the Projects page. The fixtures have none. */
+export async function deletedProjects(): Promise<PipelineData["rows"]> {
+  const me = await requireCrew();
+  if (!hasDatabase()) return [];
+  const data = await run(loadPipeline(istDate(new Date()), "deleted"));
+  return (may(me, "money") ? data : unpriced(data)).rows;
+}
+
 async function read(today?: string): Promise<PipelineData> {
   const pinned = pinnedDay(today);
   if (pinned) return pipelineFixture(pinned);

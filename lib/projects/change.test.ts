@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { activityText, applyToRow, nextState, stepActions, type ProjectState } from "./change";
+import { activityText, applyToRow, changeRefused, nextState, stepActions, type ProjectState } from "./change";
 import { pipelineFixture } from "../platform/fixtures/pipeline";
 
 const now = new Date("2026-12-06T10:00:00Z");
-const open: ProjectState = { ownerId: null, ball: "us", pausedAt: null, closedAt: null, sharedAt: null, heldAt: null };
+const open: ProjectState = { ownerId: null, ball: "us", pausedAt: null, closedAt: null, sharedAt: null, heldAt: null, deletedAt: null };
 const hitendra = { id: "hitendra", name: "Hitendra" };
 
 describe("project changes", () => {
@@ -24,6 +24,20 @@ describe("project changes", () => {
     assert.deepEqual(stepActions("request"), ["pause", "close"]);
     assert.deepEqual(stepActions("paused"), ["reopen", "close"]);
     assert.deepEqual(stepActions("closed"), ["reopen"]);
+  });
+
+  test("only a closed project can be deleted, and a deleted one can only come back", () => {
+    const closed = { ...open, closedAt: now };
+    assert.equal(changeRefused(open, { kind: "delete" }), "Close it before you delete it.");
+    assert.equal(changeRefused(closed, { kind: "delete" }), null);
+    // it leaves its client too, and comes back closed and unshared
+    const gone = nextState({ ...closed, sharedAt: now }, { kind: "delete" }, now)!;
+    assert.deepEqual(gone, { ...closed, deletedAt: now });
+    assert.equal(changeRefused(gone, { kind: "reopen" }), "It's deleted. Restore it first.");
+    assert.equal(changeRefused(gone, { kind: "share" }), "It's deleted. Restore it first.");
+    assert.equal(changeRefused(gone, { kind: "restore" }), null);
+    assert.deepEqual(nextState(gone, { kind: "restore" }, now), closed);
+    assert.equal(nextState(closed, { kind: "restore" }, now), null);
   });
 
   test("activity lines read the way the crew talks", () => {

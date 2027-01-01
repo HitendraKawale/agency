@@ -1,10 +1,11 @@
 // Invoices out of Postgres, in the shape the pages read (./record.ts). The PDF's bytes are only read by `loadPdf`: every
 // other query leaves the column out, so a list never carries the files.
-import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, max, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, max, sql } from "drizzle-orm";
 import { Effect } from "effect";
+import { kept } from "@/lib/projects/kept";
 import { readAccepted } from "@/lib/changes/load";
 import { Db, type Database } from "@/lib/db/db";
-import { acceptance, billing, business, client, crew, invoice, outbox, payment, project, proposal, proposalVersion, request } from "@/lib/db/schema";
+import { acceptance, billing, business, client, crew, invoice, outbox, payment, project, proposal, proposalVersion } from "@/lib/db/schema";
 import { istDate } from "@/lib/platform/format";
 import { billables, type Agreed, type Billable } from "./billable";
 import { noBilling, noBusiness, type BillingDetails, type BusinessDetails } from "./details";
@@ -151,7 +152,7 @@ export async function readToBill(db: Reader, invoices: readonly InvoiceRecord[],
       .select({ id: project.id, name: project.name, summary: project.summary, clientId: client.id, clientName: client.name, contactEmail: client.contactEmail })
       .from(project)
       .innerJoin(client, eq(client.id, project.clientId))
-      .where(projectId === undefined ? notInArray(project.id, db.select({ id: request.projectId }).from(request).where(isNotNull(request.spamAt))) : eq(project.id, projectId))
+      .where(projectId === undefined ? kept(db) : eq(project.id, projectId))
       .orderBy(asc(client.name), desc(project.createdAt)),
     readAgreed(db, projectId),
   ]);

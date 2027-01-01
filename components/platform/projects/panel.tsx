@@ -8,7 +8,7 @@ export function Panel({ title, href, note, className, children }: { title: strin
   const name = (
     <>
       {title}
-      {note && <span className="font-normal text-faint">{note}</span>}
+      {note !== undefined && note !== null && note !== false && <span className="font-normal text-faint">{note}</span>}
     </>
   );
   return (

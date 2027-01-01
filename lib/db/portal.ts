@@ -128,7 +128,7 @@ export const loadPortalProject = Effect.fn("loadPortalProject")(function* (id: s
       .innerJoin(client, eq(client.id, project.clientId))
       .leftJoin(crew, and(eq(crew.id, project.ownerId), isNull(crew.removedAt)))
       .where(eq(project.id, id));
-    if (!row) return null;
+    if (!row || row.p.deletedAt) return null;
     const { p } = row;
     if (viewer.kind === "client" && !(p.sharedAt && (await personOn(db, p.id, viewer.email)))) return null;
     // the crew see what they have just done; the client only once it can't be taken back

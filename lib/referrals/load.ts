@@ -1,7 +1,8 @@
 // Referrers out of Postgres with what each has earned and had (./share.ts does the sums). `readLedgers` is what a payout is
 // checked against inside its transaction; `loadReferrals` adds what the page shows around it.
-import { and, asc, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
+import { kept } from "@/lib/projects/kept";
 import { Db, type Database } from "@/lib/db/db";
 import { audit, client, crew, invoice, outbox, outsideCost, payout, person as personTable, project, referralCut, referralInvite, referrer, referrerLink, request } from "@/lib/db/schema";
 import { iconPath } from "@/lib/icons/store";
@@ -25,7 +26,7 @@ export const readProjects = (db: Reader, clientId?: string) =>
     .select({ p: project, clientName: client.name })
     .from(project)
     .innerJoin(client, eq(client.id, project.clientId))
-    .where(and(clientId === undefined ? undefined : eq(project.clientId, clientId), notInArray(project.id, db.select({ id: request.projectId }).from(request).where(isNotNull(request.spamAt)))))
+    .where(and(clientId === undefined ? undefined : eq(project.clientId, clientId), kept(db)))
     .orderBy(asc(project.createdAt));
 
 async function readCosts(db: Reader, invoiceIds: number[]): Promise<Map<number, Cost[]>> {

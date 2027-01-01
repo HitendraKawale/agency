@@ -1,10 +1,11 @@
 // Every request that isn't spam and how far it got, for /admin/analytics (lib/analytics/numbers.ts does the counting).
 // Invoices come from lib/invoices/load.ts, so the money here is the money on Invoices.
-import { asc, desc, eq, isNotNull, notInArray } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { Effect } from "effect";
+import { kept } from "@/lib/projects/kept";
 import { readAccepted } from "@/lib/changes/load";
 import { Db } from "@/lib/db/db";
-import { acceptance, project, proposalVersion, request } from "@/lib/db/schema";
+import { acceptance, project, proposalVersion } from "@/lib/db/schema";
 import { istDate } from "@/lib/platform/format";
 import { planTotal } from "@/lib/proposals/content";
 import type { Deal } from "./numbers";
@@ -16,7 +17,7 @@ export const loadDeals = Effect.fn("loadDeals")(function* () {
       db
         .select({ id: project.id, source: project.sourceLabel, referrerId: project.referrerId, at: project.createdAt })
         .from(project)
-        .where(notInArray(project.id, db.select({ id: request.projectId }).from(request).where(isNotNull(request.spamAt))))
+        .where(kept(db))
         .orderBy(asc(project.createdAt)),
       db.selectDistinctOn([proposalVersion.projectId], { projectId: proposalVersion.projectId, at: proposalVersion.sentAt }).from(proposalVersion).orderBy(proposalVersion.projectId, asc(proposalVersion.version)),
       db.selectDistinctOn([proposalVersion.projectId], { projectId: proposalVersion.projectId, paise: proposalVersion.totalPaise }).from(proposalVersion).orderBy(proposalVersion.projectId, desc(proposalVersion.version)),

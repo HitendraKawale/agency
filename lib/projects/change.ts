@@ -2,6 +2,7 @@
 // transaction (lib/projects/edit.ts) and the Pipeline's instant update (useOptimistic) apply the same rule.
 // The step stays computed (lib/db/pipeline.ts): pause, close and reopen set the dates it is computed from.
 // Share opens the project to its client in /c (and lets their contact address sign in); unshare closes it again.
+// Delete takes a closed project out of every list and away from its client; restore puts it back, closed.
 // Hold stops the clock that pauses and closes a quiet project (lib/chase); release lets it go on from where it was.
 import { Schema } from "effect";
 import { firstName } from "@/lib/platform/format";
@@ -17,11 +18,13 @@ export const ProjectChange = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("unshare") }),
   Schema.Struct({ kind: Schema.Literal("hold") }),
   Schema.Struct({ kind: Schema.Literal("release") }),
+  Schema.Struct({ kind: Schema.Literal("delete") }),
+  Schema.Struct({ kind: Schema.Literal("restore") }),
 ]);
 export type ProjectChange = typeof ProjectChange.Type;
 
 /** The fields a change touches, as stored. */
-export type ProjectState = { ownerId: string | null; ball: "us" | "client"; pausedAt: Date | null; closedAt: Date | null; sharedAt: Date | null; heldAt: Date | null };
+export type ProjectState = { ownerId: string | null; ball: "us" | "client"; pausedAt: Date | null; closedAt: Date | null; sharedAt: Date | null; heldAt: Date | null; deletedAt: Date | null };
 
 /** The stored fields after `change`, or null when it changes nothing (already paused, same owner). */
 export function nextState(before: ProjectState, change: ProjectChange, now: Date): ProjectState | null {
@@ -44,7 +47,20 @@ export function nextState(before: ProjectState, change: ProjectChange, now: Date
       return before.heldAt ? null : { ...before, heldAt: now };
     case "release":
       return before.heldAt ? { ...before, heldAt: null } : null;
+    case "delete":
+      return before.deletedAt ? null : { ...before, deletedAt: now, sharedAt: null };
+    case "restore":
+      return before.deletedAt ? { ...before, deletedAt: null } : null;
   }
+}
+
+export const RESTORE_FIRST = "It's deleted. Restore it first.";
+export const CLOSE_FIRST = "Close it before you delete it.";
+/** Why a project can't take `change` at all, or null. A deleted one only comes back; only a closed one can be deleted. */
+export function changeRefused(before: Pick<ProjectState, "closedAt" | "deletedAt">, change: ProjectChange): string | null {
+  if (before.deletedAt && change.kind !== "restore" && change.kind !== "delete") return RESTORE_FIRST;
+  if (change.kind === "delete" && !before.closedAt) return CLOSE_FIRST;
+  return null;
 }
 
 /** Which of pause, close and reopen make sense at a step. */
@@ -73,6 +89,10 @@ export function activityText(change: ProjectChange, by: { id: string; name: stri
       return `${by.name} stopped its 90-day clock`;
     case "release":
       return `${by.name} started its 90-day clock again`;
+    case "delete":
+      return `${by.name} deleted it`;
+    case "restore":
+      return `${by.name} restored it`;
   }
 }
 
@@ -109,5 +129,9 @@ export function applyToRow(row: PipelineRow, change: ProjectChange, todayIso: st
       return { ...row, held: true, ...(row.wait && { flag: undefined, wait: { ...row.wait, held: true, next: null } }) };
     case "release":
       return { ...row, held: false, ...(row.wait && { wait: { ...row.wait, held: false } }) };
+    case "delete":
+      return row.step === "closed" ? { ...row, deletedIso: todayIso, sharedIso: null } : row;
+    case "restore":
+      return { ...row, deletedIso: undefined };
   }
 }

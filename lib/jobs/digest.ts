@@ -4,12 +4,12 @@
 //
 // Requests are marked mailed only after Resend has the email, and only up to the newest one it showed, so
 // a request that arrives while the job runs waits for the next digest.
-import { and, count, desc, eq, isNull, lte } from "drizzle-orm";
+import { and, count, desc, eq, isNull, lte, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { plainTextSelectors, render } from "react-email";
 import { authOrigins } from "@/lib/auth/auth";
 import { Db } from "@/lib/db/db";
-import { crew, request } from "@/lib/db/schema";
+import { crew, request, project } from "@/lib/db/schema";
 import { cardUrl } from "./sign";
 import Digest from "./emails/digest";
 import { Mailer } from "./mail";
@@ -19,8 +19,8 @@ const FROM = "Blank requests <requests@blankinterfaces.com>";
 const DIGEST_TO = "hello@aryank.space";
 export const DIGEST_ROWS = 50;
 
-/** not in a digest yet, and not spam (put back, it goes in the next one) */
-const unmailed = and(isNull(request.mailedAt), isNull(request.spamAt));
+/** not in a digest yet, and neither spam nor deleted (put back, it goes in the next one) */
+const unmailed = and(isNull(request.mailedAt), isNull(request.spamAt), sql`not exists (select 1 from ${project} where ${project.id} = ${request.projectId} and ${project.deletedAt} is not null)`);
 
 const day = (at: Date) => at.toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" });
 

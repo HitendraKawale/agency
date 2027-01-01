@@ -8,6 +8,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { sectionAt } from "@/components/platform/admin/project-nav";
 import { ButtonLink } from "@/components/platform/button";
+import { IconPicker } from "@/components/platform/icon-picker";
+import { companyDomain } from "@/content/contact";
 import { pfPortal } from "@/components/platform/fonts";
 import { ProjectIcon } from "@/components/platform/primitives";
 import { StatusGlyph } from "@/components/platform/status-glyph";
@@ -34,16 +36,21 @@ export function usePick(todayIso: string, live: boolean, served: readonly Pipeli
     const next = drop.kind === "start" ? { ...row, step: "active" as const } : applyToRow(row, drop.change, todayIso);
     set(next);
     const back = () => set(row);
+    const kind = drop.kind === "edit" ? drop.change.kind : null;
+    const said = kind === "delete" ? "Deleted" : kind === "restore" ? "Restored, still closed" : stepLabel[next.step];
     if (live && drop.kind === "edit") {
       void send({ row, change: drop.change }).then((r) => {
         if (!r.ok) {
           back();
           toast(r.message);
-        } else toast(stepLabel[next.step], { about: row.name });
+          return;
+        }
+        const opposite = kind === "delete" ? ({ kind: "restore" } as const) : null;
+        toast(said, { about: row.name, undo: opposite ? () => void (set(row), send({ row, change: opposite }).then((b) => !b.ok && toast(b.message))) : undefined });
       });
       return;
     }
-    toast(stepLabel[next.step], { about: row.name, undo: back });
+    toast(said, { about: row.name, undo: back });
   };
 }
 
@@ -69,9 +76,9 @@ function Shell({ projects, served, onRow, children }: { projects: Listed[]; serv
   return (
       <section className="pf-page" data-noir aria-label={row.name}>
         <header className="pf-head">
+          <IconPicker key={row.favicon} projectId={row.id} name={row.name} src={row.favicon} source={row.iconSource ?? null} domain={row.contact.email ? companyDomain(row.contact.email) : null} live={live} size="sm" onLocal={live ? undefined : (favicon) => onRow({ ...row, favicon })} />
           <Menu.Root>
-            <Menu.Trigger aria-label={`${row.name}. Switch project`} className="-ml-1.5 flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-[15px] font-semibold text-ink transition-colors duration-150 hover:bg-raised hover:duration-0 data-[popup-open]:bg-raised">
-              <ProjectIcon src={row.favicon} />
+            <Menu.Trigger aria-label={`${row.name}. Switch project`} className="flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-[15px] font-semibold text-ink transition-colors duration-150 hover:bg-raised hover:duration-0 data-[popup-open]:bg-raised">
               <h1 className="m-0! truncate">{row.name}</h1>
               <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 fill-none stroke-faint stroke-2" aria-hidden>
                 <path d="m8 9.5 4-4 4 4M8 14.5l4 4 4-4" />

@@ -129,6 +129,8 @@ export const project = pgTable(
     createdAt: at("created_at").notNull().defaultNow(),
     pausedAt: at("paused_at"),
     closedAt: at("closed_at"),
+    /** the crew deleted it: only the Deleted filter shows it, until it is restored or erased (lib/projects/erase.ts) */
+    deletedAt: at("deleted_at"),
     /** goes up by one with every edit; an edit made against an older rev is refused (lib/projects/edit.ts) */
     rev: integer().notNull().default(0),
     /**
