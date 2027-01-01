@@ -14,8 +14,8 @@ import { styleLabel, type PassStyle } from "@/lib/crew/pass";
 import { cn } from "@/lib/utils";
 
 const person = { name: "Aryan Kathawale", title: "Founder", city: "Mumbai" };
-// the Formula 1 car in heat first, then the two newest
-const cards = ["car", "sf", "adam", "bunker", "sign", "rain", "black"] as const satisfies readonly PassStyle[];
+// the Formula 1 car in heat first, then the newest
+const cards = ["car", "mclovin", "sf", "adam", "bunker", "sign", "rain", "black"] as const satisfies readonly PassStyle[];
 // px from one card to the next. The badge doesn't travel, so this is only how far you push: a wheel's notch
 // (about 110) passes the halfway point and snaps on, where a stop as wide as the panel pulled it back.
 const STOP = 200;
@@ -86,7 +86,7 @@ export function IdCards() {
           ))}
         </div>
       </div>
-      <div ref={strip} className="relative grid grid-cols-7 gap-3 max-sm:flex max-sm:overflow-x-auto max-sm:[scrollbar-width:none]" role="group" aria-label="ID cards">
+      <div ref={strip} className="relative grid grid-cols-8 gap-3 max-sm:flex max-sm:overflow-x-auto max-sm:[scrollbar-width:none]" role="group" aria-label="ID cards">
         {cards.map((s, i) => (
           <button
             key={s}
