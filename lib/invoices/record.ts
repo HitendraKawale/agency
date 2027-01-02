@@ -61,6 +61,8 @@ export type InvoiceRecord = {
   credits: CreditRecord[];
   payments: PaymentRecord[];
   email: EmailState | null;
+  /** they say they paid it, and we haven't looked yet (lib/invoices/claim.ts) */
+  claim?: { id: number; reference: string; by: string; onIso: string };
   /** the emails since that said it is unpaid, oldest first (./remind.ts); the fixtures have none */
   reminders?: Reminder[];
 };

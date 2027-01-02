@@ -6,9 +6,9 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, ButtonLink } from "@/components/platform/button";
 import { Face } from "@/components/platform/projects/face";
-import { piecesOf } from "@/components/platform/projects/pieces";
+import { usePieces } from "@/components/platform/projects/pieces";
 import { useProject } from "@/components/platform/projects/project-provider";
-import { StrandActs, strandHref, tryLine } from "@/components/platform/projects/strand";
+import { PhaseMoves, StrandActs, strandHref, tryLine } from "@/components/platform/projects/strand";
 import { CONTRACT, daysWord, liveWith, type Change, type Strand, type Turn } from "@/lib/platform/desk";
 import { daysBetween, firstName, formatRupees, shortDate } from "@/lib/platform/format";
 import type { Task } from "@/lib/platform/project";
@@ -110,8 +110,8 @@ function Figures({ of }: { of: [string, string][] }) {
 
 /** A change we priced: yes, no, or a question, and what each does to the day and the bill. */
 function Priced({ change: c }: { change: Change }) {
-  const { liveIso, agreedIso, tasks, facts, strands } = useProject();
-  const to = liveWith({ agreedIso, tasks }, c);
+  const { liveIso, agreed, agreedIso, tasks, facts, strands } = useProject();
+  const to = liveWith({ agreed, agreedIso, tasks }, c);
   const days = liveIso ? daysBetween(liveIso, to) : 0;
   const from = facts.people.find((p) => p.name === c.note.author);
   const strand = strands.find((s) => s.change?.id === c.id);
@@ -123,6 +123,7 @@ function Priced({ change: c }: { change: Change }) {
         <span className="text-pretty">{c.note.body}</span>
       </p>
       <Figures of={[[formatRupees(c.pricePaise), c.billedPaise && c.billedPaise !== c.pricePaise ? `more, ${formatRupees(c.billedPaise)} with tax` : "more"], [shortDate(to), days ? `live, ${daysWord(days)} later` : "live, no later"]]} />
+      <PhaseMoves change={c} className="mt-3" />
       {strand && (
         <Acts>
           <StrandActs strand={strand} />
@@ -134,12 +135,22 @@ function Priced({ change: c }: { change: Change }) {
 
 /** Something we built, for them to try: their second yes, or what isn't right yet. */
 function ToTry({ strand: s }: { strand: Strand }) {
-  const { facts, person, href } = useProject();
+  const { address, person, href } = useProject();
   return (
     <>
       <Title>{`${s.title} is ready`}</Title>
       <Say>{tryLine(s.who && person(s.who).name)}</Say>
-      {facts.site && <p className="mt-3 text-[14px] font-medium text-ink">{facts.site.address}</p>}
+      {address && (
+        <p className="mt-3 text-[14px] font-medium text-ink">
+          {address.startsWith("http") ? (
+            <a href={address} target="_blank" rel="noreferrer" className="underline decoration-ink-4 underline-offset-4 hover:decoration-ink">
+              {address.replace(/^https?:\/\/|\/$/g, "")}
+            </a>
+          ) : (
+            address
+          )}
+        </p>
+      )}
       <Acts>
         <StrandActs strand={s} />
         <ButtonLink size="md" href={strandHref(href("activity"), s.id)}>See how it got here</ButtonLink>
@@ -164,24 +175,27 @@ function Owed({ turn: { invoice: i } }: { turn: Extract<Turn, { kind: "pay" }> }
 
 /** Something we need: files, dropped or picked here, or only their word. */
 function Needed({ task: t }: { task: Task }) {
-  const { act, write, liveIso, facts, lead } = useProject();
+  const { act, write, liveIso, todayIso, facts, lead, looking, live, address } = useProject();
+  const { take, busy } = usePieces();
   const picker = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
   const give = async (files: FileList | null) => {
-    if (!files?.length) return;
-    const pieces = await piecesOf(files);
-    act({ kind: "need", task: t.id, pieces }, `${t.title} sent. Thank you.`);
+    if (!files?.length || busy) return;
+    const pieces = looking ? [] : await take(files);
+    if (pieces.length || looking) void act({ kind: "need", task: t.id, pieces }, `${t.title} sent. Thank you.`);
   };
-  const by = `We need ${t.give === "files" ? "them" : "it"} by ${shortDate(t.endIso)}${liveIso ? ` to go live on ${shortDate(liveIso)}` : ""}.`;
+  const what = t.give === "files" ? "them" : "it";
+  const launch = liveIso ? ` to go live on ${shortDate(liveIso)}` : "";
+  const by = t.undated ? "No date yet, but the sooner the better." : t.endIso < todayIso ? `We asked for ${what} by ${shortDate(t.endIso)}, and still need ${what}${launch}.` : `We need ${what} by ${shortDate(t.endIso)}${launch}.`;
   if (t.give !== "files")
     return (
       <>
         <Title>{t.title}</Title>
         <Say>{`${by} ${t.why ?? ""}`}</Say>
         <Acts>
-          <Button size="md" tone="primary" onClick={() => act({ kind: "need", task: t.id, pieces: [] }, "Thank you. That's your yes.")}>It&apos;s good to go</Button>
+          <Button size="md" tone="primary" onClick={() => void act({ kind: "need", task: t.id, pieces: [] }, "Thank you. That's your yes.")}>It&apos;s good to go</Button>
           <Button size="md" onClick={() => write({ title: "What isn't right?", about: t.title, broken: true, placeholder: "Say what you saw. A screenshot helps." })}>Something isn&apos;t right</Button>
-          {facts.shot && facts.site && <span className="sr-only">{facts.site.address}</span>}
+          {facts.shot && address && <span className="sr-only">{address}</span>}
         </Acts>
       </>
     );
@@ -203,21 +217,23 @@ function Needed({ task: t }: { task: Task }) {
         }}
         className={cn("mt-5 flex min-h-28 flex-1 flex-col items-center justify-center gap-3 rounded-xl p-4 text-[13px] transition-colors duration-150", over ? "bg-raised-hover text-ink" : "bg-raised text-faint")}
       >
-        <span className="max-md:hidden">{over ? "Let go to send them" : "Drop them here"}</span>
+        <span className="max-md:hidden">{busy ? "Uploading" : over ? "Let go to send them" : "Drop them here"}</span>
         <span className="flex flex-wrap justify-center gap-2">
-          <Button size="md" tone="primary" onClick={() => picker.current?.click()}>Choose photos</Button>
+          <Button size="md" tone="primary" disabled={busy > 0} onClick={() => picker.current?.click()}>{live ? "Choose files" : "Choose photos"}</Button>
+          {/* sent some other way: by email, or a link they gave us before */}
+          {live && <Button size="md" onClick={() => void act({ kind: "need", task: t.id, pieces: [] }, "Thank you. We'll look for it.")}>It&apos;s already sent</Button>}
           <Button size="md" onClick={() => write({ title: t.title, about: t.title, placeholder: `Tell ${lead?.name ?? "us"} what's in the way, or when you'll have them` })}>I need more time</Button>
         </span>
-        <input ref={picker} type="file" accept="image/*,application/pdf" multiple hidden onChange={(e) => void give(e.target.files)} />
+        <input ref={picker} type="file" accept={live ? undefined : "image/*,application/pdf"} multiple hidden onChange={(e) => void give(e.target.files)} />
       </div>
     </>
   );
 }
 
 function ToSign({ record }: { record: ProposalRecord }) {
-  const { href, write, todayIso } = useProject();
+  const { href, write, todayIso, untilIso } = useProject();
   const v = record.versions.at(-1)!;
-  const left = daysBetween(todayIso, v.validUntilIso);
+  const left = daysBetween(todayIso, untilIso ?? v.validUntilIso);
   const ends = v.content.phases.map((p) => p.endIso).filter((d) => d !== null).sort().at(-1);
   return (
     <>
@@ -225,19 +241,23 @@ function ToSign({ record }: { record: ProposalRecord }) {
       <Say>{v.content.intro}</Say>
       <Figures of={[[formatRupees(total(v.content)), "in all"], ...(ends ? [[shortDate(ends), "finished"] as [string, string]] : []), ...(left >= 0 ? [[`${left} ${left === 1 ? "day" : "days"}`, "left to sign"] as [string, string]] : [])]} />
       <Acts>
-        <ButtonLink size="md" tone="primary" href={href("contract")}>{`Read and sign version ${v.version}`}</ButtonLink>
-        <Button size="md" onClick={() => write({ title: "What should be different?", about: CONTRACT, placeholder: "Something to add, take out or change" })}>Ask to change it</Button>
+        <ButtonLink size="md" tone="primary" href={href("contract")}>{left >= 0 ? `Read and sign version ${v.version}` : "Read it"}</ButtonLink>
+        {left >= 0 ? (
+          <Button size="md" onClick={() => write({ title: "What should be different?", about: CONTRACT, placeholder: "Something to add, take out or change" })}>Ask to change it</Button>
+        ) : (
+          <Button size="md" onClick={() => write({ title: "Ask for new dates", about: CONTRACT, placeholder: "Say when you could start" })}>Ask for new dates</Button>
+        )}
       </Acts>
     </>
   );
 }
 
 function Nothing() {
-  const { open, lead, overview, write, href, record } = useProject();
+  const { open, lead, overview, write, href, record, writes, facts } = useProject();
   const name = lead?.name ?? "We";
   return (
     <>
-      <Title>{open.length ? `${name} ${lead ? "has" : "have"} what you asked.` : record?.signed && !overview.phases.length ? "Signed. We start next." : "We're on it."}</Title>
+      <Title>{open.length ? `${name} ${lead ? "has" : "have"} what you asked.` : record?.signed && !overview.phases.length ? "Signed. We start next." : facts.stopped ? "Nothing to do here." : "We're on it."}</Title>
       {open.length > 0 ? (
         <ul className="mt-4 grid gap-2 text-[14px] leading-5 text-ink-2">
           {open.map((d) => (
@@ -251,7 +271,7 @@ function Nothing() {
         <Say>{`When something needs you it shows here, and ${lead ? firstName(lead.name) : "we"} will email you.`}</Say>
       )}
       <Acts>
-        <Button size="md" onClick={() => write({ title: `Write to ${lead?.name ?? "us"}`, placeholder: "Tell us something, or ask" })}>{`Write to ${lead?.name ?? "us"}`}</Button>
+        {writes && <Button size="md" onClick={() => write({ title: `Write to ${lead?.name ?? "us"}`, placeholder: "Tell us something, or ask" })}>{`Write to ${lead?.name ?? "us"}`}</Button>}
         <ButtonLink size="md" href={href("activity")}>See what we did</ButtonLink>
       </Acts>
     </>

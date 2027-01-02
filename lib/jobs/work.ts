@@ -28,7 +28,7 @@ export const asked = <A>(read: (db: Database) => Promise<A>) =>
   });
 
 /** Who to write to about project `id` and as whom, or null when there is nobody to: it is closed, paused, or not shared with them any more. */
-async function letterAbout(db: Database, id: string, crewId: string): Promise<Found | null> {
+export async function letterAbout(db: Database, id: string, crewId: string): Promise<Found | null> {
   const [p] = await db
     .select({ to: client.contactEmail, icon: project.icon })
     .from(project)
@@ -40,8 +40,8 @@ async function letterAbout(db: Database, id: string, crewId: string): Promise<Fo
   return p?.to && by && replyTo && work ? { projectId: id, to: p.to, from: by.name, replyTo, work, url: `${base}/c/${id}`, base, icon: p.icon && mailIconUrl(base, p.icon), sign } : null;
 }
 
-const bad = (what: string) => new JobFailed({ message: `no ${what} in the payload`, retryable: false });
-const text = (v: unknown) => (typeof v === "string" ? v : null);
+export const bad = (what: string) => new JobFailed({ message: `no ${what} in the payload`, retryable: false });
+export const text = (v: unknown) => (typeof v === "string" ? v : null);
 
 /** An update that is At risk or Late. */
 export const runUpdate = Effect.fn("update")(function* (job: Job, now: Date) {

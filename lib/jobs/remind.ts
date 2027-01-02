@@ -34,7 +34,7 @@ export const runReminder = Effect.fn("reminder")(function* (job: Job, now: Date)
       .leftJoin(billing, eq(billing.clientId, client.id))
       .where(eq(invoice.id, id));
     const i = row && (await readInvoices(db, todayIso, row.projectId)).find((x) => x.id === id);
-    if (!i || !isUnpaid(i.state) || (!pressed && !(await isOn(db, "invoices")))) {
+    if (!i || !isUnpaid(i.state) || (!pressed && i.claim) || (!pressed && !(await isOn(db, "invoices")))) {
       // so it doesn't read as a reminder they had
       await db.delete(outbox).where(eq(outbox.id, job.id));
       return null;

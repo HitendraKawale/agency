@@ -1,7 +1,7 @@
 "use client";
 
 // The crew's side of a project: the row at the top of every section, with its status, the other projects and the way to the
-// client's side. What it shows is in project-provider.tsx. Only a stored project's status is saved.
+// client's side. What it shows is in project-provider.tsx.
 import { Menu } from "@base-ui/react/menu";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -59,7 +59,7 @@ export function ProjectShell({ projects, children, ...given }: Omit<Given, "side
   const [picked, setPicked] = useState<PipelineRow | null>(null);
   const row = picked && picked.rev === given.row.rev ? picked : given.row;
   // a payment someone else records arrives while you look
-  useRefresh(given.live);
+  useRefresh(given.stored !== null);
   return (
     <ProjectProvider {...given} side="crew" row={row}>
       <Shell projects={projects} served={given.row} onRow={setPicked}>

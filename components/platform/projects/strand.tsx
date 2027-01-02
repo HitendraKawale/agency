@@ -3,8 +3,10 @@
 // One line of the timeline on its own: what it is, how far it has come, and the one thing to do about it. The same buttons
 // are on the client's "Your turn" card (components/platform/portal/desk/turn.tsx).
 import Link from "next/link";
+import { useMay } from "@/components/platform/access";
 import { Button, ButtonLink } from "@/components/platform/button";
-import { daysOf, daysWord, liveWith, type Stage, type Strand } from "@/lib/platform/desk";
+import { moveLine } from "@/lib/changes/change";
+import { daysOf, daysWord, liveWith, type Change, type Stage, type Strand } from "@/lib/platform/desk";
 import { daysBetween, firstName, formatRupees, shortDate } from "@/lib/platform/format";
 import { cn } from "@/lib/utils";
 import { Face } from "./face";
@@ -34,17 +36,18 @@ export function useStanding(): (s: Strand) => string {
 
 /** What can be done to a strand now, by whoever is looking. */
 export function StrandActs({ strand: s }: { strand: Strand }) {
-  const { side, act, write, liveIso, agreedIso, tasks, live } = useProject();
+  const { side, act, write, liveIso, agreed, agreedIso, tasks, facts, writes } = useProject();
   const client = side === "client";
-  if (live) return null;
+  // while it is paused or closed nobody is asked for anything
+  if (facts.stopped) return null;
   if (client && s.stage === "priced" && s.change) {
     const c = s.change;
-    const to = liveWith({ agreedIso, tasks }, c);
+    const to = liveWith({ agreed, agreedIso, tasks }, c);
     const moves = liveIso !== null && to !== liveIso;
     return (
       <>
-        <Button size="md" tone="primary" onClick={() => act({ kind: "answer", change: c.id, yes: true }, moves ? `Agreed. Live moves to ${shortDate(to)}.` : "Agreed. The launch stays where it is.")}>Agree</Button>
-        <Button size="md" onClick={() => act({ kind: "answer", change: c.id, yes: false }, `Left out. ${c.meanwhile.charAt(0).toUpperCase()}${c.meanwhile.slice(1)}.`)}>Not this</Button>
+        <Button size="md" tone="primary" onClick={() => void act({ kind: "answer", change: c.id, yes: true }, moves ? `Agreed. Live moves to ${shortDate(to)}.` : "Agreed. The launch stays where it is.")}>Agree</Button>
+        <Button size="md" onClick={() => void act({ kind: "answer", change: c.id, yes: false }, c.meanwhile ? `Left out. ${c.meanwhile.charAt(0).toUpperCase()}${c.meanwhile.slice(1)}.` : "Left out.")}>Not this</Button>
         <Button size="md" onClick={() => write({ title: c.title, about: c.title, placeholder: "Ask something, or say what you'd add or change" })}>Ask or change it</Button>
       </>
     );
@@ -52,11 +55,11 @@ export function StrandActs({ strand: s }: { strand: Strand }) {
   if (client && s.stage === "ready")
     return (
       <>
-        <Button size="md" tone="primary" onClick={() => act({ kind: "right", strand: s.id }, `${s.title} is in`)}>It&apos;s right</Button>
+        <Button size="md" tone="primary" onClick={() => void act({ kind: "right", strand: s.id }, `${s.title} is in`)}>It&apos;s right</Button>
         <Button size="md" onClick={() => write({ title: "What isn't right yet?", about: s.title, back: s.id, placeholder: "Say what you saw. A screenshot helps." })}>Not yet</Button>
       </>
     );
-  if (!client && s.stage === "building") return <Button size="md" tone="primary" onClick={() => act({ kind: "ready", strand: s.id }, "They can try it now")}>It&apos;s ready to try</Button>;
+  if (!client && writes && s.stage === "building") return <Button size="md" tone="primary" onClick={() => void act({ kind: "ready", strand: s.id }, "They can try it now")}>It&apos;s ready to try</Button>;
   return null;
 }
 
@@ -92,17 +95,24 @@ function Track({ strand: s }: { strand: Strand }) {
   );
 }
 
+/** The phase a price would make longer, when the launch stays where it is and so doesn't say it. Only until they answer. */
+export function PhaseMoves({ change: c, className }: { change: Change; className?: string }) {
+  if (c.answer || !c.ends || daysOf(c) !== 0) return null;
+  return <p className={cn("text-[13px] text-ink-2", className)}>{moveLine(c.ends)}</p>;
+}
+
 /** The top of a strand's own view. */
 export function StrandHead({ strand: s }: { strand: Strand }) {
-  const { side, href, person, liveIso, agreedIso, tasks, facts } = useProject();
+  const { side, href, person, liveIso, agreed, agreedIso, tasks, address } = useProject();
+  const priced = useMay("money");
   const standing = useStanding()(s);
   const c = s.change;
   const people = [...new Set(s.commits.map((x) => x.who))].map(person);
-  const to = c && s.stage !== "out" && liveIso ? (c.answer === "yes" ? liveIso : liveWith({ agreedIso, tasks }, c)) : null;
+  const to = c && s.stage !== "out" && liveIso ? (c.answer === "yes" ? liveIso : liveWith({ agreed, agreedIso, tasks }, c)) : null;
   const first = s.commits.at(-1)?.whenIso;
   const last = s.commits[0]?.whenIso;
   const figures: [string, string][] = [
-    ...(c ? [[formatRupees(c.pricePaise), c.answer === "yes" ? "added to the price" : "more"] as [string, string]] : []),
+    ...(c && priced ? [[formatRupees(c.pricePaise), c.answer === "yes" ? "added to the price" : "more"] as [string, string]] : []),
     ...(c && daysOf(c) > 0 && to ? [[`${daysOf(c)} ${daysOf(c) === 1 ? "day" : "days"}`, c.answer === "yes" ? `so it goes live ${shortDate(to)}` : to === liveIso ? "and the launch stays" : `and you'd go live ${shortDate(to)}`.replace("you'd", side === "client" ? "you'd" : "they'd")] as [string, string]] : []),
     ...(!c && first && last ? [[daysWord(daysBetween(first, last) + 1), "of work so far"] as [string, string]] : []),
   ];
@@ -136,12 +146,13 @@ export function StrandHead({ strand: s }: { strand: Strand }) {
             ))}
           </dl>
         )}
+        {c && <PhaseMoves change={c} className="mt-4" />}
         {s.stage !== "out" && (
           <div className="mt-7">
             <Track strand={s} />
           </div>
         )}
-        {s.stage === "ready" && facts.site && <p className="mt-6 text-[14px] text-ink-2">It&apos;s on {facts.site.address}.</p>}
+        {s.stage === "ready" && address && <p className="mt-6 text-[14px] text-ink-2">It&apos;s on {address}.</p>}
         <div className="mt-7 flex flex-wrap gap-2 empty:hidden">
           <StrandActs strand={s} />
           {s.stage === "in" && c && side === "crew" && <ButtonLink size="md" href={href("money")}>Send its invoice</ButtonLink>}

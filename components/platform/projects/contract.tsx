@@ -18,7 +18,7 @@ import { useProject } from "./project-provider";
 
 /** What was agreed: the words, who signed them, and every version that led there. The versions on the right pick what is read. */
 export function Contract() {
-  const { side, row, record, changes, lead, write, live } = useProject();
+  const { side, row, record, changes, lead, write, live, writes } = useProject();
   const client = side === "client";
   const priced = useMay("money");
   const signed = record?.signed ?? null;
@@ -69,7 +69,7 @@ export function Contract() {
                       {l.note && <span className="block leading-5 text-faint">{l.note}</span>}
                     </span>
                     <span className="flex shrink-0 items-start gap-4">
-                      {client && !live && (
+                      {client && writes && (
                         <button type="button" aria-label={`Ask about ${l.title}`} onClick={() => write({ title: l.title, about: aboutLine(l.title), placeholder: "What would you like to know, or change?" })} className="text-faint underline decoration-ink-4 underline-offset-4 transition-opacity duration-150 hover:text-ink focus-visible:opacity-100 md:opacity-0 md:group-hover/ask:opacity-100">
                           Ask
                         </button>
@@ -143,7 +143,7 @@ export function Contract() {
 
 /** The signature itself, or how long they still have to sign. */
 function Signed({ record, builder }: { record: ProposalRecord; builder: string }) {
-  const { side, row, todayIso, open, lead, act, write, live } = useProject();
+  const { side, row, todayIso, open, lead, act, write, live, company, person, me, untilIso, facts } = useProject();
   const { signed } = record;
   if (signed)
     return (
@@ -157,18 +157,25 @@ function Signed({ record, builder }: { record: ProposalRecord; builder: string }
       </section>
     );
   const latest = record.versions.at(-1)!;
-  // a stored one is open for as long as they waited on us, too (lib/proposals/moment.ts)
-  const until = (live && row.proposal?.validUntilIso) || latest.validUntilIso;
+  const until = untilIso ?? latest.validUntilIso;
+  // one with a monthly price to choose is signed on a page of its own
+  const choose = live && latest.content.monthly !== null;
   const left = daysBetween(todayIso, until);
   const asked = open.some((o) => o.about?.startsWith(CONTRACT));
-  if (side === "client" && !live && left >= 0)
+  if (side === "client" && !facts.stopped && left >= 0)
     return (
       <section className="grid gap-3 rounded-2xl bg-overlay p-4 text-[13px]" aria-label="Signature">
         <div>
           <h3 className="text-[15px] font-semibold tracking-[-0.02em] text-ink">Sign version {latest.version}</h3>
           <p className="text-faint">{asked ? `${lead?.name ?? "We"} ${lead ? "has" : "have"} what you asked. You can wait for the answer.` : `Open until ${shortDate(until)}, ${left} ${left === 1 ? "day" : "days"} left`}</p>
         </div>
-        <SignHere name={row.contact.name} company={row.name} onSign={(s) => act({ kind: "sign", version: latest.version, ...s }, "Signed. Welcome to Blank.")} />
+        {choose ? (
+          <span>
+            <ButtonLink size="md" tone="primary" href={`/c/${row.id}/proposal/accept`}>Pick a price and sign</ButtonLink>
+          </span>
+        ) : (
+          <SignHere name={person(me).name} company={company} onSign={(s) => void act({ kind: "sign", version: latest.version, ...s }, "Signed. Welcome to Blank.")} />
+        )}
         <p className="flex items-center justify-between gap-4 text-faint">
           Not quite right?
           <Button onClick={() => write({ title: "What should be different?", about: CONTRACT, placeholder: "Something to add, take out or change" })}>Ask to change it</Button>
@@ -184,7 +191,7 @@ function Signed({ record, builder }: { record: ProposalRecord; builder: string }
           <span className="text-[34px] font-semibold leading-none tracking-[-0.045em]">{Math.max(0, left)}</span>
           <span className="text-[15px] font-semibold tracking-[-0.02em]">{left === 1 ? "day left" : "days left"}</span>
         </span>
-        {side === "crew" && <ButtonLink href={builder}>Change it</ButtonLink>}
+        {side === "crew" ? <ButtonLink href={builder}>Change it</ButtonLink> : left < 0 && !facts.stopped && <Button onClick={() => write({ title: "Ask for new dates", about: CONTRACT, placeholder: "Say when you could start" })}>Ask for new dates</Button>}
       </p>
     </section>
   );

@@ -1,20 +1,28 @@
 "use client";
 
 // The project as both sides have it (lib/platform/desk.ts): the crew's shell and the client's each wrap their pages in this.
-// An act goes in once and everything else follows from it, on both pages.
-import { createContext, use, useCallback, useMemo, useState, type ReactNode } from "react";
+// An act goes in once and everything else follows from it, on both pages. A stored project's shows at once and is sent
+// (lib/projects/press.ts); if it is refused it goes away again, and what was written comes back.
+import { createContext, startTransition, use, useEffect, useMemo, useOptimistic, useRef, useState, type ReactNode } from "react";
+import { pressAction, undoPressAction } from "@/app/(platform)/admin/projects/[id]/press";
+import { pressAction as pressAsClient } from "@/app/(platform)/c/[project]/press";
+import { useMay } from "@/components/platform/access";
 import { toast } from "@/components/platform/toast";
 import type { InvoiceRecord } from "@/lib/invoices/record";
 import { owed } from "@/lib/invoices/status";
+import type { FileLink } from "@/lib/handover/handover";
 import type { ClientOverview } from "@/lib/platform/client";
-import { settle, type Act, type Deed, type Desk, type Side } from "@/lib/platform/desk";
+import { settle, type Act, type Deed, type Desk, type DeskBase, type Side } from "@/lib/platform/desk";
 import { useDeeds } from "@/lib/platform/desk-store";
 import { firstName, formatRupees, istDate } from "@/lib/platform/format";
 import { moneySummary, type ClientMoney, type MoneySummary } from "@/lib/platform/money";
 import type { PipelineRow } from "@/lib/platform/pipeline";
 import { sectionHref, type Person, type ProjectFacts, type SectionId } from "@/lib/platform/project";
+import type { Pressed, TakeBack } from "@/lib/projects/press";
 import type { ProposalRecord } from "@/lib/proposals/load";
-import { WriteSheet, type Ask, type Draft } from "./write";
+import type { Saved } from "@/lib/server/saved";
+import { Store } from "./pieces";
+import { keepDraft, WriteSheet, type Ask, type Draft } from "./write";
 
 export type Given = {
   side: Side;
@@ -25,12 +33,27 @@ export type Given = {
   overview: ClientOverview;
   record: ProposalRecord | null;
   todayIso: string;
-  /** it is a stored project; the acts of one aren't saved yet, so they stay on this page */
-  live: boolean;
+  /** links to what we delivered */
+  delivered: FileLink[];
+  /** the client's company, where the project has a name of its own */
+  company?: string;
+  /** the letter at the end of it, for the client: the day it was sent, and whether it asks for a quote */
+  handover?: { iso: string; asks: boolean };
+  /** what both sides did, and what was there when the page was read; null on the fixtures, whose acts stay in this browser */
+  stored: { deeds: Deed[]; changes: DeskBase["changes"]; lastReply: number | null; rev: number } | null;
+  /** one of the crew is looking at the client's page, where only the client can press anything */
+  looking?: boolean;
 };
 
-type Project = Omit<Given, "record"> &
+type Project = Omit<Given, "record" | "stored" | "company"> &
   Omit<Desk, "money"> & {
+    /** it is a stored project */
+    live: boolean;
+    company: string;
+    /** whoever is looking may write to the other side: for us it takes the ability, and a client writes until it is paused or closed */
+    writes: boolean;
+    /** where the site can be seen, once there is an address */
+    address: string | null;
     href: (section: SectionId) => string;
     person: (id: string) => Person;
     /** the client's own person, and whoever in the crew answers them */
@@ -38,14 +61,24 @@ type Project = Omit<Given, "record"> &
     lead: Person | null;
     /** the client's pages say "you" where the crew's say their name */
     yours: (who: string) => boolean;
+    /** whether someone is the client's: their contact, or one of the people added */
+    theirs: (who: string) => boolean;
+    /** whether whoever is looking is the only one of the client's people, so what the client did is what they did */
+    alone: boolean;
+    /** who gets what is written here, as it is called in a sentence */
+    to: string;
+    /** the last day the contract can be signed */
+    untilIso: string | null;
     /** what it could be about, for a message */
     abouts: string[];
     /** its invoices and what they come to */
     money: { all: ClientMoney; sum: MoneySummary } | null;
-    /** does it, and says so with a way to undo it; a signature has none */
-    act: (act: Act, said?: string) => void;
+    /** does it, and says so with a way to undo it when it has one. `quiet` is for a form, which says itself why it was refused */
+    act: (act: Act, said?: string, quiet?: boolean) => Promise<Saved>;
     /** opens the box to write in, over whatever page this is */
     write: (ask: Ask) => void;
+    /** the same, for something they wrote that is still open */
+    answer: (said: Desk["open"][number]) => void;
     received: (invoice: InvoiceRecord) => void;
   };
 const Context = createContext<Project | null>(null);
@@ -57,27 +90,39 @@ export function useProject(): Project {
 
 const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
 
-export function ProjectProvider({ side, me, row: served, facts, overview: given, record, todayIso, live, children }: Given & { children: ReactNode }) {
-  const { deeds, add, take } = useDeeds(served.id, !live);
+const none: readonly Deed[] = [];
+/** How long an undo is offered for something that emails them 10 seconds later. */
+const UNDO_FOR_MS = 8000;
+
+export function ProjectProvider({ side, me, row: served, facts, overview: given, record, todayIso, stored, delivered, company, handover, looking = false, children }: Given & { children: ReactNode }) {
+  const live = stored !== null;
+  const writesToClients = useMay("clients");
+  const kept = useDeeds(served.id, !live);
+  const [sending, show] = useOptimistic(none, (all, d: Deed) => [...all, d]);
   const [ask, setAsk] = useState<Ask | null>(null);
-  const changes = given.forClient?.changes;
+  const changes = stored?.changes ?? given.forClient?.changes;
+  const deeds = useMemo(() => (stored ? [...stored.deeds, ...sending] : kept.deeds), [stored, sending, kept.deeds]);
   const desk = useMemo(() => settle({ facts, money: given.money ?? null, changes: changes ?? [], record, todayIso }, deeds), [facts, given.money, changes, record, todayIso, deeds]);
 
-  const act = useCallback(
-    (a: Act, said?: string) => {
-      const now = new Date();
-      const deed: Deed = { id: crypto.randomUUID(), by: side, who: me, iso: istDate(now), time: clock.format(now), ...a };
-      const whole = add(deed);
-      if (!whole) toast("Sent, but this browser has no room left for the files. Only their names are kept.");
-      else if (said) toast(said, a.kind === "sign" ? {} : { undo: () => take(deed.id) });
-    },
-    [add, take, side, me],
-  );
+  // what a write has to have been right about: as the page was read, moved on by our own presses since
+  const seen = useRef({ rev: stored?.rev ?? 0, lastReply: stored?.lastReply ?? null });
+  useEffect(() => {
+    if (stored) seen.current = { rev: stored.rev, lastReply: stored.lastReply };
+  }, [stored]);
+  /** presses go one at a time, so the second is right about what the first did */
+  const line = useRef<Promise<unknown>>(Promise.resolve());
 
   const byId = new Map(facts.people.map((p) => [p.id, p]));
   const person = (id: string): Person => byId.get(id) ?? { id, name: id, initials: "?", role: "" };
-  const them = facts.people.find((p) => p.role === served.name) ?? { id: "client", name: served.contact.name, initials: "?", role: served.name };
-  const lead = desk.team[0] ? person(desk.team[0]) : null;
+  const them = facts.people.find((p) => p.id === "client" || p.role === served.name) ?? { id: "client", name: served.contact.name, initials: "?", role: served.name };
+  const lead = desk.leadId ? person(desk.leadId) : null;
+  const theirs = (who: string) => who === them.id || who.startsWith("client:");
+  /** the client's people are more than whoever is looking: what one of them did isn't "you" to the others */
+  const alone = side === "client" && !facts.people.some((p) => theirs(p.id) && p.id !== me);
+  /** the one of them who did it, by first name */
+  const nameOf = (who: string | undefined) => firstName((who && byId.get(who)?.name) || them.name);
+  /** who gets what is written here: everyone on the other side */
+  const to = side === "client" ? (lead?.name ?? "us") : facts.people.filter((p) => theirs(p.id)).length > 1 ? given.shortName : firstName(them.name);
   const all = desk.money;
   const sum = all && moneySummary(all, todayIso);
 
@@ -94,17 +139,71 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
       ...given.onClient.filter((w) => ![...done].some((t) => w.title.startsWith(t)) && !paid.some((i) => i.number && w.title.includes(i.number))),
     ],
     onUs: [
-      ...desk.open.map((d) => ({ id: d.id, glyph: d.broken ? ("failed" as const) : ("waiting" as const), title: `${firstName(them.name)} wrote${d.about ? ` about ${d.about}` : ""}`, body: d.text || "No words, only what they sent.", action: { label: "Answer", href: sectionHref(served.id, "activity") } })),
-      ...(all?.invoices ?? []).filter((i) => desk.claims.has(i.id)).map((i) => ({ id: `claim-${i.id}`, glyph: "issued" as const, title: `${firstName(them.name)} says ${i.title} is paid`, body: `Look for ${formatRupees(owed(i))}${desk.claims.get(i.id) ? `, reference ${desk.claims.get(i.id)}` : ""}.`, action: { label: "Check it", href: sectionHref(served.id, "money") } })),
-      ...desk.strands.filter((s) => s.stage === "building" && s.change).map((s) => ({ id: `build-${s.id}`, glyph: "active" as const, title: s.title, body: `${firstName(them.name)} agreed to the price. Say when it is ready to try.`, action: { label: "Open it", href: `${sectionHref(served.id, "activity")}?line=${s.id}` } })),
+      ...desk.open.map((d) => ({ id: d.id, glyph: d.broken ? ("failed" as const) : ("waiting" as const), title: `${nameOf(d.who)} wrote${d.about ? ` about ${d.about}` : ""}`, body: d.text || "No words, only what they sent.", action: { label: "Answer", href: sectionHref(served.id, "activity") } })),
+      ...(all?.invoices ?? []).filter((i) => desk.claims.has(i.id)).map((i) => ({ id: `claim-${i.id}`, glyph: "issued" as const, title: `${nameOf(deeds.findLast((d) => d.kind === "paid" && d.invoice === i.id)?.who)} says ${i.title} is paid`, body: `Look for ${formatRupees(owed(i))}${desk.claims.get(i.id) ? `, reference ${desk.claims.get(i.id)}` : ""}.`, action: { label: "Check it", href: sectionHref(served.id, "money") } })),
+      ...desk.strands.filter((s) => s.stage === "building" && s.change).map((s) => ({ id: `build-${s.id}`, glyph: "active" as const, title: s.title, body: `${given.shortName} agreed to the price. Say when it is ready to try.`, action: { label: "Open it", href: `${sectionHref(served.id, "activity")}?line=${s.id}` } })),
       ...given.onUs,
     ],
   };
 
-  const to = side === "client" ? (lead?.name ?? "us") : firstName(them.name);
   const note = side === "client" && lead ? `${lead.name} answers` : `Goes to ${to}`;
+  const write = (a: Ask) => (looking ? onlyThem() : setAsk({ ...a, from: document.activeElement }));
+  const onlyThem = () => toast(`This is ${firstName(them.name)}'s page. Only they can do that here.`);
+  /** What was written didn't go, or was taken back: it opens again, as it was. */
+  const again = (a: Extract<Act, { kind: "say" }>, from?: Ask) => {
+    const next: Ask = from ?? { title: a.broken ? "What's broken?" : a.to ? `Answer ${nameOf(deeds.find((d) => d.id === a.to)?.who)}` : `Write to ${to}`, placeholder: "", broken: a.broken, to: a.to, back: a.back };
+    keepDraft(next, { text: a.text, about: a.about, pieces: a.pieces });
+    setAsk({ ...next, from: null, again: Date.now() });
+  };
+
+  const send = async (a: Act): Promise<Saved<Pressed>> => {
+    const ends = a.kind === "answer" ? (changes?.find((c) => c.id === a.change)?.ends?.toIso ?? null) : undefined;
+    const press = { projectId: served.id, act: a, seen: { ...seen.current, ...(ends !== undefined && { endsIso: ends }) } };
+    return (side === "crew" ? pressAction(press) : pressAsClient(press)).catch(() => ({ ok: false, message: "You're offline, or we are. Try again in a minute." }));
+  };
+  const takeBack = (undo: TakeBack, a: Act, from?: Ask) => {
+    if (undo.kind === "act") return void act(undo.act);
+    startTransition(async () => {
+      const r = await undoPressAction({ projectId: served.id, undo }).catch(() => ({ ok: false as const, message: "Didn't undo. Try again." }));
+      if (!r.ok) toast(r.message);
+      else if (a.kind === "say") again(a, from);
+    });
+  };
+  const store = (a: Act, deed: Deed, said?: string, quiet?: boolean, from?: Ask) =>
+    new Promise<Saved>((done) => {
+      startTransition(async () => {
+        show(deed);
+        const before = line.current;
+        const mine = before.then(() => send(a));
+        line.current = mine;
+        const r = await mine;
+        done(r.ok ? { ok: true } : r);
+        if (!r.ok) {
+          if (!quiet) toast(r.message);
+          if (a.kind === "say") again(a, from);
+          return;
+        }
+        seen.current = { ...seen.current, ...r.seen };
+        const { undo } = r;
+        // what emails them can only be taken back before it goes
+        if (said) toast(said, undo ? { undo: () => takeBack(undo, a, from), ...(undo.kind !== "act" && { ms: UNDO_FOR_MS }) } : {});
+      });
+    });
+  const act = (a: Act, said?: string, quiet?: boolean, from?: Ask): Promise<Saved> => {
+    if (looking) {
+      onlyThem();
+      return Promise.resolve({ ok: false, message: "Only they can do that here." });
+    }
+    const now = new Date();
+    const deed: Deed = { id: crypto.randomUUID(), by: side, who: me, iso: istDate(now), time: clock.format(now), ...a };
+    if (live) return store(a, deed, said, quiet, from);
+    const whole = kept.add(deed);
+    if (!whole) toast("Sent, but this browser has no room left for the files. Only their names are kept.");
+    else if (said) toast(said, a.kind === "sign" ? {} : { undo: () => kept.take(deed.id) });
+    return Promise.resolve({ ok: true });
+  };
   const sent = (d: Draft, a?: Ask) => {
-    act({ kind: "say", ...d, ...(a?.broken && { broken: true }), ...(a?.to && { to: a.to }), ...(a?.back && { back: a.back }) }, `Sent to ${to}`);
+    void act({ kind: "say", ...d, ...(a?.broken && { broken: true }), ...(a?.to && { to: a.to }), ...(a?.back && { back: a.back }) }, `Sent to ${to}`, false, a);
     setAsk(null);
   };
   const value: Project = {
@@ -113,7 +212,13 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
     facts,
     todayIso,
     live,
+    looking,
+    delivered,
+    company: company ?? served.name,
+    handover,
+    writes: side === "crew" ? writesToClients : !looking && !facts.stopped,
     ...desk,
+    address: desk.site?.address || null,
     row,
     overview,
     href: (section) => sectionHref(served.id, section, side),
@@ -121,16 +226,24 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
     them,
     lead,
     yours: (who) => side === "client" && who === me,
-    abouts: [...desk.strands.filter((s) => s.stage !== "in" && s.stage !== "out").map((s) => s.title), ...given.phases.map((p) => p.name), ...(desk.record ? ["Contract"] : []), ...(all ? ["Money"] : [])],
+    theirs,
+    alone,
+    to,
+    // a stored one is open for as long as they waited on us, too (lib/proposals/moment.ts)
+    untilIso: served.proposal?.validUntilIso ?? desk.record?.versions.at(-1)?.validUntilIso ?? null,
+    abouts: [...new Set([...desk.strands.filter((s) => s.stage !== "in" && s.stage !== "out").map((s) => s.title), ...given.phases.map((p) => p.name), ...(desk.record ? ["Contract"] : []), ...(all ? ["Money"] : [])])],
     money: all && sum ? { all, sum } : null,
     act,
-    write: (a) => setAsk({ ...a, from: document.activeElement }),
-    received: (i) => act({ kind: "received", invoice: i.id }, `${i.title} paid, ${formatRupees(owed(i))}`),
+    write,
+    answer: (said) => write({ title: `Answer ${nameOf(said.who)}`, about: said.about, to: said.id, placeholder: said.text || "What do you say?" }),
+    received: (i) => void act({ kind: "received", invoice: i.id }, `${i.title} paid, ${formatRupees(owed(i))}`),
   };
   return (
     <Context value={value}>
+      <Store value={live ? served.id : null}>
       {children}
       <WriteSheet ask={ask} onClose={() => setAsk(null)} abouts={value.abouts} note={note} onSend={sent} />
+      </Store>
     </Context>
   );
 }

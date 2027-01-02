@@ -11,7 +11,9 @@ import { activity, audit, client, message, needReceived, phaseProgress, project,
 import { isSilent, wake } from "@/lib/chase/wake";
 import { enqueue, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { firstName, istDate } from "@/lib/platform/format";
+import { stillAsked } from "@/lib/inbox/load";
 import { lastChange, type Editor } from "@/lib/projects/edit";
+import { attach, cantSend } from "@/lib/projects/files";
 import { personOn } from "@/lib/projects/people";
 import { lockProject, moveTo, refused, transact, type Outcome } from "@/lib/projects/transact";
 import { initials, type Tx } from "@/lib/requests/save";
@@ -178,7 +180,7 @@ export const postUpdate = Effect.fn("postUpdate")(function* (input: Mine & { pha
   });
 });
 
-/** Ask the client to approve the phase that is on. The move is theirs until they answer. */
+/** Ask the client to approve the phase that is on. The move is theirs until they answer, unless we owe them an answer to something else. */
 export const askApproval = Effect.fn("askApproval")(function* (input: Mine & { phaseId: string }) {
   const { projectId, rev, by, phaseId } = input;
   const now = input.now ?? new Date();
@@ -193,7 +195,7 @@ export const askApproval = Effect.fn("askApproval")(function* (input: Mine & { p
     const done = await did(tx, p, by, now, {
       action: "ask approval",
       text: `${by.name} asked ${firstName(contact.name)} to approve ${phase.name}`,
-      project: moveTo("client", now),
+      project: (await stillAsked(tx, p, { title: phase.name, at: now })) ? {} : moveTo("client", now),
       phases: { [phaseId]: { askedAt: now, askedBy: by.id } },
       job: { kind: "approval", key: approvalKey(projectId, phaseId, now), payload: { projectId, phaseId, askedAt: now.toISOString() } },
     });
@@ -323,26 +325,32 @@ export const approvePhase = Effect.fn("approvePhase")(function* (input: Theirs &
   });
 });
 
+type Wrote = { kind?: "message" | "question"; anchor: string | null; body: string; text: string; /** sent with it; ask `cantSend` first */ files?: readonly string[] | undefined; /** they say something is broken */ broken?: boolean | undefined };
+
 /** A message from the client, in the Inbox, with the move ours. */
-async function wrote(tx: Tx, p: Project, contact: string, m: { anchor: string | null; body: string; text: string }, now: Date) {
-  await tx.insert(message).values({ projectId: p.id, clientName: contact, kind: "message", anchor: m.anchor, body: m.body, at: now });
+export async function wrote(tx: Tx, p: Project, contact: string, m: Wrote, now: Date) {
+  const [row] = await tx.insert(message).values({ projectId: p.id, clientName: contact, kind: m.kind ?? "message", anchor: m.anchor, body: m.body, broken: m.broken ?? false, at: now }).returning({ id: message.id });
+  if (!row) throw new Error("the message insert returned nothing");
+  await attach(tx, m.files ?? [], { messageId: row.id });
   await tx.update(project).set({ ...moveTo("us", now), rev: p.rev + 1 }).where(eq(project.id, p.id));
-  await tx.insert(activity).values({ projectId: p.id, initials: initials(contact), text: m.text, quote: cut(m.body), at: now });
+  await tx.insert(activity).values({ projectId: p.id, initials: initials(contact), text: m.text, quote: cut(m.body) || null, at: now });
   await wake(tx, p, contact, now);
 }
 
 /** The client says what isn't right with the phase we asked about. We are no longer waiting for their approval; we ask again when it is fixed. */
-export const sendBack = Effect.fn("sendBack")(function* (input: Theirs & { phaseId: string; body: string }) {
-  const { projectId, email, phaseId } = input;
+export const sendBack = Effect.fn("sendBack")(function* (input: Theirs & { phaseId: string; body: string; files?: readonly string[] }) {
+  const { projectId, email, phaseId, files = [] } = input;
   const body = input.body.trim();
   const now = input.now ?? new Date();
   return yield* transact(async (tx): Promise<Outcome<object>> => {
-    if (!body || body.length > MAX_MESSAGE) return refused(`a message is 1 to ${MAX_MESSAGE} characters`);
+    if ((!body && !files.length) || body.length > MAX_MESSAGE) return refused(`a message is 1 to ${MAX_MESSAGE} characters`);
     const found = await theirs(tx, projectId, email, now);
     if (found.kind !== "theirs") return found;
     const { p, work, contact } = found;
     const phase = askedPhase(work);
     if (phase?.id !== phaseId) return refused(`${phaseId} isn't waiting for approval`);
+    const why = await cantSend(tx, projectId, files, { clientName: contact.name });
+    if (why) return refused(why);
     // an approval one of us recorded seconds ago, which they can't see yet: their own word wins
     const recorded = (await readProjectWork(tx, projectId))?.phases.find((x) => x.id === phaseId && x.approved);
     await setPhase(tx, projectId, phaseId, { askedAt: null, askedBy: null, ...(recorded && { approvedAt: null, approvedBy: null, approvedCrew: null }) });
@@ -351,30 +359,14 @@ export const sendBack = Effect.fn("sendBack")(function* (input: Theirs & { phase
       if (next) await setPhase(tx, projectId, next.id, { startedAt: null });
       await tx.update(project).set({ dueOn: recorded.endIso ?? p.dueOn }).where(eq(project.id, projectId));
     }
-    await wrote(tx, p, contact.name, { anchor: notRight(phase.name), body, text: `${firstName(contact.name)} says something isn't right with ${phase.name}` }, now);
-    return { kind: "done" };
-  });
-});
-
-/** The client writes to us, about a phase, an update or something else (`anchor`), once work has started. */
-export const writeToCrew = Effect.fn("writeToCrew")(function* (input: Theirs & { anchor: string | null; body: string }) {
-  const { projectId, email, anchor } = input;
-  const body = input.body.trim();
-  const now = input.now ?? new Date();
-  return yield* transact(async (tx): Promise<Outcome<object>> => {
-    if (!body || body.length > MAX_MESSAGE) return refused(`a message is 1 to ${MAX_MESSAGE} characters`);
-    const found = await theirs(tx, projectId, email, now);
-    if (found.kind !== "theirs") return found;
-    const { p, work, contact } = found;
-    if (!work.startedIso) return refused(`${projectId} hasn't started`);
-    await wrote(tx, p, contact.name, { anchor, body, text: `${firstName(contact.name)} wrote about ${anchor ?? "the project"}` }, now);
+    await wrote(tx, p, contact.name, { anchor: notRight(phase.name), body, text: `${firstName(contact.name)} says something isn't right with ${phase.name}`, files }, now);
     return { kind: "done" };
   });
 });
 
 /** The client says something we asked for is sent, with where it is. We check it; whose move the rest is doesn't change. */
-export const sendNeed = Effect.fn("sendNeed")(function* (input: Theirs & { needId: string; note: string }) {
-  const { projectId, email, needId } = input;
+export const sendNeed = Effect.fn("sendNeed")(function* (input: Theirs & { needId: string; note: string; files?: readonly string[] }) {
+  const { projectId, email, needId, files = [] } = input;
   const note = input.note.trim();
   const now = input.now ?? new Date();
   return yield* transact(async (tx): Promise<Outcome<object>> => {
@@ -385,9 +377,12 @@ export const sendNeed = Effect.fn("sendNeed")(function* (input: Theirs & { needI
     const need = work.needs.find((n) => n.id === needId);
     if (!need) return refused(`${projectId} has no need ${needId}`);
     if (need.state !== "open") return { kind: "done" };
+    const why = await cantSend(tx, projectId, files, { clientName: contact.name });
+    if (why) return refused(why);
     // one of us may have marked it as received seconds ago, which they can't see yet: that stays, with their note
     const [marked] = await tx.select({ crewId: needReceived.crewId }).from(needReceived).where(and(eq(needReceived.projectId, projectId), eq(needReceived.needId, needId)));
     await setNeed(tx, { projectId, needId, crewId: marked?.crewId ?? null, note, at: now });
+    await attach(tx, files, { needId });
     // the rest may still be with them, but they aren't quiet
     await tx.update(project).set({ ...(p.ball === "client" && moveTo("client", now)), rev: p.rev + 1 }).where(eq(project.id, projectId));
     await tx.insert(activity).values({ projectId, initials: initials(contact.name), text: `${firstName(contact.name)} says ${need.label} is sent`, quote: note || null, at: now });

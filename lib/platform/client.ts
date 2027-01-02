@@ -104,6 +104,8 @@ export type ClientSide = {
     /** its branch in the history */
     branch?: string;
     goLive: { fromIso: string; toIso: string };
+    /** the phase whose end it moves, which is what they agree to when it is stored */
+    ends?: { phase: string; fromIso: string; toIso: string };
     note: { author: string; initials: string; whenIso: string; body: string };
     /** what carries on until they answer: "we keep building the English flow" */
     meanwhile: string;

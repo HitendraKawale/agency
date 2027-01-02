@@ -22,11 +22,12 @@ import { istDate } from "@/lib/platform/format";
 import { waitingOn } from "@/lib/platform/waiting";
 import { editProject, type Editor } from "@/lib/projects/edit";
 import type { Content, Plan } from "@/lib/proposals/content";
+import { sayToCrew } from "@/lib/projects/desk-write";
 import { loadProposal } from "@/lib/proposals/load";
 import { acceptProposal, saveDraft, sendProposal, startDraft } from "@/lib/proposals/write";
 import { addRequest } from "@/lib/requests/add";
 import { readProjectWork } from "@/lib/work/load";
-import { askApproval, recordApproval, startWork, writeToCrew } from "@/lib/work/write";
+import { askApproval, recordApproval, startWork } from "@/lib/work/write";
 import { startHarness } from "./harness";
 
 const aryan: Editor = { id: "aryan", name: "Aryan", initials: "AK" };
@@ -105,7 +106,7 @@ describe("changes on Postgres", () => {
   test("from her message to a price she accepts, the new date, the work and its invoice", async () => {
     const who = await signed();
     const { projectId: id } = who;
-    await h.run(writeToCrew({ ...who, anchor: "Build", body: "Can the booking flow be in Hindi?", now: ist("10-20") }));
+    await h.run(sayToCrew({ ...who, about: "Build", body: "Can the booking flow be in Hindi?", now: ist("10-20") }));
     const asked = await inbox(id, ist("10-20", "13:00:00"));
     assert.deepEqual([asked.item?.asks, asked.thread?.signed?.lines.map((l) => l.label), asked.thread?.signed?.ends], [true, ["Booking flow", "Go live"], { phase: "Build", endIso: "2026-11-29" }]);
     const messageId = Number(asked.item?.messageId?.replace("message-", ""));
@@ -184,7 +185,7 @@ describe("changes on Postgres", () => {
   test("not now and withdrawn change nothing about the work, and the message can be priced again", async () => {
     const who = await signed();
     const { projectId: id } = who;
-    await h.run(writeToCrew({ ...who, anchor: null, body: "And Kannada?", now: ist("10-20") }));
+    await h.run(sayToCrew({ ...who, about: null, body: "And Kannada?", now: ist("10-20") }));
     const [m] = await db.select({ id: message.id }).from(message).where(eq(message.projectId, id)).orderBy(desc(message.id)).limit(1);
     const price = (now: Date) => h.run(saveChange({ projectId: id, of: null, messageId: m?.id ?? 0, fields: HINDI, send: true, by: aryan, now }));
     const a = await price(ist("10-20", "13:00:00"));
@@ -353,7 +354,7 @@ describe("changes on Postgres", () => {
 
     // Launch is on now, so that is the end that moves, and a reply doesn't take the price off her
     const b = await send(id, ist("11-05"));
-    await h.run(writeToCrew({ ...who, anchor: null, body: "Does that include SMS?", now: ist("11-06") }));
+    await h.run(sayToCrew({ ...who, about: null, body: "Does that include SMS?", now: ist("11-06") }));
     assert.equal((await p(id)).ball, "us");
     await h.run(replyToClient({ projectId: id, body: "It does.", after: null, by: aryan, now: ist("11-06", "13:00:00") }));
     assert.equal((await p(id)).ball, "client");
@@ -376,7 +377,7 @@ describe("changes on Postgres", () => {
   test("a fix is answered as a reply that names the line, and is never priced", async () => {
     const who = await signed();
     const { projectId: id } = who;
-    await h.run(writeToCrew({ ...who, anchor: null, body: "The slot picker skips Sundays.", now: ist("10-20") }));
+    await h.run(sayToCrew({ ...who, about: null, body: "The slot picker skips Sundays.", now: ist("10-20") }));
     await refused("not a line they signed", answerFix({ projectId: id, lineId: "nope", after: null, by: aryan, now: ist("10-20", "13:00:00") }));
     await h.run(answerFix({ projectId: id, lineId: "flow", after: null, by: aryan, now: ist("10-20", "13:00:00") }));
     await drainAt(ist("10-20", "13:00:11"));

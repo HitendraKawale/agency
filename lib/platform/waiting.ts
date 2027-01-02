@@ -25,7 +25,7 @@ export function waitingOn(row: PipelineRow, item: InboxItem | undefined, invoice
   const [first, ...rest] = onClient;
   // they can be nudged any day; when something is about to happen, that card has the button
   const theirs = first && !first.other && !quiet && row.wait && !row.wait.nudged ? [{ ...first, other: nudge(row) }, ...rest] : onClient;
-  return { onUs: [...(quiet ? [quiet] : []), ...onUs, ...invoices.flatMap(toSend)], onClient: [...theirs, ...unpaid.map((i) => toPay(i, todayIso))] };
+  return { onUs: [...(quiet ? [quiet] : []), ...onUs, ...unpaid.flatMap((i) => toLookFor(i)), ...invoices.flatMap(toSend)], onClient: [...theirs, ...unpaid.filter((i) => !i.claim).map((i) => toPay(i, todayIso))] };
 }
 
 const nudge = (row: PipelineRow) => ({ label: `Nudge ${firstName(row.contact.name)}`, quiet: "nudge" as const });
@@ -48,6 +48,12 @@ function toSend(i: InvoiceRecord): WaitingItem[] {
   if (i.state === "draft") return [{ ...card, glyph: "draft", title: "Draft invoice", body: `${i.title}, ${formatRupees(i.totalPaise)}. Check it and issue it.` }];
   if (i.email === "failed") return [{ ...card, glyph: "failed", title: `Email with ${nameOf(i)}`, body: "It didn't send." }];
   return [];
+}
+
+/** They say it is paid: ours to look for, and then to record or to say it isn't here. */
+function toLookFor(i: InvoiceRecord): WaitingItem[] {
+  if (!i.claim) return [];
+  return [{ id: `claim-${i.id}`, glyph: "issued", title: `${firstName(i.claim.by)} says ${nameOf(i)} is paid`, body: `Look for ${formatRupees(owed(i))}${i.claim.reference ? `, reference ${i.claim.reference}` : ""}.`, action: openInvoice(i) }];
 }
 
 function toPay(i: InvoiceRecord, todayIso: string): WaitingItem {
@@ -74,7 +80,7 @@ function atWork(row: PipelineRow, item: InboxItem | undefined, w: Work, todayIso
   if (asked?.mailed === "failed") onUs.push({ id: `ask-${asked.id}`, glyph: "failed", title: `Email about ${asked.name}`, body: `${name} hasn't been told it is ready to approve. It didn't send.`, action: { label: "Try again", act: { kind: "resend", what: { phaseId: asked.id } } } });
   for (const n of w.needs) {
     if (n.state !== "sent") continue;
-    onUs.push({ id: `need-${n.id}`, glyph: "waiting", title: n.label, body: `${name} says it's sent${n.note ? `: ${n.note}` : "."}`, action: { label: "We have it", act: { kind: "received", needId: n.id } }, other: { label: "Not here", act: { kind: "missing", needId: n.id } } });
+    onUs.push({ id: `need-${n.id}`, glyph: "waiting", title: n.label, body: `They say it's sent${n.note ? `: ${n.note}` : "."}`, action: { label: "We have it", act: { kind: "received", needId: n.id } }, other: { label: "Not here", act: { kind: "missing", needId: n.id } } });
   }
   if (!w.startedIso) onUs.push({ id: "start", glyph: "accepted", title: "First phase", body: `${w.phases[0]?.name ?? "It"} can start.`, action: { label: "Start the work", act: { kind: "start" } } });
   else if (now && !asked) {
@@ -96,7 +102,10 @@ function atWork(row: PipelineRow, item: InboxItem | undefined, w: Work, todayIso
     const price = c.pricePaise === null ? "" : `${formatRupees(c.pricePaise)}. `;
     const card = { id: `change-${c.id}`, title: c.title };
     if (c.state === "draft") onUs.push({ ...card, glyph: "draft", body: `${price}${name} hasn't seen it yet.`, action: { label: "Open", change: { kind: "open", id: c.id } } });
-    else if (c.state === "accepted") onUs.push({ ...card, glyph: "accepted", body: `${price}${name} accepted it ${shortDate(c.answered?.dayIso ?? todayIso)}. Work on it can start.`, action: { label: "It's done", change: { kind: "done", id: c.id } } });
+    else if (c.state === "accepted" && c.ready) {
+      if (c.ready.mailed === "failed") onUs.push({ ...card, id: `mail-change-${c.id}`, glyph: "failed", title: `Email about ${c.title}`, body: `${name} hasn't been told it can be tried. It didn't send.`, action: { label: "Try again", change: { kind: "resend", id: c.id } } });
+      onClient.push({ ...card, glyph: "waiting", body: `Ready since ${shortDate(istDate(new Date(c.ready.atIso)))}. ${name} hasn't said if it's right.`, action: { label: "It's done", change: { kind: "done", id: c.id } } });
+    } else if (c.state === "accepted") onUs.push({ ...card, glyph: "accepted", body: `${price}${name} accepted it ${shortDate(c.answered?.dayIso ?? todayIso)}. Work on it can start.`, action: { label: "It's done", change: { kind: "done", id: c.id } } });
     else if (c.state === "sent") {
       if (c.mailed === "failed") onUs.push({ ...card, id: `mail-change-${c.id}`, glyph: "failed", title: `Email about ${c.title}`, body: `${name} hasn't been told the price. It didn't send.`, action: { label: "Try again", change: { kind: "resend", id: c.id } } });
       onClient.push({ ...card, glyph: "waiting", body: `${price}Sent ${shortDate(c.sentIso ?? todayIso)}. Work on it starts once ${name} accepts.`, action: { label: "Withdraw", change: { kind: "withdraw", id: c.id } } });

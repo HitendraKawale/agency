@@ -47,7 +47,7 @@ export function Pay({ invoice: i }: { invoice: InvoiceRecord }) {
           className="mt-3 flex gap-2"
           onSubmit={(e) => {
             e.preventDefault();
-            act({ kind: "paid", invoice: i.id, reference: reference.trim() }, `Thanks. ${lead?.name ?? "We"} will check it.`);
+            void act({ kind: "paid", invoice: i.id, reference: reference.trim() }, `Thanks. ${lead?.name ?? "We"} will check it.`);
           }}
         >
           <input autoFocus value={reference} onChange={(e) => setReference(e.target.value)} maxLength={60} placeholder="The bank's reference, if you have it" aria-label="The bank's reference, if you have it" className="h-8 min-w-0 flex-1 rounded-lg bg-raised px-3 text-[13px] text-ink outline-none placeholder:text-faint focus:bg-raised-hover max-md:text-[16px]" />

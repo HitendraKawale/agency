@@ -6,7 +6,6 @@ import { answerQuoteAction, openedAction } from "@/app/(platform)/c/[project]/ha
 import { Button, IconButton } from "@/components/platform/button";
 import { pfPortal } from "@/components/platform/fonts";
 import { Field, TextArea } from "@/components/platform/primitives";
-import { WaitingCard } from "@/components/platform/project";
 import { MAX_NAME, MAX_QUOTE, quoteProblem, type Quote, type QuoteFields } from "@/lib/handover/handover";
 import "@/components/platform/handover/handover.css";
 
@@ -19,12 +18,6 @@ export function Opened({ projectId }: { projectId: string }) {
 }
 
 type Props = { projectId: string; /** the words they are looking at, so an answer can't land on others */ rev: number; quote: Quote; /** the crew can look, and can't answer as the client */ disabled: boolean };
-
-/** The quote among what waits on them on the project page. */
-export function QuoteCard({ primary, ...props }: Props & { primary: boolean }) {
-  const { quote } = props;
-  return <WaitingCard tone="client" glyph="waiting" title="Can we quote you?" body={`"${quote.words}" ${[quote.name, quote.role].filter(Boolean).join(", ")}.`} action={<QuoteAnswer {...props} primary={primary} />} />;
-}
 
 /**
  * Their answer about the quote: approve it as it is, change the words, name or role and approve that, or say no. After a yes

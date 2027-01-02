@@ -5,6 +5,7 @@ import { enqueueChase, startClocks } from "@/lib/chase/steps";
 import { Db } from "@/lib/db/db";
 import { enqueueReminders } from "@/lib/invoices/remind";
 import { istDate } from "@/lib/platform/format";
+import { dropUnsent } from "@/lib/projects/files";
 import { enqueueCosts } from "./costs";
 import { enqueue } from "./outbox";
 import { enqueueUpdates } from "./work";
@@ -32,4 +33,5 @@ export const enqueueDue = Effect.fn("enqueueDue")(function* (now: Date) {
   yield* enqueueChase(now);
   yield* enqueueReminders(now);
   yield* enqueueCosts(now);
+  yield* use((db) => dropUnsent(db, now));
 });

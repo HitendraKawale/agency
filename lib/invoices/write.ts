@@ -7,7 +7,7 @@
 // since, nothing is written and the page says so.
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { Effect } from "effect";
-import { activity, audit, billing, business, client, crew, invoice, outbox, payment, project } from "@/lib/db/schema";
+import { activity, audit, billing, business, client, crew, invoice, outbox, payment, paymentClaim, project } from "@/lib/db/schema";
 import { enqueue, reviveJob, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { firstName, formatRupees, istDate } from "@/lib/platform/format";
 import { drawInvoice } from "@/lib/platform/pdf/invoice-document";
@@ -256,6 +256,8 @@ export const recordPayment = Effect.fn("recordPayment")(function* (input: { invo
     const reference = paid.reference.trim().slice(0, 60);
     const [row] = await tx.insert(payment).values({ invoiceId, receivedPaise, tdsPaise, receivedOn, method, reference, recordedBy: by.id, at: now }).returning({ id: payment.id });
     if (!row) throw new Error("the payment insert returned nothing");
+    // whoever said they had paid it has been heard
+    await tx.update(paymentClaim).set({ checkedAt: now, checkedBy: by.id }).where(and(eq(paymentClaim.invoiceId, invoiceId), isNull(paymentClaim.checkedAt)));
     await log(tx, { projectId: p.id, by, text: paidText(by, inv.number, receivedPaise, tdsPaise), action: "payment", after: { paymentId: row.id, invoiceId, ...paid, reference }, at: now });
     if (receipt) await enqueue(tx, { kind: "receipt", key: receiptKey(row.id), payload: { paymentId: row.id }, runAfter: new Date(now.getTime() + UNDO_MS) });
     return { kind: "done", paymentId: row.id };
@@ -283,6 +285,7 @@ export const removePayment = Effect.fn("removePayment")(function* (input: { paym
     if (undo && job && !stopped) return refused(`payment ${paymentId}'s receipt has gone`);
     // a receipt that never went has nothing to send now
     if (!stopped) await tx.delete(outbox).where(and(eq(outbox.key, receiptKey(paymentId)), isNull(outbox.doneAt)));
+    await tx.update(paymentClaim).set({ checkedAt: null, checkedBy: null }).where(and(eq(paymentClaim.invoiceId, row.invoiceId), eq(paymentClaim.checkedAt, row.at)));
     await tx.delete(payment).where(eq(payment.id, paymentId));
     const { receivedPaise, tdsPaise, receivedOn, method, reference } = row;
     const change = { projectId: p.id, by, action: undo ? "undo payment" : "remove payment", before: { receivedPaise, tdsPaise, receivedOn, method, reference }, after: { paymentId, invoiceId: inv.id }, at: now };

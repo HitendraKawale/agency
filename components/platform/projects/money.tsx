@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMay } from "@/components/platform/access";
-import { Button } from "@/components/platform/button";
+import { Button, ButtonLink } from "@/components/platform/button";
 import { StatusGlyph, type GlyphState } from "@/components/platform/status-glyph";
 import { isUnpaid, owed, stateLabel, type InvoiceState } from "@/lib/invoices/status";
 import { daysBetween, formatRupees, shortDate } from "@/lib/platform/format";
@@ -10,17 +10,15 @@ import { slugOf } from "@/lib/invoices/number";
 import { Pay, Referral } from "@/components/platform/portal/desk/pay";
 import { BudgetDonut } from "./budget-donut";
 import { Body, None, Panel } from "./panel";
-import { Stored } from "./stored";
 import { useProject } from "./project-provider";
 
 const glyph: Record<InvoiceState, GlyphState> = { draft: "draft", issued: "issued", part: "issued", overdue: "overdue", paid: "paid", credited: "closed" };
 
 export function Money() {
-  const { side, row, overview, money: books, claims, received, live, todayIso } = useProject();
+  const { side, row, overview, money: books, claims, received, act, live, todayIso } = useProject();
   const client = side === "client";
   const due = client ? books?.all.invoices.find((i) => isUnpaid(i.state) && !claims.has(i.id)) : undefined;
   if (!useMay("money")) return <Body><None>Prices aren&apos;t open to you.</None></Body>;
-  if (live) return <Stored what="Its payments and invoices are on the Client page." tab="money" />;
   if (!books) return <Body><None>The price shows here once the contract is signed.</None></Body>;
   const { all: money, sum } = books;
   return (
@@ -59,11 +57,13 @@ export function Money() {
       <Panel title="Payments" note={money.tax.word === "No GST" ? undefined : `with ${money.tax.word}`}>
         <ul className="-mx-2">
           {money.toInvoice.map((t) => (
-            <li key={t.title} className="flex h-11 items-center gap-3 px-2 text-[13px]">
+            <li key={`${t.title}${t.label}`} className="flex h-11 items-center gap-3 px-2 text-[13px]">
               <StatusGlyph state="draft" />
               <span className="font-medium text-ink-1">{t.title}</span>
               <span className="truncate text-faint">Not invoiced, {t.label}</span>
               <span className="ml-auto tabular-nums text-ink-1">{formatRupees(t.amountPaise)}</span>
+              {/* made where the client's billing details are */}
+              {live && !client && <ButtonLink href={`/admin/clients/${row.id}?tab=money`}>Draft it</ButtonLink>}
             </li>
           ))}
           {money.invoices.map((i) => (
@@ -73,13 +73,19 @@ export function Money() {
                 <span className="flex min-w-0 gap-x-3 max-sm:flex-col">
                 <span className="font-medium text-ink-1">{i.title}</span>
                 <span className="text-faint max-sm:break-words sm:truncate">
-                  {claims.has(i.id) ? (client ? "You said it is paid, we are checking" : `Said to be paid${claims.get(i.id) ? `, reference ${claims.get(i.id)}` : ""}`) : i.state === "overdue" && i.dueIso ? `${daysBetween(i.dueIso, todayIso)} days late` : stateLabel[i.state]}
+                  {claims.has(i.id) ? (client ? "We are checking that it arrived" : `Said to be paid${claims.get(i.id) ? `, reference ${claims.get(i.id)}` : ""}`) : i.state === "overdue" && i.dueIso ? `${daysBetween(i.dueIso, todayIso)} days late` : stateLabel[i.state]}
                   {i.issuedIso && `, sent ${shortDate(i.issuedIso)}`}
                 </span>
                 </span>
                 <span className="ml-auto tabular-nums text-ink-1">{formatRupees(i.state === "part" ? owed(i) : i.totalPaise)}</span>
               </Link>
               {/* a stored invoice is paid on its own page, with the date and the bank's reference */}
+              {isUnpaid(i.state) && live && !client && (
+                <span className="flex gap-1.5 px-2">
+                  {claims.has(i.id) && <Button onClick={() => void act({ kind: "unpaid", invoice: i.id }, "It is waiting on them again")}>Not here yet</Button>}
+                  <ButtonLink tone={claims.has(i.id) ? "primary" : "quiet"} href={`/admin/invoices/${i.id}`}>Record payment</ButtonLink>
+                </span>
+              )}
               {isUnpaid(i.state) && !live && !client && (
                 <span className="px-2">
                   <Button tone={claims.has(i.id) ? "primary" : "quiet"} onClick={(e) => {

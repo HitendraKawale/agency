@@ -30,7 +30,12 @@ export type Change = {
   sentAtIso: string | null;
   sentIso: string | null;
   answered: { by: string; atIso: string; dayIso: string } | null;
+  /** we built it and asked them to try it; null again once they send it back */
+  ready: { atIso: string; crewId: string | null; mailed: Mailed } | null;
   doneIso: string | null;
+  doneAtIso: string | null;
+  /** who of theirs said it is right; null when we marked it done ourselves */
+  doneBy: string | null;
   mailed: Mailed;
 };
 
@@ -96,7 +101,7 @@ export function endMove(work: Work, days: number): { phaseId: string; phase: str
 }
 
 /** "Build would end on 3 Dec, not 29 Nov." */
-export const moveLine = (m: NonNullable<ReturnType<typeof endMove>>) => `${m.phase} would end on ${shortDate(m.toIso)}, not ${shortDate(m.fromIso)}.`;
+export const moveLine = (m: { phase: string; fromIso: string; toIso: string }) => `${m.phase} would end on ${shortDate(m.toIso)}, not ${shortDate(m.fromIso)}.`;
 
 const numbers = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 /** "four days" */
@@ -124,6 +129,7 @@ export function changeLine(c: Change, them: string | null): string {
     case "sent":
       return them ? `Waiting for ${them} since ${shortDate(c.sentIso ?? "")}` : "Waiting for your answer";
     case "accepted":
+      if (c.ready) return them ? `Waiting for ${them} to try it` : "Waiting for you to try it";
       return `Accepted ${shortDate(c.answered?.dayIso ?? "")}`;
     case "done":
       return `Done ${shortDate(c.doneIso ?? "")}`;

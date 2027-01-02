@@ -10,13 +10,18 @@ import { pfPortal } from "@/components/platform/fonts";
 import type { Piece } from "@/lib/platform/desk";
 import { cn } from "@/lib/utils";
 import { Glyph, glyphs } from "./glyph";
-import { Pieces, piecesOf } from "./pieces";
+import { toast } from "@/components/platform/toast";
+import { MAX_FILES } from "@/lib/projects/file-limits";
+import { Pieces, usePieces } from "./pieces";
 import { Hearing, useRecorder } from "./voice";
 
 export type Draft = { text: string; about: string | null; pieces: Piece[] };
 
 /** What was being written when a sheet was closed, until it is sent. */
 const drafts = new Map<string, Draft>();
+const nameOf = (a: Ask) => `${a.title}${a.to ?? ""}`;
+/** What the box for `ask` opens with. */
+export const keepDraft = (ask: Ask, draft: Draft) => void drafts.set(nameOf(ask), draft);
 
 export function Write({ keep, about: given = null, abouts = [], placeholder, send: word = "Send", note, onSend, focus = false, bare = false }: { /** closing it keeps what was written, under this name */ keep?: string; about?: string | null; /** what it could be about; none when that is already settled */ abouts?: readonly string[]; placeholder: string; send?: string; /** who gets it */ note?: ReactNode; onSend: (d: Draft) => void; focus?: boolean; /** it sits on a tile already */ bare?: boolean }) {
   const [text, setText] = useState(() => (keep && drafts.get(keep)?.text) || "");
@@ -25,9 +30,13 @@ export function Write({ keep, about: given = null, abouts = [], placeholder, sen
   const [over, setOver] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
-  const add = (more: readonly Piece[]) => setPieces((p) => [...p, ...more]);
-  const mic = useRecorder((p) => add([p]));
-  const empty = !text.trim() && !pieces.length;
+  const { take, keep: keepVoice, busy } = usePieces();
+  const add = (more: readonly Piece[]) => {
+    if (pieces.length + more.length > MAX_FILES) toast(`${MAX_FILES} files go with one message. Send the rest after it.`);
+    setPieces((p) => [...p, ...more].slice(0, MAX_FILES));
+  };
+  const mic = useRecorder((p) => void keepVoice(p).then(add));
+  const empty = (!text.trim() && !pieces.length) || busy > 0;
   useEffect(() => {
     if (focus) field.current?.focus({ preventScroll: true });
   }, [focus]);
@@ -58,7 +67,7 @@ export function Write({ keep, about: given = null, abouts = [], placeholder, sen
         if (!e.dataTransfer.files.length) return;
         e.preventDefault();
         setOver(false);
-        void piecesOf(e.dataTransfer.files).then(add);
+        void take(e.dataTransfer.files).then(add);
       }}
       className={cn("rounded-2xl p-2 transition-colors duration-150", bare ? "bg-raised transition-colors focus-within:bg-raised-hover" : "bg-overlay focus-within:bg-raised", over && "bg-raised-hover")}
     >
@@ -69,7 +78,7 @@ export function Write({ keep, about: given = null, abouts = [], placeholder, sen
         onPaste={(e) => {
           if (!e.clipboardData.files.length) return;
           e.preventDefault();
-          void piecesOf(e.clipboardData.files).then(add);
+          void take(e.clipboardData.files).then(add);
         }}
         onKeyDown={(e) => {
           if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
@@ -107,7 +116,7 @@ export function Write({ keep, about: given = null, abouts = [], placeholder, sen
               <Glyph d={glyphs.mic} />
             </button>
             {abouts.length > 0 && <About value={about} all={abouts} onPick={setAbout} />}
-            <span className="ml-auto truncate pl-2 pr-1 text-[13px] text-faint max-sm:hidden">{note}</span>
+            <span className="ml-auto truncate pl-2 pr-1 text-[13px] text-faint max-sm:hidden">{busy ? `Uploading ${busy === 1 ? "a file" : `${busy} files`}` : note}</span>
             <span className="max-sm:ml-auto">
               <Button size="md" tone="primary" type="submit" disabled={empty}>{word}</Button>
             </span>
@@ -121,7 +130,7 @@ export function Write({ keep, about: given = null, abouts = [], placeholder, sen
           onChange={(e) => {
             const picked = [...(e.target.files ?? [])];
             e.target.value = "";
-            void piecesOf(picked).then(add);
+            void take(picked).then(add);
           }}
         />
       </div>
@@ -155,7 +164,7 @@ function About({ value, all, onPick }: { value: string | null; all: readonly str
   );
 }
 
-export type Ask = { title: string; about?: string | null; placeholder: string; broken?: boolean; /** the message it answers */ to?: string; /** the strand it sends back to us */ back?: string; /** what was pressed to open it */ from?: Element | null };
+export type Ask = { title: string; about?: string | null; placeholder: string; broken?: boolean; /** the message it answers */ to?: string; /** the strand it sends back to us */ back?: string; /** what was pressed to open it */ from?: Element | null; /** opened again with what was written, after it didn't go */ again?: number };
 
 /** The same box over the page: in the middle of a wide screen, at the bottom of a phone where the thumb is. */
 export function WriteSheet({ ask, onClose, abouts, note, onSend }: { ask: Ask | null; onClose: () => void; abouts: readonly string[]; note: ReactNode; onSend: (d: Draft, ask: Ask) => void }) {
@@ -181,7 +190,7 @@ export function WriteSheet({ ask, onClose, abouts, note, onSend }: { ask: Ask | 
               <Dialog.Title className="text-[17px] font-semibold leading-6 tracking-[-0.025em] text-ink">{shown?.title}</Dialog.Title>
               <IconButton icon="close" label="Close" onClick={onClose} />
             </div>
-            {shown && <Write key={shown.title} keep={`${shown.title}${shown.to ?? ""}`} bare focus about={shown.about ?? null} abouts={shown.about === undefined ? abouts : []} placeholder={shown.placeholder} note={note} onSend={(d) => {
+            {shown && <Write key={`${shown.title}-${shown.again ?? 0}`} keep={nameOf(shown)} bare focus about={shown.about ?? null} abouts={shown.about === undefined ? abouts : []} placeholder={shown.placeholder} note={note} onSend={(d) => {
               sent.current = true;
               onSend(d, shown);
             }} />}
