@@ -35,7 +35,7 @@ const widest = "max-xl:hidden";
 const wide = "max-lg:hidden";
 const pad = "max-md:hidden";
 /** A cell that opens something: its own tone under the pointer, over the row's. */
-const cell = "relative z-[1] -mx-1.5 inline-flex h-7 min-w-0 max-w-full items-center gap-2 rounded-md px-1.5 text-[12px] transition-colors duration-150 hover:bg-raised-hover hover:duration-0 data-[popup-open]:bg-raised-hover";
+const cell = "relative z-[1] -mx-1.5 inline-flex h-7 min-w-0 max-w-[calc(100%+12px)] items-center gap-2 rounded-md px-1.5 text-[12px] transition-colors duration-150 hover:bg-raised-hover hover:duration-0 data-[popup-open]:bg-raised-hover";
 
 type Group = "none" | "step" | "owner" | "ball" | "urgency";
 type Order = "activity" | "deadline" | "value" | "name" | "urgency";
