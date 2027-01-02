@@ -83,6 +83,7 @@ function lumen(todayIso: string): ProjectFacts {
     },
     update: { health: "late", phase: "Launch", body: "The doctor pages are two days over, so the texts to patients start later than we said. Launch day hasn't moved.", movedTo: null, who: "aryan", iso: on(-2) },
     resources: [
+      { id: "doc:1", label: "How booking works", doc: { id: 1, body: "A patient books from a phone, usually in the evening.\n\n## The steps\n\n1. Pick a clinic\n2. Pick a doctor, or **anyone who is free**\n3. Pick a time and pay\n\n## What we agreed\n\n- A slot is held for ten minutes while they pay\n- The clinic can close a day, and the slots go at once\n- No account: a phone number is enough\n\n> Nine in fourteen patients book by phone today, because the old form never says whether it worked.\n\n## Still open\n\n- [ ] Who changes a doctor's hours\n- [x] Which clinics open first" }, who: "aryan", whenIso: on(-20) },
       { id: "repo", label: "lumen-booking", url: "https://github.com/example/lumen-booking", who: "mayank", whenIso: on(-35) },
       { id: "figma", label: "Booking flow", url: "https://www.figma.com/design/example/Booking-flow", who: "aryan", whenIso: on(-50) },
     ],

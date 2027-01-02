@@ -823,6 +823,33 @@ export const projectLink = pgTable(
   (t) => [index("project_link_project").on(t.projectId)],
 );
 
+/** What the crew writes down about a project, in markdown, listed with its resources (lib/projects/docs.ts). Never read by a client's page. */
+export const projectDoc = pgTable(
+  "project_doc",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    /** empty until it is given one */
+    title: text().notNull().default(""),
+    body: text().notNull().default(""),
+    /** up by one with every save */
+    rev: integer().notNull().default(0),
+    createdBy: text()
+      .notNull()
+      .references(() => crew.id),
+    createdAt: at("created_at").notNull().defaultNow(),
+    updatedBy: text()
+      .notNull()
+      .references(() => crew.id),
+    updatedAt: at("updated_at").notNull().defaultNow(),
+    /** taken off; kept, so it can be put back */
+    removedAt: at("removed_at"),
+  },
+  (t) => [index("project_doc_project").on(t.projectId)],
+);
+
 /** A stretch of days someone in the crew has on a project. What the client owes us is the signed proposal's `needs`. */
 export const task = pgTable(
   "task",
@@ -864,6 +891,8 @@ export const attachment = pgTable(
       .references(() => project.id),
     messageId: bigint({ mode: "number" }).references(() => message.id),
     needId: text(),
+    /** the document it is shown in */
+    docId: bigint({ mode: "number" }).references(() => projectDoc.id),
     name: text().notNull(),
     kind: text({ enum: ["image", "pdf", "voice", "file"] }).notNull(),
     type: text().notNull(),

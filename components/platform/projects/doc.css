@@ -1,0 +1,162 @@
+/* A document's words. Spacing says what belongs together; there are no lines. */
+.pf-doc {
+  min-height: 40vh;
+  color: var(--color-ink-1);
+  font-size: 15px;
+  line-height: 24px;
+  outline: none !important;
+  overflow-wrap: break-word;
+}
+.pf-doc > * + * {
+  margin-top: 12px;
+}
+.pf-doc :is(h1, h2, h3) {
+  color: var(--color-ink);
+  font-weight: 600;
+  text-wrap: balance;
+}
+.pf-doc h1 {
+  font-size: 24px;
+  line-height: 30px;
+  letter-spacing: -0.035em;
+}
+.pf-doc h2 {
+  font-size: 19px;
+  line-height: 26px;
+  letter-spacing: -0.03em;
+}
+.pf-doc h3 {
+  font-size: 15px;
+  line-height: 24px;
+  letter-spacing: -0.015em;
+}
+.pf-doc * + :is(h1, h2) {
+  margin-top: 36px;
+}
+.pf-doc * + h3 {
+  margin-top: 24px;
+}
+.pf-doc :is(h1, h2, h3) + * {
+  margin-top: 8px;
+}
+.pf-doc :is(strong, b) {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.pf-doc a {
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-decoration-color: var(--color-ink-4);
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+.pf-doc a:hover {
+  text-decoration-color: var(--color-ink);
+}
+.pf-doc :is(ul, ol) {
+  padding-left: 22px;
+}
+.pf-doc ul {
+  list-style: disc;
+}
+.pf-doc ol {
+  list-style: decimal;
+}
+.pf-doc li::marker {
+  color: var(--color-ink-3);
+}
+.pf-doc li + li,
+.pf-doc li > * + * {
+  margin-top: 6px;
+}
+.pf-doc ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+.pf-doc ul[data-type="taskList"] li {
+  display: flex;
+  gap: 10px;
+}
+.pf-doc ul[data-type="taskList"] label {
+  display: flex;
+  align-items: center;
+  height: 24px;
+}
+.pf-doc ul[data-type="taskList"] input {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  background: var(--color-raised-hover);
+  cursor: pointer;
+}
+.pf-doc ul[data-type="taskList"] input:checked {
+  background: var(--color-ink);
+}
+.pf-doc ul[data-type="taskList"] input:checked::after {
+  content: "";
+  width: 5px;
+  height: 9px;
+  border: solid var(--color-noir);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+.pf-doc ul[data-type="taskList"] li > div {
+  margin-top: 0;
+  flex: 1;
+  min-width: 0;
+}
+.pf-doc ul[data-type="taskList"] li[data-checked="true"] > div {
+  color: var(--color-faint);
+}
+.pf-doc blockquote {
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--color-overlay);
+  color: var(--color-ink-2);
+}
+.pf-doc :not(pre) > code {
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--color-raised);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 13px;
+}
+.pf-doc pre {
+  overflow-x: auto;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--color-overlay);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 13px;
+  line-height: 20px;
+}
+.pf-doc img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 14px;
+}
+.pf-doc img.ProseMirror-selectednode {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 3px;
+}
+/* two rules cost less to read than a line: a gap */
+.pf-doc hr {
+  height: 24px;
+  border: 0;
+}
+.pf-doc p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  float: left;
+  height: 0;
+  color: var(--color-faint);
+  pointer-events: none;
+}
+@media (max-width: 767px) {
+  /* smaller than this and a phone zooms in to type */
+  .pf-doc {
+    font-size: 16px;
+  }
+}

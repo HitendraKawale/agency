@@ -60,6 +60,7 @@ const columns: { title: string; keys: [string, ...string[]][] }[][] = [
         ["Write to the client", "W"],
         ["Post an update", "U"],
         ["Add work", "N"],
+        ["Write a document", "D"],
         ["Keep a link", "L"],
         ["Change status", "S"],
         ["Open a section", "1", "7"],

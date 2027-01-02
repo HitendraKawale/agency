@@ -53,6 +53,9 @@ function write(id: string, shared: boolean, deeds: readonly Deed[]): boolean {
   return whole;
 }
 
+/** The newest save of a sample's document, in place of the one before it: the browser has room for one of each. */
+export const keepDocDeed = (id: string, deed: Extract<Deed, { kind: "doc" }>) => write(id, true, [...read(id, true, true).filter((d) => !(d.kind === "doc" && d.doc === deed.doc)), deed]);
+
 function subscribe(l: () => void) {
   listeners.add(l);
   return () => void listeners.delete(l);
