@@ -184,7 +184,7 @@ export const updateTitle = (u: Pick<WorkUpdate, "phase" | "health" | "movedTo">)
 /** What a client's message says it is about when they were asked to approve a phase and something isn't right. */
 export const notRight = (phase: string): string => `${phase}, not approved`;
 /** Why an update can't be posted as it is, or null. The composer and the server both ask. */
-export function updateProblem(w: Work, u: { phaseId: string; health: Health; body: string; movedTo: string | null }, todayIso: string): string | null {
+export function updateProblem(w: Pick<Work, "startedIso"> & { phases: readonly Pick<WorkPhase, "id" | "name" | "state" | "startIso" | "endIso">[] }, u: { phaseId: string; health: Health; body: string; movedTo: string | null }, todayIso: string): string | null {
   const phase = w.phases.find((p) => p.id === u.phaseId);
   if (!w.startedIso) return "Work hasn't started.";
   if (!phase) return "Pick a phase.";

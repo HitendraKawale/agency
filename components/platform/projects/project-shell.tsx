@@ -22,6 +22,7 @@ import { sectionHref } from "@/lib/platform/project";
 import { applyToRow } from "@/lib/projects/change";
 import { useEdits } from "@/components/platform/pipeline/use-edits";
 import { ProjectProvider, useProject, type Given } from "./project-provider";
+import { ProjectCommands } from "./commands";
 import { StatusMenu } from "./status-menu";
 
 type Listed = Pick<PipelineRow, "id" | "name" | "favicon" | "step" | "health" | "handedIso">;
@@ -70,7 +71,8 @@ export function ProjectShell({ projects, children, ...given }: Omit<Given, "side
 }
 
 function Shell({ projects, served, onRow, children }: { projects: Listed[]; served: PipelineRow; onRow: (row: PipelineRow) => void; children: ReactNode }) {
-  const { row, liveIso, todayIso, live } = useProject();
+  const { row, liveIso, todayIso, live, work, postUpdate } = useProject();
+  const [picking, setPicking] = useState(false);
   const pickOn = usePick(todayIso, live, [served], onRow);
   const section = sectionAt(usePathname());
   return (
@@ -101,7 +103,7 @@ function Shell({ projects, served, onRow, children }: { projects: Listed[]; serv
           <span className="pf-grow" />
           {/* the Overview says it in a tile of its own */}
           {liveIso && section !== "overview" && <span className="mr-2 text-[13px] text-faint max-sm:hidden">Live on {shortDate(liveIso)}</span>}
-          <StatusMenu row={row} onPick={(drop) => pickOn(row, drop)} hotkey />
+          <StatusMenu row={row} onPick={(drop) => pickOn(row, drop)} hotkey asked={picking} onAsked={setPicking} onUpdate={work ? postUpdate : undefined} />
           {/* only a project with a client's side has a page to open */}
           {(!live || row.sharedIso) && (
             <span className="max-md:hidden">
@@ -110,6 +112,7 @@ function Shell({ projects, served, onRow, children }: { projects: Listed[]; serv
           )}
         </header>
         {children}
+        <ProjectCommands section={section} onStatus={() => setPicking(true)} />
       </section>
   );
 }

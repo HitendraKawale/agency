@@ -12,7 +12,7 @@ import { withoutTypedAmounts } from "@/lib/crew/access";
 import { Db, type Database } from "@/lib/db/db";
 import { acceptance, activity, attachment, audit, client, crew, message, needReceived, paymentClaim, person, phaseProgress, project, projectCrew, projectLink, projectPerson, proposalVersion, reaction, request, task } from "@/lib/db/schema";
 import { photoPath } from "@/lib/people/photo";
-import { aboutLine, CONTRACT, sentLine, type Deed, type DeskBase, type Feeling } from "@/lib/platform/desk";
+import { aboutLine, CONTRACT, newsOf, sentLine, type Deed, type DeskBase, type Feeling } from "@/lib/platform/desk";
 import { addDays, istDate } from "@/lib/platform/format";
 import { portraitOf } from "@/lib/platform/portraits";
 import { unmarked } from "@/lib/platform/words";
@@ -212,7 +212,8 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
   }
   for (const u of work?.updates ?? []) {
     const phase = begun.find((x) => x.id === u.phaseId);
-    if (phase) mark(u.atIso, u.initials, { about: phase.name, branch: phaseStrand(phase.id) });
+    const { text, detail } = newsOf({ ...u, body: words(u.body) });
+    if (phase) mark(u.atIso, u.initials, { about: phase.name, branch: phaseStrand(phase.id), moment: true, health: u.health, text, detail });
   }
   for (const x of shown) {
     mark(x.sentAtIso, null, { opens: [changeStrand(x.id)] });
@@ -340,6 +341,7 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
   const named = new Set([...on, ...history.flatMap((h) => [h.who, ...(h.felt ?? []).flatMap((f) => f.who)]), ...planned.map((t) => t.who), ...deeds.map((d) => d.deed.who)]);
   const people = [...ours, ...others, ...theirs].filter((x) => x === contact || x === me || viewer.kind === "crew" || named.has(x.id));
   const stopped = Boolean(p.closedAt ?? p.pausedAt);
+  const newest = work?.updates[0];
   return {
     facts: {
       people,
@@ -354,6 +356,8 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
       history,
       tasks: [...planned, ...needs],
       site: { address: p.siteUrl ?? "", stage: p.launchedOn && p.launchedOn <= todayIso ? "Live" : "Not live yet", days: [], sources: [], problems: [] },
+      ...(work?.startedIso && { work: { startedIso: work.startedIso, phases: work.phases.map(({ id, name, state, startIso, endIso }) => ({ id, name, state, startIso, endIso })) } }),
+      ...(newest && { update: { health: newest.health, phase: newest.phase, body: words(newest.body), movedTo: newest.movedTo, who: author(newest.initials), iso: newest.dayIso } }),
       ...(viewer.kind === "crew" && { resources: links.map((l) => ({ id: resourceKey(l.id), label: words(l.label), ...(l.url && { url: l.url }), ...(l.file && { piece: pieceOf(l.file) }), ...(l.messageId !== null && { sent: true }), who: l.by, whenIso: istDate(l.at) })) }),
     },
     changes,

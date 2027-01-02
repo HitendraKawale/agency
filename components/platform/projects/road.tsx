@@ -4,14 +4,17 @@
 // the client's answer it also shows where that day would move, which no other part of the page says. Both sides have it.
 import Link from "next/link";
 import { useProject } from "./project-provider";
+import { Words } from "./words";
 import { usePhaseWork } from "./work-list";
 import { daysOf, liveWith } from "@/lib/platform/desk";
 import { daysBetween, firstName, shortDate } from "@/lib/platform/format";
 import { rangeLabel } from "@/lib/proposals/content";
+import { StatusGlyph } from "@/components/platform/status-glyph";
 import { cn } from "@/lib/utils";
+import { STALE_DAYS } from "@/lib/work/plan";
 
 export function Road({ className }: { className?: string }) {
-  const { side, them, overview, liveIso, todayIso, changes, agreed, agreedIso, tasks, href, facts } = useProject();
+  const { side, them, update, person, write, writes, overview, liveIso, todayIso, changes, agreed, agreedIso, tasks, href, facts } = useProject();
   const client = side === "client";
   const live = liveIso!;
   const counts = usePhaseWork();
@@ -35,6 +38,21 @@ export function Road({ className }: { className?: string }) {
           </p>
         )}
       </div>
+      {/* what we last told them about it stands with it, and can be answered there */}
+      {client && update && daysBetween(update.iso, todayIso) < STALE_DAYS && (
+        <div className="mt-3 flex items-start gap-3 text-[14px] leading-5">
+          <span className="pt-0.5">
+            <StatusGlyph state={update.health} />
+          </span>
+          <div className="min-w-0 max-w-[64ch] flex-1">
+            <Words text={update.body} className="text-ink-1" />
+            <p className="mt-1 flex items-center gap-3 text-[13px] text-faint">
+              {`${person(update.who).name}, ${shortDate(update.iso)}`}
+              {writes && <button type="button" onClick={() => write({ title: `Answer ${person(update.who).name}`, about: update.phase, quote: update.body, placeholder: "What do you say?" })} className="font-medium text-ink-2 underline decoration-ink-4 underline-offset-4 transition-colors duration-150 hover:text-ink max-md:min-h-11">Reply</button>}
+            </p>
+          </div>
+        </div>
+      )}
       <Link href={`${href("calendar")}?view=list`} aria-label="Open the work, phase by phase" className="mt-5 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 md:grid-cols-[minmax(72px,auto)_minmax(0,1fr)_minmax(64px,auto)] rounded-lg">
         {phases.map((p, i) => {
           // counted from the work itself, and only when there is some

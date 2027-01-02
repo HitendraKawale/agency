@@ -14,13 +14,15 @@ import { cn } from "@/lib/utils";
  * Where a project stands, and every step it could go to. Picking one does the real thing, as dropping its card on the
  * board does (lib/platform/board.ts); a step it can't take says why, in its place. S opens it and a number picks.
  */
-export function StatusMenu({ row, onPick, hotkey = false, quiet = false }: { row: PipelineRow; onPick: (drop: Drop) => void; hotkey?: boolean; quiet?: boolean }) {
-  const [open, setOpen] = useState(false);
+export function StatusMenu({ row, onPick, hotkey = false, quiet = false, asked, onAsked, onUpdate }: { /** opened from somewhere else */ asked?: boolean; onAsked?: (open: boolean) => void; /** tells the client how it is going */ onUpdate?: () => void; row: PipelineRow; onPick: (drop: Drop) => void; hotkey?: boolean; quiet?: boolean }) {
+  const [own, setOwn] = useState(false);
+  const open = asked ?? own;
+  const setOpen = onAsked ?? setOwn;
   const list = useRef<HTMLDivElement>(null);
   useKey("s", (e) => {
     e.preventDefault();
     setOpen(true);
-  }, [], hotkey);
+  }, [setOpen], hotkey);
   const word = row.health === "late" ? "Late" : row.health === "atrisk" ? "At risk" : stepWord(row);
   return (
     <Menu.Root open={open} onOpenChange={setOpen}>
@@ -66,6 +68,12 @@ export function StatusMenu({ row, onPick, hotkey = false, quiet = false }: { row
                 </Menu.Item>
               );
             })}
+            {onUpdate && (
+              <Menu.Item onClick={onUpdate} className="menu-item mt-2">
+                <span className="grow">{row.health ? "Say how it is going now" : "Post an update"}</span>
+                <Kbd k="U" />
+              </Menu.Item>
+            )}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>

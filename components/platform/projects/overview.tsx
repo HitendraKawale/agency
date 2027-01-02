@@ -11,8 +11,9 @@ import { StatusGlyph } from "@/components/platform/status-glyph";
 import { toast } from "@/components/platform/toast";
 import { useViewer } from "@/components/platform/viewer";
 import type { WaitingItem } from "@/lib/platform/client";
-import { agoLabel } from "@/lib/platform/format";
+import { agoLabel, agoWords, daysBetween, firstName, shortDate } from "@/lib/platform/format";
 import { cn } from "@/lib/utils";
+import { healthWord, STALE_DAYS } from "@/lib/work/plan";
 import { BudgetDonut } from "./budget-donut";
 import { Face } from "./face";
 import { lineHref } from "./activity";
@@ -22,6 +23,7 @@ import { usePapers } from "./papers";
 import { useProject } from "./project-provider";
 import { Resources } from "./resources";
 import { Road } from "./road";
+import { Words } from "./words";
 
 /**
  * A project at a glance, as a bento. Each fact is in one tile and every tile does something: what waits, with its answer; the
@@ -34,7 +36,10 @@ export function Overview() {
     <Body>
       <div className="flex flex-col gap-2.5 lg:grid lg:grid-cols-12">
         <Waiting className="lg:col-span-7" />
-        <Cover />
+        <div className="flex min-w-0 flex-col gap-2.5 lg:col-span-5">
+          <Cover />
+          <Standing />
+        </div>
         {overview.phases.length > 0 && liveIso && <Road className="lg:col-span-12" />}
         <div className="grid min-h-[200px] grid-cols-2 gap-2.5 lg:col-span-7">
           <People />
@@ -57,7 +62,7 @@ function Cover() {
   const { facts, overview, address } = useProject();
   const url = address ? (address.startsWith("http") ? address : `https://${address}`) : null;
   return (
-    <section className="flex min-h-[200px] min-w-0 flex-col overflow-hidden rounded-2xl bg-overlay lg:col-span-5 lg:self-start max-lg:min-h-0" aria-label="About it">
+    <section className="flex min-h-[200px] min-w-0 flex-col overflow-hidden rounded-2xl bg-overlay max-lg:min-h-0" aria-label="About it">
       {facts.shot && (
         // eslint-disable-next-line @next/next/no-img-element -- a screenshot, shown as it is
         <img src={facts.shot.src} alt={facts.shot.alt} width={1200} height={720} className="aspect-[5/3] w-full object-cover object-top" />
@@ -72,6 +77,25 @@ function Cover() {
     </section>
   );
 }
+/** How we last told the client it was going, and the way to tell them again. Only once there is work to tell them about. */
+function Standing() {
+  const { update, work, postUpdate, person, todayIso, them } = useProject();
+  if (!work && !update) return null;
+  // after two weeks the word no longer says how it is
+  const old = update && daysBetween(update.iso, todayIso) >= STALE_DAYS;
+  return (
+    <section className={cn(tile, "flex-1")} aria-label="The last update">
+      <span className="flex min-h-7 items-center gap-2">
+        {update && !old && <StatusGlyph state={update.health} />}
+        <span className="font-medium text-ink">{!update ? `${firstName(them.name)} hasn't had an update yet` : old ? `Nothing since ${shortDate(update.iso)}` : healthWord[update.health]}</span>
+        {update && !old && <span className="truncate text-faint">{`${person(update.who).name}, ${agoWords(update.iso, todayIso)}`}</span>}
+        {work && <span className="ml-auto"><Button hint="U" onClick={postUpdate}>{update ? "Update" : "Write one"}</Button></span>}
+      </span>
+      {update && <Words text={update.body} className="mt-2 line-clamp-4 text-[14px] leading-5 text-ink-1" />}
+    </section>
+  );
+}
+
 /** Who it is for, what they signed, and the way to write to them. */
 function Client() {
   const { href, row, overview, record, to, turns, write, writes } = useProject();
@@ -230,7 +254,10 @@ function Group({ title, items }: { title: string; items: WaitingItem[] }) {
 export function Recent({ className }: { className?: string }) {
   const papers = usePapers();
   const show = useViewer();
-  const { href, history, person, todayIso } = useProject();
+  const { href, history: all, person, todayIso, update, overview } = useProject();
+  // the newest update stands in a tile of its own
+  const standing = update && overview.phases.length > 0 && daysBetween(update.iso, todayIso) < STALE_DAYS ? all.find((c) => c.health) : undefined;
+  const history = all.filter((c) => c !== standing);
   return (
     <Panel title="Activity" href={href("activity")} className={className}>
       {history.length === 0 && <None>Nothing has happened yet.</None>}

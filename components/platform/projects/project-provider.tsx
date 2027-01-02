@@ -24,6 +24,7 @@ import { eveningOf, hearBy } from "@/lib/requests/promise";
 import type { Saved } from "@/lib/server/saved";
 import { Intake } from "./keep";
 import { Store } from "./pieces";
+import { UpdateForm } from "./update-form";
 import { addToDraft, keepDraft, WriteSheet, type Ask, type Draft } from "./write";
 
 export type Given = {
@@ -35,6 +36,8 @@ export type Given = {
   overview: ClientOverview;
   record: ProposalRecord | null;
   todayIso: string;
+  /** updates go out by email on Tuesdays and Fridays (Settings, Automations) */
+  digest?: boolean;
   /** links to what we delivered */
   delivered: FileLink[];
   /** the client's company, where the project has a name of its own */
@@ -50,7 +53,7 @@ export type Given = {
 /** What the toast says was done, and what may come next. */
 type Said = string | { text: string; also?: { label: string; run: () => void } };
 
-type Project = Omit<Given, "record" | "stored" | "company"> &
+type Project = Omit<Given, "record" | "stored" | "company" | "digest"> &
   Omit<Desk, "money"> & {
     /** it is a stored project */
     live: boolean;
@@ -82,6 +85,11 @@ type Project = Omit<Given, "record" | "stored" | "company"> &
     money: { all: ClientMoney; sum: MoneySummary } | null;
     /** does it, and says so with a way to undo it when it has one. `quiet` is for a form, which says itself why it was refused */
     act: (act: Act, said?: Said, quiet?: boolean) => Promise<Saved>;
+    /** the phases an update can be about, once work has started; null before that, and for whoever may not write to them */
+    work: NonNullable<ProjectFacts["work"]> | null;
+    digest: boolean;
+    /** opens the form that tells the client how it is going */
+    postUpdate: () => void;
     /** opens the box to write in, over whatever page this is, with `more` already in it */
     write: (ask: Ask, more?: Pick<Draft, "text" | "pieces">) => void;
     /** the same, for something they wrote that is still open */
@@ -101,12 +109,13 @@ const none: readonly Deed[] = [];
 /** How long an undo is offered for something that emails them 10 seconds later. */
 const UNDO_FOR_MS = 8000;
 
-export function ProjectProvider({ side, me, row: served, facts, overview: given, record, todayIso, stored, delivered, company, handover, looking = false, children }: Given & { children: ReactNode }) {
+export function ProjectProvider({ side, me, row: served, facts, overview: given, record, todayIso, stored, digest = false, delivered, company, handover, looking = false, children }: Given & { children: ReactNode }) {
   const live = stored !== null;
   const writesToClients = useMay("clients");
   const kept = useDeeds(served.id, !live);
   const [sending, show] = useOptimistic(none, (all, d: Deed) => [...all, d]);
   const [ask, setAsk] = useState<Ask | null>(null);
+  const [updating, setUpdating] = useState(false);
   const changes = stored?.changes ?? given.forClient?.changes;
   const deeds = useMemo(() => (stored ? [...stored.deeds, ...sending] : kept.deeds), [stored, sending, kept.deeds]);
   const desk = useMemo(() => settle({ facts, money: given.money ?? null, changes: changes ?? [], record, todayIso }, deeds), [facts, given.money, changes, record, todayIso, deeds]);
@@ -135,7 +144,12 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
 
   // a signature moves the project on; what they have answered is nobody's to chase
   const signed = desk.record?.signed && !record?.signed;
-  const row: PipelineRow = signed && ["request", "proposal", "revision"].includes(served.step) ? { ...served, step: "accepted", ball: "us" } : served;
+  const posted = deeds.findLast((d) => d.kind === "update" && !d.told);
+  const moved: PipelineRow = signed && ["request", "proposal", "revision"].includes(served.step) ? { ...served, step: "accepted", ball: "us" } : served;
+  // what was just posted is how it is going, before the row is read again
+  const row: PipelineRow = posted?.kind === "update" ? { ...moved, health: posted.health === "ontrack" ? undefined : posted.health } : moved;
+  // the samples name their phases and nothing more
+  const begun = facts.work ?? (!live && given.phases.some((x) => x.state === "active") ? { startedIso: given.phases[0]!.startIso, phases: given.phases.map((x) => ({ id: x.name, name: x.name, startIso: x.startIso, endIso: x.endIso, state: x.state === "active" ? ("now" as const) : x.state })) } : null);
   const done = new Set([...desk.changes.filter((c) => c.answer || c.asked).map((c) => c.title), ...facts.tasks.filter((t) => desk.given.has(t.id) || desk.open.some((o) => o.about === t.title)).map((t) => t.title)]);
   const lates = desk.tasks.filter((t) => daysLate(t, todayIso) > 0).sort((a, b) => a.endIso.localeCompare(b.endIso));
   const paid = all?.invoices.filter((i) => i.state === "paid" || desk.claims.has(i.id)) ?? [];
@@ -268,6 +282,9 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
     money: all && sum ? { all, sum } : null,
     act,
     write,
+    work: side === "crew" && writesToClients && !facts.stopped && row.step !== "closed" ? begun : null,
+    digest,
+    postUpdate: () => setUpdating(true),
     answer: (said) => write({ title: `Answer ${nameOf(said.who)}`, about: said.about, to: said.id, quote: said.text || undefined, placeholder: "What do you say?" }),
     received: (i) => void act({ kind: "received", invoice: i.id }, `${i.title} paid, ${formatRupees(owed(i))}`),
   };
@@ -276,6 +293,7 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
       <Store value={live ? served.id : null}>
       {children}
       <Intake />
+      {updating && <UpdateForm onClose={() => setUpdating(false)} />}
       <WriteSheet ask={ask} onClose={() => setAsk(null)} abouts={value.abouts} note={note} by={side === "client" && (desk.site?.address || facts.cared || facts.site?.stage === "Live") ? hear : null} onSend={sent} />
       </Store>
     </Context>

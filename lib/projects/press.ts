@@ -11,7 +11,8 @@ import { claimPaid, notHereYet } from "@/lib/invoices/claim";
 import type { Act } from "@/lib/platform/desk";
 import type { Task } from "@/lib/platform/project";
 import { acceptProposal } from "@/lib/proposals/write";
-import { approvePhase, askApproval, sendBack, sendNeed, undoWork } from "@/lib/work/write";
+import { healths } from "@/lib/work/plan";
+import { approvePhase, askApproval, postUpdate, sendBack, sendNeed, undoWork } from "@/lib/work/write";
 import { resourceKey, strandIs, taskKey } from "./desk-load";
 import { dropTask, finishTask, markFixed, moveTask, planTask, react, sayToCrew, sayWorks, setSiteUrl, setTeam, undoFixed, type StoredTask } from "./desk-write";
 import type { Editor } from "./edit";
@@ -42,6 +43,7 @@ const PressedAct = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("unplan"), task: Id }),
   Schema.Struct({ kind: Schema.Literal("done"), task: Id, on: Schema.Boolean }),
   Schema.Struct({ kind: Schema.Literal("link"), url: Words }),
+  Schema.Struct({ kind: Schema.Literal("update"), phaseId: Id, phase: Words, health: Schema.Literals(healths), body: Words, movedTo: Schema.NullOr(Iso) }),
   Schema.Struct({ kind: Schema.Literal("keep"), resource: Id, label: Words, url: Schema.optional(Words), piece: Schema.optional(Schema.Struct({ id: Id })) }),
   Schema.Struct({ kind: Schema.Literal("unkeep"), resource: Id }),
 ]);
@@ -72,7 +74,7 @@ export const TakeBackOf = Schema.Struct({
 export type Pressed = { undo: TakeBack | null; seen?: Partial<Seen> };
 
 /** What each press of the crew's takes. The rest aren't theirs to press here. */
-export const crewTakes: Partial<Record<Act["kind"], Ability>> = { say: "clients", ready: "clients", fixed: "clients", react: "clients", link: "clients", unpaid: "money", move: "projects", plan: "projects", unplan: "projects", done: "projects", team: "projects", keep: "projects", unkeep: "projects" };
+export const crewTakes: Partial<Record<Act["kind"], Ability>> = { say: "clients", update: "clients", ready: "clients", fixed: "clients", react: "clients", link: "clients", unpaid: "money", move: "projects", plan: "projects", unplan: "projects", done: "projects", team: "projects", keep: "projects", unkeep: "projects" };
 
 const numbered = (prefix: string) => (key: string): number | null => (key.startsWith(prefix) && /^\d{1,9}$/.test(key.slice(prefix.length)) ? Number(key.slice(prefix.length)) : null);
 /** The stored row behind each kind of id the pages carry (./desk-load.ts). */
@@ -146,6 +148,11 @@ export const pressCrew = Effect.fn("pressCrew")(function* ({ projectId, act, see
       const id = taskId(act.task);
       if (id === null) return yield* no(`${act.task} isn't a task of ours`);
       return back({ kind: "plan", task: taskOf((yield* dropTask({ ...mine, id })).was) });
+    }
+    case "update": {
+      const { phaseId, health, body, movedTo } = act;
+      const { rev } = yield* postUpdate({ ...mine, rev: seen.rev, phaseId, health, body, movedTo });
+      return { undo: { kind: "work", rev }, seen: { rev } } satisfies Pressed;
     }
     case "done": {
       const id = taskId(act.task);

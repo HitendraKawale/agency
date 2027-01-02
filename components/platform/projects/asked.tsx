@@ -4,7 +4,7 @@
 // contract waits for a signature it is open, since the answer may be what they are waiting for; once it is signed it folds away.
 import { useState } from "react";
 import { Button } from "@/components/platform/button";
-import { agoLabel, firstName } from "@/lib/platform/format";
+import { agoLabel, agoWords, firstName } from "@/lib/platform/format";
 import type { Desk } from "@/lib/platform/desk";
 import { Pieces } from "./pieces";
 import { useProject } from "./project-provider";
@@ -21,7 +21,7 @@ export function Asked({ talk, settled, onMore }: { talk: Desk["said"]; /** the c
   if (!open)
     return (
       <button type="button" aria-expanded={false} onClick={() => setOpen(true)} className="mt-1 flex min-h-8 items-center text-[13px] text-faint underline decoration-ink-4 underline-offset-4 transition-colors duration-150 hover:text-ink max-md:min-h-11">
-        {`${nameOf(last.who)} ${last.by === talk[0]!.by && talk.length === 1 ? "asked" : "answered"}, ${agoLabel(last.iso, todayIso).toLowerCase()}`}
+        {`${nameOf(last.who)} ${last.by === talk[0]!.by && talk.length === 1 ? "asked" : "answered"}, ${agoWords(last.iso, todayIso)}`}
       </button>
     );
   return (

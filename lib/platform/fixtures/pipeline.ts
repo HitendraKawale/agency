@@ -77,7 +77,7 @@ const seeds: Seed[] = [
     activity: [{ initials: "VS", text: "Vikram asked to split phase 2 into two releases", ago: 1 }],
   },
   {
-    urgency: "urgent", plan: [["Discovery", "done", -39], ["Build", "now", -2, -6], ["Launch", "next", 16, 12]], asked: true, update: { state: "late", ago: 2, body: "The booking calendar is waiting on access to the Kothrud clinic's system. Build now ends with Launch moving four days.", author: "Aryan" },
+    urgency: "urgent", plan: [["Discovery", "done", -39], ["Build", "now", -2, -6], ["Launch", "next", 16, 12]], asked: true, update: { state: "late", ago: 2, body: "The doctor pages are two days over, so the texts to patients start later than we said. Launch day hasn't moved.", author: "Aryan" },
     id: "lumen-clinics", clientId: "lumen-clinics", name: "Lumen Clinics", summary: "Launch · invoice INV-25-26/014 overdue",
     step: "active", health: "late", ball: "client", flag: { tone: "bad", label: "Invoice overdue" }, source: { label: "Referral", referrer: "Priya Shetty" },
     valuePaise: 58_000_000, ownerId: "aryan", due: -2, quiet: 2, age: 90, favicon: "lumen-clinics", contact: { name: "Dr. Priya Shetty", role: "Director" },

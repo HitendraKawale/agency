@@ -7,11 +7,12 @@ import { isUnpaid, owed } from "@/lib/invoices/status";
 import type { ClientOverview } from "@/lib/platform/client";
 import { addDays, daysBetween, shortDate } from "@/lib/platform/format";
 import type { ClientMoney } from "@/lib/platform/money";
-import { goLive, moveTask, type Branch, type Commit, type Problem, type ProjectFacts, type Resource, type SiteFacts, type Task } from "@/lib/platform/project";
+import { goLive, moveTask, type Branch, type Commit, type Problem, type ProjectFacts, type Resource, type SiteFacts, type Update, type Task } from "@/lib/platform/project";
 import { paymentAmounts, total } from "@/lib/proposals/content";
 import type { ProposalRecord } from "@/lib/proposals/load";
 import { unmarked } from "@/lib/platform/words";
 import { hearBy } from "@/lib/requests/promise";
+import { updateTitle, type Health } from "@/lib/work/plan";
 
 export type Side = "crew" | "client";
 
@@ -47,6 +48,8 @@ export type Act =
   | { kind: "unpaid"; invoice: number }
   /** where the site can be seen */
   | { kind: "link"; url: string }
+  /** how it is going, for the client to read */
+  | { kind: "update"; phaseId: string; phase: string; health: Health; body: string; movedTo: string | null }
   /** something the work needs to hand, or what an old one is called now; `unkeep` takes it off */
   | { kind: "keep"; resource: string; label: string; url?: string; piece?: Piece }
   | { kind: "unkeep"; resource: string };
@@ -97,6 +100,8 @@ export type Desk = {
   site: SiteFacts | null;
   /** newest first */
   resources: Resource[];
+  /** the newest word on how it is going */
+  update: Update | null;
   /** asked for and given */
   given: ReadonlySet<string>;
   /** our work that runs past the day agreed with the client, on a project where it can't move that day */
@@ -156,6 +161,15 @@ export function sentLine(pieces: readonly Piece[]): string {
   return parts.length > 1 ? `Sent ${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : `Sent ${parts[0] ?? "nothing"}`;
 }
 
+/** As much as a line of news says at once. */
+const HEADLINE = 80;
+/** An update as a line of news: the day that moved, or the first thing it says when that is short, or else how it is going. `detail` is what the line leaves out. */
+export function newsOf(u: Pick<Update, "phase" | "movedTo" | "body" | "health">): { text: string; detail?: string } {
+  const said = first(u.body);
+  const text = u.movedTo ? `${u.phase} now ends ${shortDate(u.movedTo)}` : said.length <= HEADLINE ? said : updateTitle(u);
+  return unmarked(u.body.trim()) === text ? { text } : { text, detail: u.body.trim() };
+}
+
 /** What each side asked that the other hasn't answered: an answer names the message, or is a later one about the same thing. What they sent back is answered by having it to try again. */
 export const unanswered = (deeds: readonly Deed[], from: Side): Said[] =>
   deeds.filter((d, i): d is Said => d.kind === "say" && d.by === from && !d.answered && !deeds.slice(i + 1).some((e) => (e.kind === "say" && e.by !== from && (e.to === d.id || (d.about !== null && e.about === d.about))) || (e.kind === "ready" && e.strand === d.back) || (e.kind === "fixed" && e.problem === d.id)));
@@ -185,7 +199,9 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
   const at = signing && !base.record?.signed ? base.record?.versions.find((v) => v.version === signing.version) : undefined;
   // once it is signed, its phases are the work and it goes live the day after the last, until there is a closer plan
   const plan = !facts.liveIso && at ? at.content.phases.flatMap((p): Task[] => (p.startIso && p.endIso ? [{ id: p.id, who: facts.team[0] ?? "", title: p.name, startIso: p.startIso, endIso: p.endIso, kind: "work" }] : [])) : [];
-  const planned = facts.liveIso ?? (plan.length ? goLive("", plan) : null);
+  // an update of ours that moves the last phase moves the launch with it; a stored one has moved it already
+  const shifted = deeds.findLast((d): d is Extract<Deed, { kind: "update" }> => d.kind === "update" && !d.told && d.movedTo !== null && d.phaseId === facts.work?.phases.at(-1)?.id)?.movedTo;
+  const planned = (shifted ? addDays(shifted, 1) : null) ?? facts.liveIso ?? (plan.length ? goLive("", plan) : null);
   const drawn = new Map([...facts.tasks, ...plan].map((t) => [t.id, t]));
   for (const d of deeds) {
     if (d.kind === "plan") drawn.set(d.task.id, d.task);
@@ -274,6 +290,8 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
       .map((task) => ({ kind: "need" as const, id: task.id, task })),
   ];
 
+  const posted = last("update", () => true);
+  const update = posted ? { health: posted.health, phase: posted.phase, body: posted.body, movedTo: posted.movedTo, who: posted.who, iso: posted.iso } : (facts.update ?? null);
   const kept = new Map((facts.resources ?? []).map((r) => [r.id, r]));
   for (const d of deeds) {
     if (d.kind === "unkeep") kept.delete(d.resource);
@@ -289,7 +307,7 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
   // while it is paused or closed only money is asked for, and whether what we mended since works
   const turns = facts.stopped ? todo.filter((t) => t.kind === "pay" || (t.kind === "check" && facts.cared)) : todo;
 
-  return { tasks, team, leadId, site: facts.site && { ...facts.site, address: site?.url ?? facts.site.address }, late, agreedIso, liveIso, agreed: Boolean(facts.agreed), branches, strands, history, feelings: feelings(facts.history, deeds), money, claims, record, changes, problems, resources, given, turns, open, said: deeds.filter((d) => d.kind === "say") };
+  return { tasks, team, leadId, site: facts.site && { ...facts.site, address: site?.url ?? facts.site.address }, late, agreedIso, liveIso, agreed: Boolean(facts.agreed), branches, strands, history, feelings: feelings(facts.history, deeds), money, claims, record, changes, problems, resources, update, given, turns, open, said: deeds.filter((d) => d.kind === "say") };
 }
 
 /** Each act as a line of the history, oldest first. Moving the same work twice is one line: where it ended up. */
@@ -354,6 +372,8 @@ function commits(base: DeskBase, deeds: readonly Deed[], tasks: readonly Task[])
         const was = base.facts.tasks.find((t) => t.id === d.task);
         return was ? line(`Took ${was.title} off the calendar`) : [];
       }
+      case "update":
+        return line(newsOf(d).text, { moment: true, health: d.health, about: d.phase, detail: newsOf(d).detail });
       case "done":
       case "react":
       case "team":

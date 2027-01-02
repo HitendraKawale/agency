@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/platform/button";
+import { StatusGlyph } from "@/components/platform/status-glyph";
 import { useIsPhone, useKey } from "@/components/platform/use-key";
 import { useViewer } from "@/components/platform/viewer";
 import { SwitchTabs } from "@/components/platform/view-tabs";
@@ -38,7 +39,7 @@ type Side = "all" | "them" | "us";
  * sides, from the box at the top.
  */
 export function Activity() {
-  const { side: mine, history: all, branches: every, strands, overview, theirs, alone, to, todayIso, liveIso, abouts, act, live, writes } = useProject();
+  const { side: mine, history: all, branches: every, strands, overview, theirs, alone, to, todayIso, liveIso, abouts, act, live, writes, work, postUpdate } = useProject();
   const keys = keysOf(all);
   const [side, setSide] = useState<Side>("all");
   const [picked, setOpen] = useState<string | null | undefined>();
@@ -87,7 +88,10 @@ export function Activity() {
         <div className="min-w-0">
           {strand && <StrandHead strand={strand} />}
           {writes && <Write key={line ?? "all"} about={strand?.title} placeholder={strand ? `Write about ${strand.title}` : client ? "Tell us something, or ask" : `Write to ${to}`} abouts={strand ? [] : abouts} onSend={(d) => void act({ kind: "say", ...d }, `Sent to ${to}`)} />}
-          <SwitchTabs label="Whose" className={cn("mb-6 flex gap-1.5", writes && "mt-6")} active={side} onChange={setSide} tabs={[{ id: "all", label: "Everyone" }, { id: "them", label: alone ? "You" : overview.shortName }, { id: "us", label: client ? "Blank" : "Us" }]} />
+          <div className={cn("mb-6 flex items-center justify-between gap-3", writes && "mt-6")}>
+          <SwitchTabs label="Whose" className="flex gap-1.5" active={side} onChange={setSide} tabs={[{ id: "all", label: "Everyone" }, { id: "them", label: alone ? "You" : overview.shortName }, { id: "us", label: client ? "Blank" : "Us" }]} />
+          {work && !strand && <Button onClick={postUpdate}>Post an update</Button>}
+          </div>
           {history.length === 0 && <None>Nothing has happened yet.</None>}
           <div ref={box} className="relative" style={{ "--pad": `${pad}px` } as React.CSSProperties}>
             <Lines at={nodes} ids={ids} stretches={lines} phone={phone} lit={strand ? null : lit} live={launch !== null} state={every.find((b) => b.id === strand?.id)?.state} />
@@ -222,6 +226,7 @@ function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Co
   const felt = feelings.get(c.id) ?? [];
   const title = (
     <span className={cn("min-w-0 break-words", moment ? "text-[18px] font-semibold leading-6 tracking-[-0.03em] text-ink max-md:text-[16px]" : "text-[13px] font-medium leading-[18px] text-ink-1")}>
+      {c.health && <span className="mr-2 inline-flex translate-y-0.5"><StatusGlyph state={c.health} /></span>}
       {c.text}
       {/* the line says whose branch it is on; the words are for who can't see the line */}
       {!c.about && branch && <span className="sr-only">{branch.label}</span>}

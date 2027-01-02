@@ -552,4 +552,23 @@ describe("a project's own pages on Postgres", () => {
     await h.run(editProject({ projectId: one.projectId, rev: (await p(one.projectId)).rev, change: { kind: "pause" }, by: aryan, now: ist("10-08") }));
     assert.deepEqual(await mine(), [], "paused, it waits");
   });
+
+  test("an update is news on both sides: what moved, or what it says first, and it can be taken back", async () => {
+    const who = await signed();
+    const { projectId: id } = who;
+    const post = (body: string, more: object, now: Date) => ours(id, { kind: "update", phaseId: "design", phase: "Design", health: "ontrack", body, movedTo: null, ...more }, now);
+    await post("**Every screen** is drawn.\nNext is the timetable.", {}, ist("10-07"));
+    const line = async (now: Date, as: "crew" | "client" = "client") => (await read(id, now, as)).history.find((c) => c.health);
+    const first = await line(ist("10-07", "12:01:00"));
+    assert.deepEqual([first?.text, first?.health, first?.moment], ["Every screen is drawn.", "ontrack", true]);
+    assert.match(first?.detail ?? "", /Next is the timetable/);
+    const late = await post("The pool's plans came late.", { health: "late", movedTo: "2026-10-20" }, ist("10-08"));
+    assert.deepEqual((await read(id, ist("10-08", "12:00:05"), "client")).update?.health, "ontrack", "she doesn't have it while it can be undone");
+    const now = await read(id, ist("10-08", "12:01:00"), "client");
+    assert.deepEqual([now.update?.health, now.update?.movedTo, now.update?.who, now.history[0]?.text], ["late", "2026-10-20", "aryan", "Design now ends 20 Oct"]);
+    assert.ok(late.undo?.kind === "work");
+    await h.run(undoPress({ projectId: id, undo: late.undo, by: aryan, now: ist("10-08", "12:00:06") }));
+    assert.equal((await read(id, ist("10-08", "12:02:00"), "client")).update?.health, "ontrack");
+    assert.equal(await failure(pressClient({ ...who, act: { kind: "update", phaseId: "design", phase: "Design", health: "ontrack", body: "Hers", movedTo: null }, seen: { rev: 0, lastReply: null } })), "EditRefused");
+  });
 });

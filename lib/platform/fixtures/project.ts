@@ -81,6 +81,7 @@ function lumen(todayIso: string): ProjectFacts {
         { id: "p1", title: "Doctor photos don't load on iPhone 8", where: "/doctors", state: "fixed", seen: 1, whenIso: on(-10), who: "mayank", note: "They are sent as JPEG there." },
       ],
     },
+    update: { health: "late", phase: "Launch", body: "The doctor pages are two days over, so the texts to patients start later than we said. Launch day hasn't moved.", movedTo: null, who: "aryan", iso: on(-2) },
     resources: [
       { id: "repo", label: "lumen-booking", url: "https://github.com/example/lumen-booking", who: "mayank", whenIso: on(-35) },
       { id: "figma", label: "Booking flow", url: "https://www.figma.com/design/example/Booking-flow", who: "aryan", whenIso: on(-50) },

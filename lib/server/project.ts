@@ -1,7 +1,10 @@
 // A stored project for its own pages in /admin (/admin/projects/<id>): what both sides did (lib/projects/desk-load.ts), and
 // around it what the Client page reads too, so the two never say different things.
+import { Effect } from "effect";
 import type { Given } from "@/components/platform/projects/project-provider";
+import { isOn } from "@/lib/automations";
 import type { Change } from "@/lib/changes/change";
+import { Db } from "@/lib/db/db";
 import type { ClientOverview, WaitingItem } from "@/lib/platform/client";
 import { plainOverview } from "@/lib/platform/fixtures/client";
 import { firstName } from "@/lib/platform/format";
@@ -19,11 +22,17 @@ import { inboxData } from "./inbox";
 import { projectBooks } from "./invoices";
 import { run } from "./runtime";
 
-type Stored = Pick<Given, "facts" | "overview" | "record" | "delivered" | "stored">;
+/** Whether the digest of updates is on. */
+const updatesGo = Effect.gen(function* () {
+  const { use } = yield* Db;
+  return yield* use((db) => isOn(db, "updates"));
+});
+
+type Stored = Pick<Given, "digest" | "facts" | "overview" | "record" | "delivered" | "stored">;
 
 /** Null when the project isn't there. `row` has its prices out already for someone who may not see them (`pipelineData`). */
 export async function storedProject(row: PipelineRow, todayIso: string, priced: boolean): Promise<Stored | null> {
-  const [desk, contract, books, inbox, changes, handover] = await Promise.all([run(loadDesk(row.id, { kind: "crew", priced })), projectContract(row.id), priced ? projectBooks(row.id) : null, inboxData(), projectChanges(row.id), projectHandover(row.id)]);
+  const [desk, contract, books, inbox, changes, handover, digest] = await Promise.all([run(loadDesk(row.id, { kind: "crew", priced })), projectContract(row.id), priced ? projectBooks(row.id) : null, inboxData(), projectChanges(row.id), projectHandover(row.id), run(updatesGo)]);
   if (!desk) return null;
   const { work } = desk;
   const item = inbox.items.find((i) => i.id === row.id);
@@ -37,7 +46,7 @@ export async function storedProject(row: PipelineRow, todayIso: string, priced: 
     phases: work ? timeline(work, firstName(row.contact.name)) : [],
     money: (books && storedMoney(books.invoices, books.toBill.billables)) ?? undefined,
   };
-  return { facts: desk.facts, overview, record: contract?.record ?? null, delivered: handover?.files ?? [], stored: { deeds: desk.deeds, changes: desk.changes, lastReply: desk.lastReply, rev: row.rev ?? 0 } };
+  return { digest, facts: desk.facts, overview, record: contract?.record ?? null, delivered: handover?.files ?? [], stored: { deeds: desk.deeds, changes: desk.changes, lastReply: desk.lastReply, rev: row.rev ?? 0 } };
 }
 
 /**

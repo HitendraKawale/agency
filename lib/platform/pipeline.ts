@@ -128,7 +128,7 @@ export function parseView(v: string | string[] | undefined): ViewId {
 }
 
 export function inView(row: PipelineRow, view: ViewId): boolean {
-  return view === "all" || (view === "needs-us" ? row.ball === "us" : row.ball === "client");
+  return view === "all" || (view === "needs-us" ? row.ball === "us" || row.health === "late" || row.health === "atrisk" : row.ball === "client");
 }
 
 // ---- Display options (Shift V) --------------------------------------------------------------------

@@ -24,7 +24,7 @@ import { useKey } from "@/components/platform/use-key";
 import { LinkTabs } from "@/components/platform/view-tabs";
 import { Toggle } from "@/components/platform/toggle";
 import { dropOn, type Drop } from "@/lib/platform/board";
-import { agoLabel, daysBetween, dueLabel, firstName, formatRupees, shortDate } from "@/lib/platform/format";
+import { agoWords, daysBetween, dueLabel, firstName, formatRupees, shortDate } from "@/lib/platform/format";
 import { inView, isOpen, orderRows, rowGlyph, rowLine, stepGlyph, stepLabel, steps, stepWord, urgencies, urgencyLabel, views, type Crew, type RowPhase, type PipelineData, type PipelineRow, type ViewId } from "@/lib/platform/pipeline";
 import { sectionHref } from "@/lib/platform/project";
 import { cn } from "@/lib/utils";
@@ -235,7 +235,7 @@ export function ProjectsTable({ data, deleted, view }: { data: PipelineData; /**
           </span>
           <span className={cn("flex min-w-0", pad)}>
             {isOpen(r.step) && (
-              <Cell name="Whose move is it?" keys="B" card say={<><p className="font-medium text-ink">{r.ball === "us" ? "It's our move" : `It's ${firstName(r.contact.name)}'s move`}</p>{last && <p className="mt-1">{last.text}, {agoLabel(last.whenIso, todayIso).toLowerCase()}</p>}{last?.quote && <p className="mt-1.5 line-clamp-3 text-faint">“{last.quote}”</p>}</>} options={movesOf(r)} {...menuOn(r.id, "move")}>
+              <Cell name="Whose move is it?" keys="B" card say={<><p className="font-medium text-ink">{r.ball === "us" ? "It's our move" : `It's ${firstName(r.contact.name)}'s move`}</p>{last && <p className="mt-1">{last.text}, {agoWords(last.whenIso, todayIso)}</p>}{last?.quote && <p className="mt-1.5 line-clamp-3 text-faint">“{last.quote}”</p>}</>} options={movesOf(r)} {...menuOn(r.id, "move")}>
                 <Side ball={r.ball} /><span className={cn("truncate", r.ball === "us" ? "text-ink-1" : "text-faint")}>{r.ball === "us" ? "Us" : firstName(r.contact.name)}</span>
               </Cell>
             )}
@@ -257,7 +257,7 @@ export function ProjectsTable({ data, deleted, view }: { data: PipelineData; /**
           <span className={cn("text-right text-[12px] tabular-nums", widest, r.valuePaise === null ? "text-ink-4" : "text-ink-2")}>{r.valuePaise === null ? "No price" : formatRupees(r.valuePaise)}</span>
           <span className={cn("flex min-w-0", wide)}>
             {r.said && (
-              <Hint card={Boolean(r.said.body)} say={r.said.body ? <><p className="text-ink">{r.said.body}</p><p className="mt-1.5">{r.said.author}, {agoLabel(r.said.sinceIso, todayIso).toLowerCase()}</p></> : `Nobody has posted an update since ${shortDate(r.said.sinceIso)}`}>
+              <Hint card={Boolean(r.said.body)} say={r.said.body ? <><p className="text-ink">{r.said.body}</p><p className="mt-1.5">{r.said.author}, {agoWords(r.said.sinceIso, todayIso)}</p></> : `Nobody has posted an update since ${shortDate(r.said.sinceIso)}`}>
                 <Link href={sectionHref(r.id, "activity")} tabIndex={-1} className={cell}>{r.said.state === "ontrack" ? <span aria-hidden className="mx-1 size-1.5 rounded-full bg-ink-3" /> : <StatusGlyph state={r.said.state === "stale" ? "waiting" : r.said.state} />}<span className="truncate text-ink-1">{healthSays[r.said.state]}</span><span className="shrink-0 tabular-nums text-ink-dim">{age ? `${age}d` : "today"}</span></Link>
               </Hint>
             )}

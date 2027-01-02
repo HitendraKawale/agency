@@ -2,6 +2,7 @@
 // Pipeline and the Client page already know.
 import { addDays, daysBetween } from "@/lib/platform/format";
 import type { Feeling, Piece, Side } from "@/lib/platform/desk";
+import type { Health, WorkPhase } from "@/lib/work/plan";
 import type { GlyphState } from "@/components/platform/status-glyph";
 
 export const sections = [
@@ -42,6 +43,8 @@ export type Commit = {
   /** the paper it is about, which opens from the line: a version of the contract, or an invoice */
   shows?: { kind: "version"; version: number } | { kind: "invoice"; id: number };
   felt?: Feeling[];
+  /** how it was going, on a line that is an update */
+  health?: Health;
   /** said large on the timeline: signed, paid, agreed */
   moment?: boolean;
   /** the crew's own: never sent to the client */
@@ -95,7 +98,14 @@ export type ProjectFacts = {
   site: SiteFacts | null;
   /** never sent to the client */
   resources?: Resource[];
+  /** the phases as an update names them, once work has started */
+  work?: { startedIso: string; phases: Pick<WorkPhase, "id" | "name" | "state" | "startIso" | "endIso">[] };
+  /** the newest word on how it is going */
+  update?: Update;
 };
+
+/** How we last said it was going, in our words. `movedTo` is the phase's new end, when that moved it. */
+export type Update = { health: Health; phase: string; body: string; movedTo: string | null; who: string; iso: string };
 
 /** Something the work needs to hand, the crew's alone: a link, or a file. `sent` is when the client has the file too. */
 export type Resource = { id: string; label: string; url?: string; piece?: Piece; sent?: boolean; who: string; whenIso: string };
