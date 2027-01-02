@@ -8,6 +8,7 @@ import { useViewer } from "@/components/platform/viewer";
 import { isUnpaid, owed, stateLabel, type InvoiceState } from "@/lib/invoices/status";
 import { daysBetween, formatRupees, shortDate } from "@/lib/platform/format";
 import { Pay, Referral } from "@/components/platform/portal/desk/pay";
+import { cn } from "@/lib/utils";
 import { BudgetDonut } from "./budget-donut";
 import { Body, None, Panel } from "./panel";
 import { usePapers } from "./papers";
@@ -59,6 +60,7 @@ export function Money() {
           </div>
         </Panel>
       )}
+      <div className={cn("grid gap-2.5", client && "lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]")}>
       <Panel title={due ? "Other payments" : "Payments"} note={money.tax.word === "No GST" ? undefined : `with ${money.tax.word}`}>
         <ul className="-mx-2">
           {money.toInvoice.map((t) => (
@@ -115,6 +117,12 @@ export function Money() {
           })}
         </ul>
       </Panel>
+      {client && (
+        <Panel title="The whole price">
+          <BudgetDonut paidPaise={sum.paidPaise} leftPaise={sum.totalPaise - sum.paidPaise} />
+        </Panel>
+      )}
+      </div>
       {money.maintenance && (
         <Panel title={`${formatRupees(money.maintenance.lines.reduce((n, l) => n + l.monthlyPaise, 0))} each month once it is live`} note={`from ${shortDate(money.maintenance.startsIso)}`}>
           <ul>

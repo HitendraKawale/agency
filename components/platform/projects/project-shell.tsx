@@ -23,6 +23,7 @@ import { applyToRow } from "@/lib/projects/change";
 import { useEdits } from "@/components/platform/pipeline/use-edits";
 import { ProjectProvider, useProject, type Given } from "./project-provider";
 import { ProjectCommands } from "./commands";
+import { RowEdit } from "./properties";
 import { StatusMenu } from "./status-menu";
 
 type Listed = Pick<PipelineRow, "id" | "name" | "favicon" | "step" | "health" | "handedIso">;
@@ -101,9 +102,9 @@ function Shell({ projects, served, onRow, children }: { projects: Listed[]; serv
             </Menu.Portal>
           </Menu.Root>
           <span className="pf-grow" />
-          {/* the Overview says it in a tile of its own */}
+          {/* the Overview has both of these beside the project */}
           {liveIso && section !== "overview" && <span className="mr-2 text-[13px] text-faint max-sm:hidden">Live on {shortDate(liveIso)}</span>}
-          <StatusMenu row={row} onPick={(drop) => pickOn(row, drop)} hotkey asked={picking} onAsked={setPicking} onUpdate={work ? postUpdate : undefined} />
+          {section !== "overview" && <StatusMenu row={row} onPick={(drop) => pickOn(row, drop)} hotkey asked={picking} onAsked={setPicking} onUpdate={work ? postUpdate : undefined} />}
           {/* only a project with a client's side has a page to open */}
           {(!live || row.sharedIso) && (
             <span className="max-md:hidden">
@@ -111,7 +112,7 @@ function Shell({ projects, served, onRow, children }: { projects: Listed[]; serv
             </span>
           )}
         </header>
-        {children}
+        <RowEdit value={{ pick: (drop) => pickOn(row, drop), picking, setPicking }}>{children}</RowEdit>
         <ProjectCommands section={section} onStatus={() => setPicking(true)} />
       </section>
   );

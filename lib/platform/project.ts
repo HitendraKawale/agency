@@ -5,16 +5,22 @@ import type { Feeling, Piece, Side } from "@/lib/platform/desk";
 import type { Health, WorkPhase } from "@/lib/work/plan";
 import type { GlyphState } from "@/components/platform/status-glyph";
 
+/** What moves comes first, then what is looked up (`group`). `label` is the crew's word for it and `theirs` the client's; the id is its address. */
 export const sections = [
-  { id: "overview", label: "Overview", key: "1" },
-  { id: "contract", label: "Contract", key: "2" },
-  { id: "activity", label: "Activity", key: "3" },
-  { id: "calendar", label: "Calendar", key: "4" },
-  { id: "money", label: "Money", key: "5" },
-  { id: "site", label: "Site", key: "6" },
-  { id: "files", label: "Files", key: "7" },
+  { id: "overview", label: "Overview", theirs: "Home", key: "1", group: "now" },
+  { id: "calendar", label: "Work", theirs: "Progress", key: "2", group: "now" },
+  { id: "activity", label: "Activity", theirs: "Activity", key: "3", group: "now" },
+  { id: "contract", label: "Contract", theirs: "Contract", key: "4", group: "facts" },
+  { id: "money", label: "Money", theirs: "Money", key: "5", group: "facts" },
+  { id: "site", label: "Site", theirs: "Site", key: "6", group: "facts" },
+  { id: "files", label: "Docs and files", theirs: "Files", key: "7", group: "facts" },
 ] as const;
 export type SectionId = (typeof sections)[number]["id"];
+
+export const sectionLabel = (id: SectionId, side: Side) => {
+  const s = sections.find((x) => x.id === id)!;
+  return side === "crew" ? s.label : s.theirs;
+};
 
 export const sectionHref = (id: string, section: SectionId, side: Side = "crew") => `${side === "crew" ? "/admin/projects" : "/c"}/${id}${section === "overview" ? "" : `/${section}`}`;
 
