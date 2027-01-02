@@ -53,6 +53,7 @@ function lumen(todayIso: string): ProjectFacts {
     ],
     tasks: [
       did("aryan", "Put staging live", -4, -2),
+      does("aryan", "Book the HSR training day", -1, 0),
       does("aryan", "Launch checks with Priya", 7, 11),
       does("aryan", "Handover letter", 12, 13),
       does("mayank", "Doctor pages, last round", -5, -2),

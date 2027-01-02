@@ -23,6 +23,7 @@ import { addDays, istDate } from "@/lib/platform/format";
 import { groupOf } from "@/lib/platform/inbox";
 import { readDesk } from "@/lib/projects/desk-load";
 import { editProject, type Editor } from "@/lib/projects/edit";
+import { loadMyWork } from "@/lib/projects/my-work";
 import { dropUnsent, keepFile, loadFile, mayOpen } from "@/lib/projects/files";
 import { pressClient, pressCrew, undoPress, type Press } from "@/lib/projects/press";
 import type { Content } from "@/lib/proposals/content";
@@ -534,5 +535,21 @@ describe("a project's own pages on Postgres", () => {
     await ours(id, done.undo.act, ist("10-08", "13:00:00"));
     assert.equal((await task(ist("10-09")))?.doneIso, undefined);
     assert.equal(await failure(pressClient({ ...who, act: { kind: "done", task: key, on: true }, seen: { rev: 0, lastReply: null } })), "EditRefused");
+  });
+
+  test("one of us sees their own unfinished work on every open project, and nothing that hasn't started", async () => {
+    const [one, two] = [await signed(), await signed()];
+    const plan = (id: string, title: string, startIso: string, endIso: string, who = "hitendra") => ours(id, { kind: "plan", task: { id: "new", who, title, startIso, endIso } }, ist("10-05"));
+    await plan(one.projectId, "Later", "2026-10-09", "2026-10-09");
+    await plan(one.projectId, "Today", "2026-10-07", "2026-10-08");
+    await plan(two.projectId, "Late", "2026-10-05", "2026-10-06");
+    await plan(two.projectId, "Mayank's", "2026-10-05", "2026-10-06", "mayank");
+    const mine = async () => (await h.run(loadMyWork("hitendra", ist("10-08")))).map((w) => [w.title, w.projectId]);
+    assert.deepEqual(await mine(), [["Late", two.projectId], ["Today", one.projectId]]);
+    const late = (await h.run(loadMyWork("hitendra", ist("10-08"))))[0]!;
+    await ours(two.projectId, { kind: "done", task: late.id, on: true }, ist("10-08"));
+    assert.deepEqual(await mine(), [["Today", one.projectId]]);
+    await h.run(editProject({ projectId: one.projectId, rev: (await p(one.projectId)).rev, change: { kind: "pause" }, by: aryan, now: ist("10-08") }));
+    assert.deepEqual(await mine(), [], "paused, it waits");
   });
 });

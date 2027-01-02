@@ -818,6 +818,11 @@
   }
 }
 
+/* "Waiting 4h" and "2 days late" are wider than a figure */
+.pf .pf-inbox-list .lr .lrm {
+  width: auto;
+  min-width: 60px;
+}
 /* rows scroll under the sticky group header, so the cursor scrolls them clear of it */
 .pf .lr {
   scroll-margin-top: 34px;

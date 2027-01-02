@@ -91,6 +91,9 @@ export type InboxItem = {
   };
 };
 
+/** A piece of my own work that has started and isn't finished, on any project (lib/projects/my-work.ts). */
+export type MyWork = { id: string; title: string; endIso: string; projectId: string; project: string };
+
 /** `live` is true when the items come from Postgres and writes are saved. */
 export type InboxData = { items: InboxItem[]; threads: Thread[]; crew: Crew[]; nowIso: string; live: boolean };
 
@@ -195,6 +198,10 @@ export function buildInbox(items: readonly InboxItem[], view: InboxView, me: str
     .filter((g) => g.items.length > 0);
 }
 
+/** How much needs me: what is in my Inbox and isn't only news, and my own work that is late or ends today. */
+export const needsMe = (data: Pick<InboxData, "items" | "nowIso">, work: readonly MyWork[], me: string): number =>
+  buildInbox(data.items, "mine", me).reduce((n, g) => n + (g.id === "fyi" ? 0 : g.items.length), 0) + work.filter((w) => w.endIso <= istDate(new Date(data.nowIso))).length;
+
 // ---- Clock labels, on the India clock ---------------------------------------------------------------
 
 const ist = (iso: string) => {
@@ -224,6 +231,9 @@ export function duration(ms: number): string {
   return r === 0 ? `${h}h` : `${h}h ${r}m`;
 }
 
+/** Whether it is past the time they were told, or within the last hour of it. */
+export const isPressing = (item: InboxItem, nowIso: string) => Boolean(item.replyByIso && !item.answered && Date.parse(item.replyByIso) - Date.parse(nowIso) < 3_600_000);
+
 /** When a message was written: "Tue 19:25", or "29 Nov" once it is more than six days old. */
 export function messageTime(iso: string, nowIso: string): string {
   const p = ist(iso);
@@ -241,23 +251,27 @@ export function rowTime(iso: string, nowIso: string): string {
 }
 
 /**
- * The figure on the right of a row. Needs a reply: the time left to answer, or how long it has waited when no
- * clock is running. Nobody has it and new requests: how long it has waited. For your information: when it happened.
+ * The figure on the right of a row, which says which way it counts. Needs a reply: the time left to answer, or how long it
+ * has waited when no clock is running. Nobody has it and new requests: how long it has waited. For your information: when
+ * it happened.
  */
 export function rowMeta(item: InboxItem, nowIso: string): string {
   if (item.answered) return "Answered";
   if (item.unsent) return "Not sent";
   const now = Date.parse(nowIso);
+  const left = (byIso: string) => (Date.parse(byIso) < now ? "Late" : `${duration(Date.parse(byIso) - now)} left`);
+  // nobody needs the minutes of a wait that is hours long
+  const waited = `Waiting ${duration(now - Date.parse(item.receivedIso)).replace(/^(\d+h) .*/, "$1")}`;
   switch (groupOf(item)) {
     case "broken":
       // answered, and not mended yet
       if (!item.replyByIso) return "Being fixed";
-      return Date.parse(item.replyByIso) < now ? "Late" : duration(Date.parse(item.replyByIso) - now);
+      return left(item.replyByIso);
     case "reply":
-      return duration(item.replyByIso ? Date.parse(item.replyByIso) - now : now - Date.parse(item.receivedIso));
+      return item.replyByIso ? left(item.replyByIso) : waited;
     case "unclaimed":
     case "request":
-      return duration(now - Date.parse(item.receivedIso));
+      return waited;
     case "fyi":
     case "spam":
       return rowTime(item.receivedIso, nowIso);
