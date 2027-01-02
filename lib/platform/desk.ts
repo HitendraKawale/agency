@@ -52,7 +52,9 @@ export type Act =
   | { kind: "update"; phaseId: string; phase: string; health: Health; body: string; movedTo: string | null }
   /** something the work needs to hand, or what an old one is called now; `unkeep` takes it off */
   | { kind: "keep"; resource: string; label: string; url?: string; piece?: Piece }
-  | { kind: "unkeep"; resource: string };
+  | { kind: "unkeep"; resource: string }
+  /** a document as it was last saved, on the samples; a stored one saves itself (lib/projects/docs.ts) */
+  | { kind: "doc"; doc: number; title: string; body: string; rev: number };
 export type Deed = { id: string; by: Side; who: string; iso: string; time: string; /** it is stored, and so is its line of the history */ told?: boolean; /** a stored message that has had its answer */ answered?: boolean } & Act;
 
 export type Change = NonNullable<ClientOverview["forClient"]>["changes"][number] & { answer: "yes" | "no" | null; /** they asked us something about it, and we haven't answered */ asked: boolean };
@@ -294,7 +296,8 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
   const update = posted ? { health: posted.health, phase: posted.phase, body: posted.body, movedTo: posted.movedTo, who: posted.who, iso: posted.iso } : (facts.update ?? null);
   const kept = new Map((facts.resources ?? []).map((r) => [r.id, r]));
   for (const d of deeds) {
-    if (d.kind === "unkeep") kept.delete(d.resource);
+    if (d.kind === "doc") kept.set(`doc:${d.doc}`, { id: `doc:${d.doc}`, label: d.title, doc: { id: d.doc, body: d.body, rev: d.rev }, who: d.who, whenIso: d.iso });
+    else if (d.kind === "unkeep") kept.delete(d.resource);
     else if (d.kind === "keep") {
       const was = kept.get(d.resource);
       kept.set(d.resource, was ? { ...was, label: d.label } : { id: d.resource, label: d.label, ...(d.url && { url: d.url }), ...(d.piece && { piece: d.piece }), who: d.who, whenIso: d.iso });
@@ -375,6 +378,7 @@ function commits(base: DeskBase, deeds: readonly Deed[], tasks: readonly Task[])
       case "update":
         return line(newsOf(d).text, { moment: true, health: d.health, about: d.phase, detail: newsOf(d).detail });
       case "done":
+      case "doc":
       case "react":
       case "team":
       case "unpaid":

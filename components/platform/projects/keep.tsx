@@ -11,6 +11,8 @@ import type { Piece } from "@/lib/platform/desk";
 import { shortDate } from "@/lib/platform/format";
 import { linkName, onlyLink } from "@/lib/projects/link-name";
 import { MAX_FILES } from "@/lib/projects/file-limits";
+import { docFrom } from "@/lib/projects/doc-text";
+import { useDocs } from "./docs";
 import { usePieces } from "./pieces";
 import { useProject } from "./project-provider";
 import { MAX_WORDS } from "./write";
@@ -57,13 +59,15 @@ export function Intake() {
   const { side, looking, writes, write, to, todayIso } = useProject();
   const mayKeep = useMay("projects") && side === "crew";
   const { link, files: keep } = useKeep();
+  const { create } = useDocs();
   const { take } = usePieces();
   const [over, setOver] = useState(false);
   const takes = !looking && (mayKeep || writes);
 
   const caught = useEffectEvent(async ({ files, text }: What) => {
     const url = onlyLink(text);
-    // longer than a message can be, it is a document: kept whole, as a file
+    // longer than a message can be, it is a document: ours opens as one, and the client's goes whole, as a file
+    if (mayKeep && text.length > MAX_WORDS && !url) return create(docFrom(text));
     const all = text.length > MAX_WORDS ? [new File([text], "Pasted text.txt", { type: "text/plain" })] : files;
     if (mayKeep && url) return link(url);
     if (mayKeep && all.length) return keep(all);

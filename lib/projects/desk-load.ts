@@ -10,7 +10,7 @@ import { endMove } from "@/lib/changes/change";
 import { readProjectChanges } from "@/lib/changes/load";
 import { withoutTypedAmounts } from "@/lib/crew/access";
 import { Db, type Database } from "@/lib/db/db";
-import { acceptance, activity, attachment, audit, client, crew, message, needReceived, paymentClaim, person, phaseProgress, project, projectCrew, projectLink, projectPerson, proposalVersion, reaction, request, task } from "@/lib/db/schema";
+import { acceptance, activity, attachment, audit, client, crew, message, needReceived, paymentClaim, person, phaseProgress, project, projectCrew, projectDoc, projectLink, projectPerson, proposalVersion, reaction, request, task } from "@/lib/db/schema";
 import { photoPath } from "@/lib/people/photo";
 import { aboutLine, CONTRACT, newsOf, sentLine, type Deed, type DeskBase, type Feeling } from "@/lib/platform/desk";
 import { addDays, istDate } from "@/lib/platform/format";
@@ -85,7 +85,7 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
   if (!row) return null;
   const { p, c } = row;
 
-  const [work, allChanges, said, lines, acts, progress, versions, tasks, team, crewRows, added, claims, sent, felt, gave, asks, signatures, links] = await Promise.all([
+  const [work, allChanges, said, lines, acts, progress, versions, tasks, team, crewRows, added, claims, sent, felt, gave, asks, signatures, links, docs] = await Promise.all([
     readProjectWork(db, id, settled),
     readProjectChanges(db, id, settled),
     db.select().from(message).where(eq(message.projectId, id)).orderBy(asc(message.id)),
@@ -117,6 +117,13 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
           .leftJoin(attachment, eq(attachment.id, projectLink.attachmentId))
           .where(and(eq(projectLink.projectId, id), isNull(projectLink.removedAt)))
           .orderBy(desc(projectLink.at), desc(projectLink.id)),
+    viewer.kind === "client"
+      ? []
+      : db
+          .select({ id: projectDoc.id, title: projectDoc.title, by: projectDoc.updatedBy, at: projectDoc.updatedAt })
+          .from(projectDoc)
+          .where(and(eq(projectDoc.projectId, id), isNull(projectDoc.removedAt)))
+          .orderBy(desc(projectDoc.updatedAt), desc(projectDoc.id)),
   ]);
 
   /* ---- Who ---- */
@@ -358,7 +365,7 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
       site: { address: p.siteUrl ?? "", stage: p.launchedOn && p.launchedOn <= todayIso ? "Live" : "Not live yet", days: [], sources: [], problems: [] },
       ...(work?.startedIso && { work: { startedIso: work.startedIso, phases: work.phases.map(({ id, name, state, startIso, endIso }) => ({ id, name, state, startIso, endIso })) } }),
       ...(newest && { update: { health: newest.health, phase: newest.phase, body: words(newest.body), movedTo: newest.movedTo, who: author(newest.initials), iso: newest.dayIso } }),
-      ...(viewer.kind === "crew" && { resources: links.map((l) => ({ id: resourceKey(l.id), label: words(l.label), ...(l.url && { url: l.url }), ...(l.file && { piece: pieceOf(l.file) }), ...(l.messageId !== null && { sent: true }), who: l.by, whenIso: istDate(l.at) })) }),
+      ...(viewer.kind === "crew" && { resources: [...docs.map((d) => ({ id: `doc:${d.id}`, label: words(d.title), doc: { id: d.id }, who: d.by, whenIso: istDate(d.at) })), ...links.map((l) => ({ id: resourceKey(l.id), label: words(l.label), ...(l.url && { url: l.url }), ...(l.file && { piece: pieceOf(l.file) }), ...(l.messageId !== null && { sent: true }), who: l.by, whenIso: istDate(l.at) }))] }),
     },
     changes,
     deeds: deeds.sort((a, b) => a.at - b.at).map((d) => d.deed),

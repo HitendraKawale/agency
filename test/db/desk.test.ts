@@ -23,6 +23,7 @@ import { addDays, istDate } from "@/lib/platform/format";
 import { groupOf } from "@/lib/platform/inbox";
 import { readDesk } from "@/lib/projects/desk-load";
 import { editProject, type Editor } from "@/lib/projects/edit";
+import { createDoc, loadDoc, saveDoc, setDocRemoved } from "@/lib/projects/docs";
 import { loadMyWork } from "@/lib/projects/my-work";
 import { dropUnsent, keepFile, loadFile, mayOpen } from "@/lib/projects/files";
 import { pressClient, pressCrew, undoPress, type Press } from "@/lib/projects/press";
@@ -570,5 +571,29 @@ describe("a project's own pages on Postgres", () => {
     await h.run(undoPress({ projectId: id, undo: late.undo, by: aryan, now: ist("10-08", "12:00:06") }));
     assert.equal((await read(id, ist("10-08", "12:02:00"), "client")).update?.health, "ontrack");
     assert.equal(await failure(pressClient({ ...who, act: { kind: "update", phaseId: "design", phase: "Design", health: "ontrack", body: "Hers", movedTo: null }, seen: { rev: 0, lastReply: null } })), "EditRefused");
+  });
+
+  test("a document is ours: it saves over its last rev, keeps its pictures, and she never has a word of it", async () => {
+    const { projectId: id } = await signed();
+    const at = ist("10-06");
+    const { id: doc } = await h.run(createDoc({ projectId: id, title: "How lanes work", body: "", by: aryan, now: at }));
+    const picture = await h.run(keepFile({ projectId: id, from: { kind: "crew", by: aryan }, file: { name: "Lanes.png", type: "image/png", bytes: PNG, seconds: null, peaks: null }, now: at }));
+    const body = `Six lanes, at \u20b9500 an hour.\n\n![Lanes.png](/files/${picture.id})`;
+    const { rev } = await h.run(saveDoc({ id: doc, rev: 0, title: "How lanes work", body, by: aryan, now: at }));
+    assert.equal(await failure(saveDoc({ id: doc, rev: 0, title: "Mine", body: "", by: mayank, now: at })), "StaleEdit");
+    assert.equal(await failure(saveDoc({ id: doc, rev, title: "How lanes work", body: "Six lanes.", priced: false, by: mayank, now: at })), "EditRefused", "the price would be lost");
+    await dropUnsent(db, ist("10-20"));
+    assert.ok(await h.run(loadFile(picture.id)));
+    assert.equal((await h.run(loadDoc(id, doc)))?.body, body);
+    assert.equal(await h.run(loadDoc((await signed()).projectId, doc)), null, "not another project's");
+
+    const [r] = (await read(id, ist("10-07"))).resources;
+    assert.deepEqual([r?.label, r?.doc?.id, r?.who], ["How lanes work", doc, "aryan"]);
+    assert.ok(!JSON.stringify(await read(id, ist("10-07"), "client")).includes("lanes work"));
+    await h.run(setDocRemoved({ id: doc, removed: true, by: aryan, now: at }));
+    assert.equal(await h.run(loadDoc(id, doc)), null);
+    assert.equal(await failure(saveDoc({ id: doc, rev, title: "x", body: "", by: aryan, now: at })), "EditRefused");
+    await h.run(setDocRemoved({ id: doc, removed: false, by: aryan, now: at }));
+    assert.equal((await read(id, ist("10-07"))).resources.length, 1);
   });
 });

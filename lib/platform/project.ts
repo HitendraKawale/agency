@@ -107,8 +107,8 @@ export type ProjectFacts = {
 /** How we last said it was going, in our words. `movedTo` is the phase's new end, when that moved it. */
 export type Update = { health: Health; phase: string; body: string; movedTo: string | null; who: string; iso: string };
 
-/** Something the work needs to hand, the crew's alone: a link, or a file. `sent` is when the client has the file too. */
-export type Resource = { id: string; label: string; url?: string; piece?: Piece; sent?: boolean; who: string; whenIso: string };
+/** Something the work needs to hand, the crew's alone: a document, a link, or a file. `sent` is when the client has the file too. */
+export type Resource = { id: string; label: string; url?: string; piece?: Piece; /** one of our documents; the samples carry its words */ doc?: { id: number; body?: string; rev?: number }; sent?: boolean; who: string; whenIso: string };
 
 /** A launch can't come before the work: it is the day agreed, or the day after the last task ends, whichever is later. */
 export function goLive(agreedIso: string, tasks: readonly Task[]): string {

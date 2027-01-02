@@ -81,11 +81,14 @@ export function makeAutosave<C>(save: (input: { id: number; rev: number; content
   /** The rev to act on: the last save's, or the page's own when nothing has been changed here. */
   const revOf = (id: number, served: number) => Math.max(served, entries.get(id)?.held.rev ?? 0);
 
+  /** Whether what is being written here still stands. While its save is on the way the page can be read again with that save already in it, which is ours and not somebody's newer one. */
+  const stands = (entry: Entry<C> | undefined, served: Held<C>): entry is Entry<C> => entry !== undefined && (entry.held.state === "saving" || entry.held.rev >= served.rev);
+
   /** `id` as it is being written, and how to change it. `served` is what the page was rendered with. */
   function useAutosaved(id: number, served: Held<C>, onBehind: () => void) {
     const read = () => {
       const entry = entries.get(id);
-      return entry && entry.held.rev >= served.rev ? entry.held : served;
+      return stands(entry, served) ? entry.held : served;
     };
     const held = useSyncExternalStore(subscribe, read, () => served);
 
@@ -93,7 +96,7 @@ export function makeAutosave<C>(save: (input: { id: number; rev: number; content
       (change: Partial<C>) => {
         const old = entries.get(id);
         // the server has moved past the local copy, so the edit starts from the server's
-        const entry: Entry<C> = old && old.held.rev >= served.rev ? old : { held: served, saving: null };
+        const entry: Entry<C> = stands(old, served) ? old : { held: served, saving: null };
         if (entry !== old) {
           clearTimeout(old?.timer);
           entries.set(id, entry);

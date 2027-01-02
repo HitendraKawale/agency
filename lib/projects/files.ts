@@ -93,9 +93,9 @@ export const attach = async (tx: Tx, ids: readonly string[], to: { messageId: nu
   if (ids.length) await tx.update(attachment).set(to).where(inArray(attachment.id, [...ids]));
 };
 
-/** Delete what was uploaded more than a day ago and never sent, unless it was kept as a resource (./links.ts). */
+/** Delete what was uploaded more than a day ago and never sent, unless it was kept as a resource (./links.ts) or is in a document (./docs.ts). */
 export const dropUnsent = (db: Pick<Database, "delete">, now: Date) =>
-  db.delete(attachment).where(and(isNull(attachment.messageId), isNull(attachment.needId), lt(attachment.at, new Date(now.getTime() - WAITING_MS)), sql`not exists (select 1 from ${projectLink} where ${projectLink.attachmentId} = ${attachment.id})`));
+  db.delete(attachment).where(and(isNull(attachment.messageId), isNull(attachment.needId), isNull(attachment.docId), lt(attachment.at, new Date(now.getTime() - WAITING_MS)), sql`not exists (select 1 from ${projectLink} where ${projectLink.attachmentId} = ${attachment.id})`));
 
 /** A file with its bytes, and the project whose people may open it. */
 export const loadFile = Effect.fn("loadFile")(function* (id: string) {
