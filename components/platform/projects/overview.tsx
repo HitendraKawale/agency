@@ -9,6 +9,7 @@ import { pfPortal } from "@/components/platform/fonts";
 import { Icon } from "@/components/platform/icon";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { toast } from "@/components/platform/toast";
+import { useViewer } from "@/components/platform/viewer";
 import type { WaitingItem } from "@/lib/platform/client";
 import { addDays, agoLabel, daysBetween, formatRupees, shortDate } from "@/lib/platform/format";
 import { stepWord } from "@/lib/platform/pipeline";
@@ -17,7 +18,10 @@ import { rangeLabel } from "@/lib/proposals/content";
 import { cn } from "@/lib/utils";
 import { BudgetDonut } from "./budget-donut";
 import { Face } from "./face";
+import { lineHref } from "./activity";
+import { Glyph, glyphs } from "./glyph";
 import { Body, None, Panel } from "./panel";
+import { usePapers } from "./papers";
 import { useProject } from "./project-provider";
 import { Spark } from "./spark";
 
@@ -274,21 +278,42 @@ function Group({ title, items }: { title: string; items: WaitingItem[] }) {
   );
 }
 
+/** What happened last. Each line opens what it is about: the paper that was sent, or its place in the history. */
 export function Recent({ className }: { className?: string }) {
+  const papers = usePapers();
+  const show = useViewer();
   const { href, history, person, todayIso } = useProject();
   return (
     <Panel title="Activity" href={href("activity")} className={cn(wide, className)}>
       {history.length === 0 && <None>Nothing has happened yet.</None>}
-      <ul>
-        {history.slice(0, 7).map((c) => (
-          <li key={c.id} className="flex h-9 items-center gap-2.5 text-[13px]">
-            <Face person={person(c.who)} title={person(c.who).name} />
-            <span className="truncate text-ink-1">{c.text}</span>
-            <time dateTime={c.whenIso} className="ml-auto shrink-0 pl-3 tabular-nums text-faint">
-              {c.whenIso === todayIso && c.time ? c.time : agoLabel(c.whenIso, todayIso)}
-            </time>
-          </li>
-        ))}
+      <ul className="-mx-2">
+        {history.slice(0, 7).map((c) => {
+          const docs = papers.of(c);
+          const inside = (
+            <>
+              <Face person={person(c.who)} title={person(c.who).name} />
+              <span className="truncate text-ink-1">{c.text}</span>
+              {docs.length > 0 && (
+                <span className="text-faint transition-colors duration-150 group-hover/line:text-ink">
+                  <Glyph d={glyphs.sheet} size={14} />
+                </span>
+              )}
+              <time dateTime={c.whenIso} className="ml-auto shrink-0 pl-3 tabular-nums text-faint">
+                {c.whenIso === todayIso && c.time ? c.time : agoLabel(c.whenIso, todayIso)}
+              </time>
+            </>
+          );
+          const cls = "group/line flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 hover:bg-raised hover:duration-0";
+          return (
+            <li key={c.id}>
+              {docs.length > 0 ? (
+                <button type="button" className={cls} onClick={() => show(docs)} aria-label={`Open ${docs[0]!.name}. ${c.text}`}>{inside}</button>
+              ) : (
+                <Link className={cls} href={lineHref(href("activity"), c)}>{inside}</Link>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </Panel>
   );

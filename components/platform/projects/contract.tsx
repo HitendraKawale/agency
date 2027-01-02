@@ -51,7 +51,7 @@ export function Contract() {
         <article className="rounded-2xl bg-overlay p-5 md:p-8" aria-label={`Version ${shown.version}`}>
           <div className="flex items-start justify-between gap-4">
             <h2 className="max-w-[16ch] text-balance text-[34px] font-semibold leading-[1.02] tracking-[-0.045em] text-ink">{c.title}</h2>
-            <PdfMenu href={`${pdf}?version=${shown.version}`} tone={client && !signed ? "quiet" : "primary"} />
+            <PdfMenu href={`${pdf}?version=${shown.version}`} name={`Contract, version ${shown.version}`} tone={client && !signed ? "quiet" : "primary"} />
           </div>
           <p className="mt-4 max-w-[56ch] text-pretty text-[15px] leading-6 text-ink-2">{c.intro}</p>
           {c.phases.map((p) => (

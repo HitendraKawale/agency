@@ -2,6 +2,7 @@ import { AccessProvider } from "@/components/platform/access";
 import { GoKeys } from "@/components/platform/admin/go-keys";
 import { Shortcuts } from "@/components/platform/admin/shortcuts";
 import { Toaster } from "@/components/platform/toast";
+import { Viewer } from "@/components/platform/viewer";
 import { CommandMenu } from "@/components/platform/command-menu";
 import { globalCommands } from "@/lib/platform/fixtures/commands";
 import { MobileNav } from "@/components/platform/admin/mobile-nav";
@@ -50,7 +51,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
         <MobileNav user={user} counts={counts} />
         <main className="pf-main pf-folds">
           <FoldButton />
-          {children}
+          <Viewer>{children}</Viewer>
         </main>
       </FoldProvider>
       <GoKeys />

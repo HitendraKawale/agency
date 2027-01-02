@@ -7,6 +7,7 @@ import { Menu } from "@base-ui/react/menu";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, IconButton } from "@/components/platform/button";
 import { pfPortal } from "@/components/platform/fonts";
+import { Viewer } from "@/components/platform/viewer";
 import type { Piece } from "@/lib/platform/desk";
 import { cn } from "@/lib/utils";
 import { Glyph, glyphs } from "./glyph";
@@ -215,10 +216,13 @@ export function WriteSheet({ ask, onClose, abouts, note, by, onSend }: { /** whe
               <Dialog.Title className="text-[17px] font-semibold leading-6 tracking-[-0.025em] text-ink">{shown?.title}</Dialog.Title>
               <IconButton icon="close" label="Close" onClick={onClose} />
             </div>
+            {/* one of its own, so what is opened from the sheet doesn't close it */}
+            <Viewer>
             {shown && <Write key={`${shown.title}-${shown.reopened ?? 0}`} keep={nameOf(shown)} bare focus about={shown.about ?? null} abouts={shown.about === undefined ? abouts : []} placeholder={shown.placeholder} note={note} report={by && (shown.broken || (shown.about === undefined && !shown.to)) ? { on: shown.broken ?? false, by } : undefined} onSend={(d) => {
               sent.current = true;
               onSend(d, shown);
             }} />}
+            </Viewer>
           </Dialog.Popup>
         </div>
       </Dialog.Portal>

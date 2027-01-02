@@ -4,12 +4,13 @@ import Link from "next/link";
 import { useMay } from "@/components/platform/access";
 import { Button, ButtonLink } from "@/components/platform/button";
 import { StatusGlyph, type GlyphState } from "@/components/platform/status-glyph";
+import { useViewer } from "@/components/platform/viewer";
 import { isUnpaid, owed, stateLabel, type InvoiceState } from "@/lib/invoices/status";
 import { daysBetween, formatRupees, shortDate } from "@/lib/platform/format";
-import { slugOf } from "@/lib/invoices/number";
 import { Pay, Referral } from "@/components/platform/portal/desk/pay";
 import { BudgetDonut } from "./budget-donut";
 import { Body, None, Panel } from "./panel";
+import { usePapers } from "./papers";
 import { useProject } from "./project-provider";
 
 const glyph: Record<InvoiceState, GlyphState> = { draft: "draft", issued: "issued", part: "issued", overdue: "overdue", paid: "paid", credited: "closed" };
@@ -17,6 +18,8 @@ const glyph: Record<InvoiceState, GlyphState> = { draft: "draft", issued: "issue
 export function Money() {
   const { side, row, overview, money: books, claims, received, act, live, todayIso } = useProject();
   const client = side === "client";
+  const papers = usePapers();
+  const show = useViewer();
   const due = client ? books?.all.invoices.find((i) => isUnpaid(i.state) && !claims.has(i.id)) : undefined;
   if (!useMay("money")) return <Body><None>Prices aren&apos;t open to you.</None></Body>;
   if (!books) return <Body><None>The price shows here once the contract is signed.</None></Body>;
@@ -66,19 +69,26 @@ export function Money() {
               {live && !client && <ButtonLink href={`/admin/clients/${row.id}?tab=money`}>Draft it</ButtonLink>}
             </li>
           ))}
-          {money.invoices.map((i) => (
-            <li key={i.id} className="relative flex items-center">
-              <Link href={client ? `/c/${row.id}/invoices/${slugOf(i.number ?? "")}` : `/admin/invoices/${i.id}`} target={client ? "_blank" : undefined} prefetch={client ? false : undefined} className="flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1.5 text-[13px] transition-colors duration-150 hover:bg-raised hover:duration-0">
+          {money.invoices.map((i) => {
+            const doc = papers.invoice(i);
+            const cls = "flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1.5 text-left text-[13px] transition-colors duration-150 hover:bg-raised hover:duration-0";
+            const inside = (
+              <>
                 <StatusGlyph state={glyph[i.state]} />
                 <span className="flex min-w-0 gap-x-3 max-sm:flex-col">
-                <span className="font-medium text-ink-1">{i.title}</span>
-                <span className="text-faint max-sm:break-words sm:truncate">
-                  {claims.has(i.id) ? (client ? "We are checking that it arrived" : `Said to be paid${claims.get(i.id) ? `, reference ${claims.get(i.id)}` : ""}`) : i.state === "overdue" && i.dueIso ? `${daysBetween(i.dueIso, todayIso)} days late` : stateLabel[i.state]}
-                  {i.issuedIso && `, sent ${shortDate(i.issuedIso)}`}
-                </span>
+                  <span className="font-medium text-ink-1">{i.title}</span>
+                  <span className="text-faint max-sm:break-words sm:truncate">
+                    {claims.has(i.id) ? (client ? "We are checking that it arrived" : `Said to be paid${claims.get(i.id) ? `, reference ${claims.get(i.id)}` : ""}`) : i.state === "overdue" && i.dueIso ? `${daysBetween(i.dueIso, todayIso)} days late` : stateLabel[i.state]}
+                    {i.issuedIso && `, sent ${shortDate(i.issuedIso)}`}
+                  </span>
                 </span>
                 <span className="ml-auto tabular-nums text-ink-1">{formatRupees(i.state === "part" ? owed(i) : i.totalPaise)}</span>
-              </Link>
+              </>
+            );
+            return (
+            <li key={i.id} className="relative flex items-center">
+              {/* the crew's row opens the invoice's own page, where it is worked on */}
+              {client && doc ? <button type="button" className={cls} onClick={() => show([doc])}>{inside}</button> : <Link href={`/admin/invoices/${i.id}`} className={cls}>{inside}</Link>}
               {/* a stored invoice is paid on its own page, with the date and the bank's reference */}
               {isUnpaid(i.state) && live && !client && (
                 <span className="flex gap-1.5 px-2">
@@ -96,7 +106,8 @@ export function Money() {
                 </span>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       </Panel>
       {money.maintenance && (

@@ -1,3 +1,4 @@
+import { Viewer } from "@/components/platform/viewer";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: { template: "%s · Blank", default: "Your project · Blank" } };
@@ -10,5 +11,5 @@ export const maxDuration = 60;
  * is signed in itself (lib/auth/server.ts, requireViewer), since a layout doesn't run again between pages.
  */
 export default function PortalLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <div className="pf-c">{children}</div>;
+  return <div className="pf-c"><Viewer>{children}</Viewer></div>;
 }

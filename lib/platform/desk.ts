@@ -284,11 +284,11 @@ function commits(base: DeskBase, deeds: readonly Deed[], tasks: readonly Task[])
       case "need":
         return line(d.pieces.length ? `${sentLine(d.pieces)} for ${titleOf(tasks, d.task)}` : `Gave ${titleOf(tasks, d.task)}`, { pieces: d.pieces });
       case "paid":
-        return line(`Says ${invoiceOf(base, d.invoice)} is paid`, { detail: d.reference ? `Their reference is ${d.reference}.` : undefined });
+        return line(`Says ${invoiceOf(base, d.invoice)} is paid`, { detail: d.reference ? `Their reference is ${d.reference}.` : undefined, shows: { kind: "invoice", id: d.invoice } });
       case "received":
-        return line(`Recorded the payment for ${invoiceOf(base, d.invoice)}`, { moment: true });
+        return line(`Recorded the payment for ${invoiceOf(base, d.invoice)}`, { moment: true, shows: { kind: "invoice", id: d.invoice } });
       case "sign":
-        return line(`Signed the contract, version ${d.version}`, { moment: true });
+        return line(`Signed the contract, version ${d.version}`, { moment: true, shows: { kind: "version", version: d.version } });
       case "move": {
         const task = tasks.find((t) => t.id === d.task);
         const mine = deeds.filter((e) => e.kind === "move" && e.task === d.task);

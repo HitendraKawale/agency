@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { PdfLook } from "@/lib/proposals/content";
 import { cn } from "@/lib/utils";
 import { pfPortal } from "./fonts";
+import { useViewer } from "./viewer";
 
 const looks: { id: PdfLook; name: string }[] = [
   { id: "colour", name: "Colour" },
@@ -15,8 +16,9 @@ const looks: { id: PdfLook; name: string }[] = [
  * A PDF to see or to download, in the look you pick from two small covers. The client and the crew get the same one.
  * `href` is the PDF's address with its version; nothing is drawn until one of the two is pressed.
  */
-export function PdfMenu({ href, size = "sm", tone = "quiet", align = "end" }: { href: string; align?: "start" | "end"; size?: "sm" | "md"; tone?: "primary" | "quiet" }) {
+export function PdfMenu({ href, name = "Contract", size = "sm", tone = "quiet", align = "end" }: { href: string; /** what it is called once it is open */ name?: string; align?: "start" | "end"; size?: "sm" | "md"; tone?: "primary" | "quiet" }) {
   const [look, setLook] = useState<PdfLook>("colour");
+  const show = useViewer();
   const at = `${href}${href.includes("?") ? "&" : "?"}look=${look}`;
   return (
     <Menu.Root>
@@ -42,9 +44,9 @@ export function PdfMenu({ href, size = "sm", tone = "quiet", align = "end" }: { 
               ))}
             </Menu.RadioGroup>
             <span className="mt-1.5 grid">
-              <Menu.LinkItem closeOnClick href={at} target="_blank" rel="noreferrer" className="menu-item">
+              <Menu.Item onClick={() => show([{ id: at, name, kind: "pdf", src: at, save: `${at}&save` }])} className="menu-item">
                 <span className="grow">See it</span>
-              </Menu.LinkItem>
+              </Menu.Item>
               <Menu.LinkItem closeOnClick href={`${at}&save`} download className="menu-item">
                 <span className="grow">Download</span>
               </Menu.LinkItem>

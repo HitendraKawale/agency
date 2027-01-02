@@ -10,7 +10,7 @@ import { endMove } from "@/lib/changes/change";
 import { readProjectChanges } from "@/lib/changes/load";
 import { withoutTypedAmounts } from "@/lib/crew/access";
 import { Db, type Database } from "@/lib/db/db";
-import { activity, attachment, audit, client, crew, message, needReceived, paymentClaim, person, phaseProgress, project, projectCrew, projectPerson, proposalVersion, reaction, request, task } from "@/lib/db/schema";
+import { acceptance, activity, attachment, audit, client, crew, message, needReceived, paymentClaim, person, phaseProgress, project, projectCrew, projectPerson, proposalVersion, reaction, request, task } from "@/lib/db/schema";
 import { photoPath } from "@/lib/people/photo";
 import { aboutLine, CONTRACT, sentLine, type Deed, type DeskBase, type Feeling } from "@/lib/platform/desk";
 import { addDays, istDate } from "@/lib/platform/format";
@@ -83,14 +83,14 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
   if (!row) return null;
   const { p, c } = row;
 
-  const [work, allChanges, said, lines, acts, progress, versions, tasks, team, crewRows, added, claims, sent, felt, gave, asks] = await Promise.all([
+  const [work, allChanges, said, lines, acts, progress, versions, tasks, team, crewRows, added, claims, sent, felt, gave, asks, signatures] = await Promise.all([
     readProjectWork(db, id, settled),
     readProjectChanges(db, id, settled),
     db.select().from(message).where(eq(message.projectId, id)).orderBy(asc(message.id)),
     db.select().from(activity).where(eq(activity.projectId, id)).orderBy(asc(activity.id)),
     db.select({ at: audit.at, action: audit.action, after: audit.after }).from(audit).where(eq(audit.projectId, id)),
     db.select().from(phaseProgress).where(eq(phaseProgress.projectId, id)),
-    db.select({ at: proposalVersion.sentAt }).from(proposalVersion).where(eq(proposalVersion.projectId, id)).orderBy(desc(proposalVersion.version)).limit(1),
+    db.select({ id: proposalVersion.id, version: proposalVersion.version, at: proposalVersion.sentAt }).from(proposalVersion).where(eq(proposalVersion.projectId, id)).orderBy(desc(proposalVersion.version)),
     db.select().from(task).where(eq(task.projectId, id)).orderBy(asc(task.startOn), asc(task.id)),
     db.select({ id: projectCrew.crewId }).from(projectCrew).innerJoin(crew, and(eq(crew.id, projectCrew.crewId), isNull(crew.removedAt))).where(eq(projectCrew.projectId, id)).orderBy(asc(projectCrew.at), asc(projectCrew.crewId)),
     db.select({ id: crew.id, name: crew.name, initials: crew.initials, removedAt: crew.removedAt }).from(crew).orderBy(asc(crew.name)),
@@ -105,6 +105,7 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
     db.select().from(reaction).where(eq(reaction.projectId, id)).orderBy(asc(reaction.at)),
     db.select().from(needReceived).where(eq(needReceived.projectId, id)),
     db.select({ name: request.name, at: request.at }).from(request).where(eq(request.projectId, id)),
+    db.select({ versionId: acceptance.versionId, at: acceptance.at }).from(acceptance).where(eq(acceptance.projectId, id)),
   ]);
 
   /* ---- Who ---- */
@@ -210,7 +211,19 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
   }
   for (const n of gave) if (!n.crewId) mark(n.at, null, { pieces: withNeed(n.needId), theirs: true });
   for (const r of asks) mark(r.at, initials(r.name), { theirs: true, who: clientNamed(r.name).id });
-  for (const a of acts) if (a.action === "payment") mark(a.at, null, { moment: true });
+  /** the paper a line is about, when it is still one of the project's */
+  const versionOf = (versionId: unknown): Mark => {
+    const v = versions.find((x) => x.id === versionId);
+    return v ? { shows: { kind: "version", version: v.version } } : {};
+  };
+  const invoiceOf = (invoiceId: unknown): Mark => (typeof invoiceId === "number" ? { shows: { kind: "invoice", id: invoiceId } } : {});
+  for (const a of acts) {
+    if (a.action === "payment") mark(a.at, null, { moment: true, ...invoiceOf(a.after.invoiceId) });
+    else if (a.action === "issue invoice") mark(a.at, null, invoiceOf(a.after.invoiceId));
+    else if (a.action === "send proposal") mark(a.at, null, versionOf(a.after.versionId));
+  }
+  for (const s of signatures) mark(s.at, null, { moment: true, ...versionOf(s.versionId) });
+  for (const k of claims) mark(k.at, null, invoiceOf(k.invoiceId));
 
   const actsAt = Map.groupBy(acts, (a) => a.at.getTime());
   const visible = new Set<unknown>(shown.map((x) => x.id));
@@ -279,7 +292,7 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
 
   const when = (at: Date) => ({ iso: istDate(at), time: clock.format(at), told: true });
   const visibleSaid = said.filter((m) => !m.crewId || !early(m.at));
-  const elsewhere = answersElsewhere({ whole: [...versions, ...acts.filter(handed)].flatMap((x) => (early(x.at) ? [] : [x.at])), changes: allChanges, work, approvedAt: new Map(progress.flatMap((x) => (x.approvedAt ? [[x.phaseId, x.approvedAt] as const] : []))) });
+  const elsewhere = answersElsewhere({ whole: [...versions.slice(0, 1), ...acts.filter(handed)].flatMap((x) => (early(x.at) ? [] : [x.at])), changes: allChanges, work, approvedAt: new Map(progress.flatMap((x) => (x.approvedAt ? [[x.phaseId, x.approvedAt] as const] : []))) });
   // while the move is theirs nothing is open, as it is in the Inbox
   const open = new Set(p.ball === "client" && !early(p.waitingSince) ? [] : unansweredIn(visibleSaid, elsewhere).map((m) => m.id));
 

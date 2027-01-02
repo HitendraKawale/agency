@@ -2,31 +2,32 @@
 
 import { useState } from "react";
 import { SwitchTabs } from "@/components/platform/view-tabs";
-import { slugOf } from "@/lib/invoices/number";
+import { docsOf, useViewer, type Doc } from "@/components/platform/viewer";
 import { hostOf } from "@/lib/handover/handover";
-import type { Piece } from "@/lib/platform/desk";
 import { firstName, formatRupees, istDate, shortDate } from "@/lib/platform/format";
 import { cn } from "@/lib/utils";
 import { Glyph, glyphs } from "./glyph";
 import { Body, None } from "./panel";
-import { openPiece } from "./pieces";
+import { usePapers } from "./papers";
 import { useProject } from "./project-provider";
 import { Write } from "./write";
 
-type File = { id: string; name: string; who: string; /** empty for a link, which shows where it goes instead */ iso: string; picture?: string; /** drawn as the page it is: the contract's cover, or an invoice and what it asks for */ page?: "contract" | { paise: number; title: string }; href?: string; piece?: Piece };
+type File = { id: string; name: string; who: string; /** empty for a link, which shows where it goes instead */ iso: string; picture?: string; /** drawn as the page it is: the contract's cover, or an invoice and what it asks for */ page?: "contract" | { paise: number; title: string }; /** opens over the page */ doc?: Doc; /** somewhere else */ href?: string };
 
 /** Everything either side has handed over: what was sent, the contract's versions and the invoices. Newest first. */
 export function Files() {
-  const { side, row, facts, history, record, money, theirs, lead, me, person, act, live, delivered, writes, alone, to, overview } = useProject();
+  const { side, facts, history, record, money, theirs, lead, me, person, act, delivered, writes, alone, to, overview } = useProject();
   const [whose, setWhose] = useState<"all" | "them" | "us">("all");
   const client = side === "client";
+  const papers = usePapers();
+  const show = useViewer();
   /** whoever of ours it says sent it; they may not lead the project any more */
   const from = (name: string | undefined) => facts.people.find((p) => p.name === name && !theirs(p.id))?.id ?? lead?.id ?? "blank";
   const files: File[] = [
     ...delivered.map((f) => ({ id: `d${f.id}`, name: f.label, who: lead?.id ?? "blank", iso: "", href: f.url })),
     ...history.flatMap((c) => [
-      ...(c.picture ? [{ id: `${c.id}-p`, name: c.text, who: c.who, iso: c.whenIso, picture: c.picture.src, href: c.picture.src }] : []),
-      ...(c.pieces ?? []).filter((p) => p.kind !== "voice").map((p) => ({ id: p.id, name: p.name, who: c.who, iso: c.whenIso, picture: p.kind === "image" ? p.src : undefined, piece: p })),
+      ...(c.picture ? [{ id: `${c.id}-p`, name: c.text, who: c.who, iso: c.whenIso, picture: c.picture.src, doc: { id: `${c.id}-p`, name: c.text, kind: "image" as const, src: c.picture.src } }] : []),
+      ...(c.pieces ?? []).filter((p) => p.kind !== "voice").map((p) => ({ id: p.id, name: p.name, who: c.who, iso: c.whenIso, picture: p.kind === "image" ? p.src : undefined, doc: docsOf([p])[0] })),
     ]),
     ...(record?.versions ?? []).map((v) => ({
       id: `v${v.version}`,
@@ -34,12 +35,13 @@ export function Files() {
       who: from(v.by.name),
       iso: istDate(new Date(v.sentAtIso)),
       page: "contract" as const,
-      href: client || live ? `/c/${row.id}/proposal/pdf?version=${v.version}` : `/admin/projects/${row.id}/contract/pdf?version=${v.version}`,
+      doc: papers.contract(v.version) ?? undefined,
     })),
-    ...(money?.all.invoices ?? []).flatMap((i) => (i.number && i.issuedIso ? [{ id: `i${i.id}`, name: `Invoice, ${i.title}`, who: from(i.issuedBy?.name), iso: i.issuedIso, page: { paise: i.totalPaise, title: i.title }, href: client ? `/c/${row.id}/invoices/${slugOf(i.number)}` : `/admin/invoices/${i.id}/pdf` }] : [])),
+    ...(money?.all.invoices ?? []).flatMap((i) => (i.number && i.issuedIso ? [{ id: `i${i.id}`, name: `Invoice, ${i.title}`, who: from(i.issuedBy?.name), iso: i.issuedIso, page: { paise: i.totalPaise, title: i.title }, doc: papers.invoice(i) ?? undefined }] : [])),
     // what we delivered stands first
   ].sort((a, b) => (a.iso && b.iso ? b.iso.localeCompare(a.iso) : a.iso.localeCompare(b.iso)));
   const shown = files.filter((f) => whose === "all" || theirs(f.who) === (whose === "them"));
+  const docs = shown.flatMap((f) => f.doc ?? []);
   return (
     <Body>
       {writes && (
@@ -72,8 +74,8 @@ export function Files() {
           const cls = "group/file block w-full text-left";
           return (
             <li key={f.id} className="min-w-0">
-              {f.piece ? (
-                <button type="button" className={cn(cls, !f.piece.src && "opacity-60")} disabled={!f.piece.src} onClick={() => void openPiece(f.piece!)}>
+              {!f.href ? (
+                <button type="button" className={cn(cls, !f.doc && "opacity-60")} disabled={!f.doc} onClick={() => show(docs, docs.indexOf(f.doc!))}>
                   {inside}
                 </button>
               ) : (

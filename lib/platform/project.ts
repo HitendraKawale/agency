@@ -39,6 +39,8 @@ export type Commit = {
   /** what a message is about, and what came with it */
   about?: string;
   pieces?: Piece[];
+  /** the paper it is about, which opens from the line: a version of the contract, or an invoice */
+  shows?: { kind: "version"; version: number } | { kind: "invoice"; id: number };
   felt?: Feeling[];
   /** said large on the timeline: signed, paid, agreed */
   moment?: boolean;
