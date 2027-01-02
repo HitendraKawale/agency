@@ -77,7 +77,8 @@ export function Money() {
             const cls = "flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-lg px-2 py-1.5 text-left text-[13px] transition-colors duration-150 hover:bg-raised hover:duration-0";
             const inside = (
               <>
-                <StatusGlyph state={glyph[i.state]} />
+                {/* they say it is paid, so it isn't late while we look */}
+                <StatusGlyph state={client && claims.has(i.id) ? "issued" : glyph[i.state]} />
                 <span className="flex min-w-0 gap-x-3 max-sm:flex-col">
                   <span className="font-medium text-ink-1">{i.title}</span>
                   <span className="text-faint max-sm:break-words sm:truncate">

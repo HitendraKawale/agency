@@ -77,7 +77,7 @@ function ToastList() {
       {t.actionProps && (
         <Toast.Action className="btn" data-pf="Button" data-tone="ghost" data-size="sm">
           <span>Undo</span>
-          <kbd className="bk">⌘Z</kbd>
+          <kbd className="bk max-md:hidden!">⌘Z</kbd>
         </Toast.Action>
       )}
     </Toast.Root>
