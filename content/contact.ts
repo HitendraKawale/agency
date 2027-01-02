@@ -1,7 +1,7 @@
 // Every word on /contact, and what the Concierge agent (realtime/concierge.ts) is told to write.
 //
 // The page is one line at a time: four questions, then a closing screen with the team, a short
-// paragraph on what happens next and Send, then the thank-you. A question marked `agent` is
+// paragraph on what happens next and Send, then the day they hear back. A question marked `agent` is
 // rewritten by the Concierge from the answers so far (its brief is in conciergeBriefs); `line` is
 // what shows when the agent is slow, down or out of allowance, so every `line` must stand alone.
 // The closing paragraph is a template filled in here: the Concierge only names the project, so the
@@ -53,12 +53,13 @@ export const contact = {
   close: {
     team: ["/people/crew/hitendra.webp", "/people/crew/mayank.webp"],
     /** `project` is the Concierge's name for it ("your booking site"), or `fallback` */
-    paragraph: (a: Answers, project: string) =>
-      `We'll write to ${a.email.trim()} within a day to set up an hour‑long call about ${project}. On it, we show you how we'd build it, then send ${a.company.trim() || "you"} a written proposal.`,
+    paragraph: (a: Answers, project: string, when: string) =>
+      `We'll write to ${a.email.trim()} by ${when}. If we take on ${project}, we show you how we'd build it on an hour‑long call, then send ${a.company.trim() || "you"} a written proposal.`,
     fallback: "your project",
   },
-  /** the thank-you; the Concierge writes its own from the "sent" brief */
-  sent: (name: string) => (first(name) ? `Thanks, ${first(name)}. Talk soon.` : "Thanks. Talk soon."),
+  /** the last screen: we have it, and the day they hear back (lib/requests/promise.ts), then the way to the request's own page */
+  sent: (name: string, when: string) => `We've got it${first(name) ? `, ${first(name)}` : ""}. You'll hear from one of us by ${when}.`,
+  follow: "Follow your request",
   buttons: { next: "Next", send: "Send request", sending: "Sending", back: "Back" },
   hints: { press: "or press", next: "next", newLine: "for a new line" },
   errors: {
@@ -108,7 +109,6 @@ export const conciergeBriefs = {
   details: "Ask what they would like us to build, naming their organisation if they gave one. Example: \"What would you like us to build for Acme, Sam?\"",
   project:
     "Reply with only a name for their project: the word your, then at most four words copied from what they wrote. Add no words they didn't write, such as platform, app or marketplace. No full stop. If they haven't said what the thing to build is, reply: your project. Examples: for \"a booking site for our clinics\", your booking site; for \"not sure yet, we sell soap\", your project",
-  sent: "Thank them by first name and say we'll talk soon. Example: \"Thanks, Sam. Talk soon.\"",
 } as const;
 
 export type ConciergeMoment = keyof typeof conciergeBriefs;

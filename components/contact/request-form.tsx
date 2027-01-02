@@ -1,7 +1,8 @@
 "use client";
 
 // The /contact form. One line at a time at big-type size: four questions, then a closing screen
-// (the team, a short paragraph on what happens next, Send), then the thank-you. Words are in
+// (the team, a short paragraph on what happens next, Send), then the day they hear back and a link to
+// the request's own page (/request/<token>). Words are in
 // content/contact.ts.
 //
 // The stack is creatoroly's request form at our scale: the current line sharp, the one before it
@@ -32,6 +33,7 @@ import { answerType, FADE, Key, place, reveal, WORD, Words } from "@/components/
 import { useStill } from "@/components/ui/use-still";
 import { contact, organisationFromEmail, type Answers, type ConciergeMoment, type Field, type Step } from "@/content/contact";
 import { conciergeLine, realtimeEnabled, sendRequest } from "@/lib/realtime/contact";
+import { answerBy, eveningOf } from "@/lib/requests/promise";
 import { cn } from "@/lib/utils";
 
 const STEPS: readonly Step[] = contact.steps;
@@ -95,6 +97,8 @@ export function RequestForm() {
   const [msg, setMsg] = useState<string | null>(null);
   const [status, setStatus] = useState<"form" | "sending" | "sent">("form");
   const [sentLine, setSentLine] = useState("");
+  /** the path of the request's own page, once the last line is written */
+  const [follow, setFollow] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [heights, setHeights] = useState<number[]>([]);
   const reduced = useStill();
@@ -206,7 +210,7 @@ export function RequestForm() {
     set("");
     if (step.kind === "close") {
       // the Concierge names the project if there's enough to name; the paragraph is ours
-      const say = (name: string | null) => writeOut(contact.close.paragraph(a, name ?? contact.close.fallback), set, done);
+      const say = (name: string | null) => writeOut(contact.close.paragraph(a, name ?? contact.close.fallback, eveningOf(answerBy(new Date()))), set, done);
       if (a.details.trim().split(/\s+/).length < 4) return say(null);
       return ask("project", a, null, (text) => say(projectName(text, a.details)));
     }
@@ -263,16 +267,16 @@ export function RequestForm() {
     setStatus("sending");
     setMsg(null);
     const trimmed = Object.fromEntries(FIELDS.map((f) => [f, answers[f].trim()])) as Answers;
-    const failure = await sendRequest(visit.current, trimmed, honeypot.current?.value ?? "");
-    if (failure) {
+    const sent = await sendRequest(visit.current, trimmed, honeypot.current?.value ?? "");
+    if (typeof sent === "string") {
       setStatus("form");
-      setMsg(contact.errors[failure]);
+      setMsg(contact.errors[sent]);
       return;
     }
     setStatus("sent");
     setSentLine("");
-    const fixed = contact.sent(trimmed.name);
-    ask("sent", trimmed, setSentLine, (text) => !text && writeOut(fixed, setSentLine, () => {}));
+    // ours, not the Concierge's: it holds us to a day
+    writeOut(contact.sent(trimmed.name, eveningOf(sent.answerBy ?? answerBy(new Date()))), setSentLine, () => setFollow(sent.follow));
   };
 
   const copy = async () => {
@@ -316,9 +320,14 @@ export function RequestForm() {
       )}
 
       {status === "sent" ? (
-        <p aria-live="polite" className="big-type col-[1/span_10] row-start-2 mt-[290px] text-ink max-[760px]:col-[1/-1] max-[760px]:mt-[150px]">
-          <Words text={sentLine} />
-        </p>
+        <div className="col-[1/span_10] row-start-2 mt-[290px] max-[760px]:col-[1/-1] max-[760px]:mt-[150px]">
+          <p aria-live="polite" className="big-type text-ink">
+            <Words text={sentLine} />
+          </p>
+          <div className="mt-10" inert={!follow} style={reveal(follow !== null, reduced)}>
+            <Button variant="primary" href={follow ?? "/contact"} prefetch={false} label={contact.follow} />
+          </div>
+        </div>
       ) : (
         <form
           noValidate

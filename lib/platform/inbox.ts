@@ -78,6 +78,8 @@ export type InboxItem = {
     projectId: string;
     /** the request that opened it, which can be marked spam; null on a project added by hand */
     requestId: number | null;
+    /** nobody in the crew has opened that request yet, which its own page would say (lib/requests/follow.ts) */
+    unopened: boolean;
     /** the project's version, for taking it */
     rev: number;
     /** where a reply goes */

@@ -27,7 +27,7 @@ export const eraseProject = Effect.fn("eraseProject")(function* (input: { projec
       ...(await ids(message)).map((x) => `reply:${x}`),
       ...(await ids(proposalVersion)).map((x) => `proposal:${x}`),
       ...(await ids(change)).map((x) => `change:${x}`),
-      ...(await ids(request)).map((x) => `choose:${x}`),
+      ...(await ids(request)).flatMap((x) => [`choose:${x}`, `received:${x}`]),
     ];
     const unsent = and(isNull(outbox.doneAt), or(sql`${outbox.payload}->>'projectId' = ${id}`, keys.length ? inArray(outbox.key, keys) : undefined));
     const jobs = await tx.select({ lockedUntil: outbox.lockedUntil }).from(outbox).where(unsent).for("update");

@@ -2,7 +2,7 @@
 
 import { Menu } from "@base-ui/react/menu";
 import { startTransition, useEffect, useMemo, useOptimistic, useReducer, useRef, useState, useTransition, type ReactNode } from "react";
-import { noteAction, replyAction, retryReplyAction, spamAction, undoReplyAction } from "@/app/(platform)/admin/inbox/actions";
+import { noteAction, openedAction, replyAction, retryReplyAction, spamAction, undoReplyAction } from "@/app/(platform)/admin/inbox/actions";
 import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
 import { fixAction } from "@/app/(platform)/admin/clients/[id]/changes";
 import { useMay } from "@/components/platform/access";
@@ -48,6 +48,9 @@ import type { Saved } from "@/lib/server/saved";
 
 type Mode = "reply" | "note";
 type Basis = "price" | "fix";
+
+/** How long a request is open before it counts as being read. */
+const READING_MS = 1500;
 
 /**
  * A1 Inbox. One list for every channel, grouped by what each item needs. Opening an item (click, Space or Enter)
@@ -133,6 +136,14 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
 
   // a reply's email goes 10 seconds after it is sent; look again until it says sent, or not sent
   useRefresh(served.live && served.threads.some((t) => t.entries.some((e) => e.kind === "message" && e.state === "sending")));
+
+  // the page of whoever sent a request says who is reading it: the first of us to have it open for a moment, not in passing
+  const unread = threadOpen && mayReply && focused?.stored?.unopened && !focused.spam ? focused.stored.requestId : null;
+  useEffect(() => {
+    if (unread === null) return;
+    const timer = setTimeout(() => void openedAction({ requestId: unread }).catch(() => undefined), READING_MS);
+    return () => clearTimeout(timer);
+  }, [unread]);
 
   /** Show `change` now and save it. The fixtures only wait their pretend round trip and keep it on this page. */
   const commit = (change: InboxChange, save: () => Promise<Saved>, onRefused?: () => void) =>

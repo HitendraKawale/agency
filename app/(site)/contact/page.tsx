@@ -3,7 +3,7 @@ import { RequestForm } from "@/components/contact/request-form";
 
 export const metadata: Metadata = {
   title: "Request a project · Blank Interfaces",
-  description: "Tell us who you are and what you'd like built. We write back within a day.",
+  description: "Tell us who you are and what you'd like built. We write back by the evening of the next working day.",
 };
 
 // Only the form: no nav and no footer, so nothing on the page competes with it. The page padding is

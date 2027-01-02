@@ -242,7 +242,7 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
         spam,
         answered,
         unsent,
-        stored: { projectId: p.id, requestId: r?.id ?? null, rev: p.rev, email: contactEmail ?? r?.email ?? "", lastMessageId: reply?.m.id ?? null },
+        stored: { projectId: p.id, requestId: r?.id ?? null, unopened: Boolean(r && !r.openedAt), rev: p.rev, email: contactEmail ?? r?.email ?? "", lastMessageId: reply?.m.id ?? null },
       });
       threads.push({ id: p.id, title, label: spam ? "Spam" : plan?.startedIso ? "Work" : version ? `Proposal ${version.number}` : asked ? "Message" : "New request", basis: [], signed: lines && { lines, ends: ends && { phase: ends.phase, endIso: ends.fromIso } }, pipelineId: spam ? undefined : p.id, entries });
     }
