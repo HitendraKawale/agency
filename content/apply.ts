@@ -34,7 +34,7 @@ export const apply = {
   errors: {
     email: "That email looks incomplete",
     limit: "That's a lot from here. Try again later.",
-    down: "It didn't send. Write to aryan@blankinterfaces.com instead.",
-    check: "Our bot check stopped this one. Write to aryan@blankinterfaces.com instead.",
+    down: "It didn't send. Write to requests@blankinterfaces.com instead.",
+    check: "Our bot check stopped this one. Write to requests@blankinterfaces.com instead.",
   },
 } as const;

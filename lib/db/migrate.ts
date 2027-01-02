@@ -10,10 +10,11 @@ import { pgUrl } from "./db";
 
 export const MIGRATIONS = join(process.cwd(), "lib/db/migrations");
 
-export async function migrateDatabase(url: string) {
+/** `folder` is for a test that stops partway, to see what the next one does to rows already there. */
+export async function migrateDatabase(url: string, folder = MIGRATIONS) {
   const pool = new Pool({ connectionString: pgUrl(url), max: 1 });
   try {
-    await migrate(drizzle(pool), { migrationsFolder: MIGRATIONS });
+    await migrate(drizzle(pool), { migrationsFolder: folder });
   } finally {
     await pool.end();
   }

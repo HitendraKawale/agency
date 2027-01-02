@@ -4,6 +4,9 @@ import { and, eq, isNull, max, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { githubApp } from "@/lib/auth/server";
 import { isAdmin, type Access } from "@/lib/crew/access";
+import { sitePageOf } from "@/lib/crew/profile";
+import type { SitePage } from "@/lib/crew/site-page";
+import { people } from "@/content/people";
 import { pendingInvites } from "@/lib/crew/invites";
 import { Db } from "@/lib/db/db";
 import { authAccount, authPasskey, authSession, authUser, crew, project } from "@/lib/db/schema";
@@ -11,7 +14,7 @@ import { crew as fixtureCrew } from "@/lib/platform/fixtures/pipeline";
 import { istDate } from "@/lib/platform/format";
 import { hasDatabase, run } from "./runtime";
 
-export type Member = { id: string; name: string; initials: string; title: string | null; city: string | null; pass: string | null; email: string | null; /** null when they have no session: never, or signed out */ lastSeenIso: string | null; hasSignedIn: boolean; /** open projects they have */ projects: number } & Access;
+export type Member = { id: string; name: string; initials: string; title: string | null; city: string | null; pass: string | null; email: string | null; /** null when they have no session: never, or signed out */ lastSeenIso: string | null; hasSignedIn: boolean; /** open projects they have */ projects: number; /** what /people says about them */ page: SitePage } & Access;
 export type Invite = { id: number; title: string | null; invitedBy: string; expiresIso: string; claimedName: string | null; claimedEmail: string | null };
 export type CrewSettings = { members: Member[]; invites: Invite[]; live: boolean };
 
@@ -39,16 +42,21 @@ export async function mySignIn(crewId: string): Promise<MySignIn | null> {
   );
 }
 
+const fixturePage = (c: { id: string; name: string }): SitePage => {
+  const p = people.crew.people.find((x) => x.id === c.id);
+  return p ? { name: p.name, role: p.role, group: p.group, links: Object.fromEntries(p.links.map((l) => [l.label, l.href])), portrait: p.picture.src, listed: true } : { name: c.name, role: "", group: null, links: {}, portrait: null, listed: false };
+};
+
 /** The crew as `me` may see it: everyone is listed for everyone, the invites only for an admin. */
 export async function crewSettings(me: Access): Promise<CrewSettings> {
-  if (!hasDatabase()) return { members: fixtureCrew.map((c) => ({ ...c, role: "admin" as const, can: [], projects: 0, title: null, city: null, pass: null, email: null, lastSeenIso: null, hasSignedIn: false })), invites: [], live: false };
+  if (!hasDatabase()) return { members: fixtureCrew.map((c) => ({ ...c, page: fixturePage(c), role: "admin" as const, can: [], projects: 0, title: null, city: null, pass: null, email: null, lastSeenIso: null, hasSignedIn: false })), invites: [], live: false };
   return run(
     Effect.gen(function* () {
       const { use } = yield* Db;
       return yield* use(async (db) => {
         const [members, invites] = await Promise.all([
           db
-            .select({ id: crew.id, name: crew.name, initials: crew.initials, title: crew.title, city: crew.city, pass: crew.pass, email: crew.email, role: crew.role, can: crew.can, projects: sql<number>`(select count(*)::int from ${project} where ${project.ownerId} = ${crew.id} and ${project.closedAt} is null)`, seen: max(authSession.updatedAt), user: max(authUser.id) })
+            .select({ id: crew.id, name: crew.name, initials: crew.initials, title: crew.title, city: crew.city, pass: crew.pass, email: crew.email, role: crew.role, can: crew.can, siteName: crew.siteName, siteRole: crew.siteRole, siteGroup: crew.siteGroup, siteLinks: crew.siteLinks, portrait: crew.portrait, listedAt: crew.listedAt, projects: sql<number>`(select count(*)::int from ${project} where ${project.ownerId} = ${crew.id} and ${project.closedAt} is null)`, seen: max(authSession.updatedAt), user: max(authUser.id) })
             .from(crew)
             .leftJoin(authUser, eq(sql`lower(${authUser.email})`, sql`lower(${crew.email})`))
             .leftJoin(authSession, eq(authSession.userId, authUser.id))
@@ -58,7 +66,7 @@ export async function crewSettings(me: Access): Promise<CrewSettings> {
           isAdmin(me) ? pendingInvites(db) : [],
         ]);
         return {
-          members: members.map(({ seen, user, ...m }) => ({ ...m, lastSeenIso: seen?.toISOString() ?? null, hasSignedIn: user !== null })),
+          members: members.map(({ seen, user, siteName, siteRole, siteGroup, siteLinks, portrait, listedAt, ...m }) => ({ ...m, page: sitePageOf({ name: m.name, title: m.title, siteName, siteRole, siteGroup, siteLinks, portrait, listedAt }), lastSeenIso: seen?.toISOString() ?? null, hasSignedIn: user !== null })),
           invites: invites.map(({ expiresAt, ...i }) => ({ ...i, expiresIso: expiresAt.toISOString() })),
           live: true,
         };

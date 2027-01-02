@@ -21,6 +21,7 @@ import type { Saved } from "@/lib/server/saved";
 import { Can } from "./can";
 import { SettingsHead } from "./head";
 import { InviteDialog } from "./invite-dialog";
+import { PeoplePage } from "./people-page";
 
 const runsOut = (i: Invite, nowIso: string) => {
   const days = daysBetween(istDate(new Date(nowIso)), istDate(new Date(i.expiresIso)));
@@ -206,6 +207,12 @@ function Person({ m, nowIso, open, onOpen, manage, you }: { m: Member; nowIso: s
                 </p>
               )}
             </div>
+            {manage && (
+              <div className="pf-person-page">
+                <h3>On the People page</h3>
+                <PeoplePage id={m.id} page={m.page} live admin whose={first} />
+              </div>
+            )}
           </div>
         </div>
       </div>

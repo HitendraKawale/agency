@@ -6,9 +6,11 @@ import { Button } from "@/components/platform/button";
 import { PassFace, passPng } from "@/components/platform/join/pass";
 import { Field } from "@/components/platform/primitives";
 import { toast } from "@/components/platform/toast";
+import { isAdmin } from "@/lib/crew/access";
 import { passStyles, styleLabel, styleOf } from "@/lib/crew/pass";
 import type { Member, MySignIn } from "@/lib/server/crew";
 import { SettingsHead } from "./head";
+import { PeoplePage } from "./people-page";
 import { SignInSettings } from "./sign-in-settings";
 
 /** Draw the card as it is kept and send it, for the signature on the emails this crew member sends (lib/crew/card.ts). */
@@ -18,7 +20,7 @@ async function keepCardPicture(card: { name: string; title: string; city: string
 }
 
 /**
- * Settings, You: your card with what it says, and how you sign in. The card changes as you type; Save keeps it. The card as
+ * Settings, You: your card with what it says, what /people says about you, and how you sign in. The card changes as you type; Save keeps it. The card as
  * kept is also drawn and sent each time the page opens, so the emails you send sign with it, cards made before that included.
  */
 export function You({ me, live, mine, github }: { me: Member; live: boolean; mine: MySignIn | null; github: "linked" | "failed" | null }) {
@@ -76,6 +78,10 @@ export function You({ me, live, mine, github }: { me: Member; live: boolean; min
                 )}
               </div>
             </form>
+            <section className="pf-you-in" aria-labelledby="people-page-heading">
+              <h2 id="people-page-heading">On the People page</h2>
+              <PeoplePage id={me.id} page={me.page} live={live} admin={isAdmin(me)} />
+            </section>
             {mine && (
               <section className="pf-you-in" aria-labelledby="sign-in-heading">
                 <h2 id="sign-in-heading">Signing in</h2>

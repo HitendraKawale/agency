@@ -2,13 +2,14 @@
 // amounts as its Client page (fixtures/client.ts); every other project shows what the Pipeline knows. All of it is invented.
 import { addDays } from "@/lib/platform/format";
 import { crew } from "@/lib/platform/fixtures/pipeline";
-import { portraitOf } from "@/lib/platform/portraits";
 import type { Commit, Person, ProjectFacts, Task } from "@/lib/platform/project";
 import type { PipelineRow } from "@/lib/platform/pipeline";
 
+/** where the face is in each portrait, for a small circle */
+const faces: Record<string, string> = { aryan: "60% 66%", mayank: "56% 46%", hitendra: "50% 42%", janvi: "50% 56%" };
 const roles: Record<string, string> = { aryan: "Leads it", mayank: "Frontend", hitendra: "Backend", janvi: "Research" };
 /** Everyone in the crew who can be put on a project. */
-export const team: Person[] = [...crew, { id: "janvi", name: "Janvi", initials: "JV" }].map((c) => ({ ...c, ...portraitOf(c.id), role: roles[c.id] ?? "Crew" }));
+export const team: Person[] = [...crew, { id: "janvi", name: "Janvi", initials: "JV" }].map((c) => ({ ...c, photo: `/people/crew/${c.id}.webp`, face: faces[c.id], role: roles[c.id] ?? "Crew" }));
 
 function lumen(todayIso: string): ProjectFacts {
   const on = (days: number) => addDays(todayIso, days);

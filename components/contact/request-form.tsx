@@ -84,7 +84,7 @@ function visitId() {
   }
 }
 
-export function RequestForm() {
+export function RequestForm({ faces }: { /** the portraits on the closing screen */ faces: readonly string[] }) {
   const [answers, setAnswers] = useState<Answers>({ name: "", email: "", company: "", details: "" });
   const [active, setActive] = useState(0);
   /** each step's line as written so far */
@@ -402,7 +402,7 @@ export function RequestForm() {
                 ) : (
                   <>
                     <div className="mb-6 flex gap-2.5 max-[760px]:mb-5">
-                      {contact.close.team.map((src) => (
+                      {faces.map((src) => (
                         <Image key={src} src={src} alt="" width={72} height={72} className="size-[72px] rounded-full object-cover object-[50%_20%] max-[760px]:size-14" />
                       ))}
                     </div>

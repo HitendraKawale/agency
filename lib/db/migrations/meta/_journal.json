@@ -176,6 +176,13 @@
       "when": 1798898830663,
       "tag": "0024_project_docs",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798901859577,
+      "tag": "0025_crew_on_the_people_page",
+      "breakpoints": true
     }
   ]
 }

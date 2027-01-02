@@ -8,7 +8,8 @@ import * as ascii from "@/components/mdxcn/graph-knap/graphs";
 import { site } from "@/content/home";
 import { categories, getPublishedPosts, type Post } from "@/lib/blog/posts";
 import { urls, type Doc, type Line, type Section } from "./doc";
-import { docs } from "./pages";
+import { sitePeople } from "@/lib/server/site-people";
+import { docsWith } from "./pages";
 
 const name = site.name.toLowerCase();
 const abs = (path: string) => new URL(path, site.url).href;
@@ -129,8 +130,8 @@ function homeWithBlog(home: Doc, posts: readonly Post[]): Doc {
 
 /** every machine page, the blog's included */
 export async function allDocs(): Promise<readonly Doc[]> {
-  const posts = await getPublishedPosts();
-  const [home, ...rest] = docs;
+  const [posts, crew] = await Promise.all([getPublishedPosts(), sitePeople()]);
+  const [home, ...rest] = docsWith(crew);
   const at = rest.findIndex((d) => d.path === "lab");
   return [homeWithBlog(home!, posts), ...rest.slice(0, at), blogDoc(posts), ...(await Promise.all(posts.map(postDoc))), ...rest.slice(at)];
 }

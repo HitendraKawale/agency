@@ -15,7 +15,7 @@ import { site } from "@/content/home";
 import { vars } from "@/lib/utils";
 import s from "./people.module.css";
 
-type Hover = { on: string | null; set: (name: string | null) => void };
+type Hover = { on: string | null; set: (id: string | null) => void };
 
 /** portraits per row on desktop and on a phone; people.module.css .faces matches them */
 const COLS = 4;
@@ -29,7 +29,7 @@ const MARKS: Record<string, string> = {
 
 function Row({ p, hover }: { p: Person; hover: Hover }) {
   return (
-    <li data-on={hover.on === p.name || undefined} onPointerEnter={() => hover.set(p.name)} onPointerLeave={() => hover.set(null)}>
+    <li data-on={hover.on === p.id || undefined} onPointerEnter={() => hover.set(p.id)} onPointerLeave={() => hover.set(null)}>
       <span className={s.clamp} title={p.name}>{p.name}</span>
       <span className={s.rest}>
         <span className={s.clamp} title={p.role}>{p.role}</span>
@@ -52,7 +52,7 @@ function Row({ p, hover }: { p: Person; hover: Hover }) {
   );
 }
 
-export function CrewBoard({ crew, join }: { crew: Person[]; join: string }) {
+export function CrewBoard({ crew, join }: { crew: readonly Person[]; join: string }) {
   const [on, set] = useState<string | null>(null);
   const hover = { on, set };
   // groups in content/people.ts order, empty ones left out; people A-Z within each
@@ -71,7 +71,7 @@ export function CrewBoard({ crew, join }: { crew: Person[]; join: string }) {
               {i === 0 && <span>A-Z</span>}
               <h3>{g.name}</h3>
             </div>
-            <ul>{g.people.map((p) => <Row key={p.name} p={p} hover={hover} />)}</ul>
+            <ul>{g.people.map((p) => <Row key={p.id} p={p} hover={hover} />)}</ul>
           </div>
         ))}
       </div>
@@ -79,7 +79,7 @@ export function CrewBoard({ crew, join }: { crew: Person[]; join: string }) {
           a phone; the join tile takes the rest of the last row */}
       <ul className={s.faces} data-active={on !== null || undefined} data-reveal="lift">
         {ordered.map((p) => (
-          <li key={p.name} data-on={on === p.name || undefined} onPointerEnter={() => set(p.name)} onPointerLeave={() => set(null)}>
+          <li key={p.id} data-on={on === p.id || undefined} onPointerEnter={() => set(p.id)} onPointerLeave={() => set(null)}>
             {p.picture.src ? (
               <img className={s.pic} src={p.picture.src} width={p.picture.width} height={p.picture.height} alt={p.name} loading="lazy" decoding="async" />
             ) : (

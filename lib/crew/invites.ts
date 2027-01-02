@@ -5,7 +5,7 @@
 // So a link that leaks gives nobody access by itself, and what it can do is bounded: it works once, for a week, until
 // someone revokes it or whoever sent it leaves the crew. Only the token's SHA-256 is stored.
 import { createHash, randomBytes } from "node:crypto";
-import { and, desc, eq, gt, isNotNull, isNull, like, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNotNull, isNull, like, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import type { Database } from "@/lib/db/db";
 import { crew, crewInvite } from "@/lib/db/schema";
@@ -127,11 +127,21 @@ export async function acceptClaim(db: Database, email: string, now = new Date())
     if (!invite?.name) return;
     const [member] = await tx.select({ id: crew.id }).from(crew).where(sql`lower(${crew.email}) = ${address}`);
     if (member) return;
+    const theirs = { name: invite.name, initials: initials(invite.name), email: address, title: invite.title, city: invite.city, pass: invite.pass, can: invite.can };
+    // someone already listed without an account, like a person on /people, takes their own row rather than a second one
+    const same = (column: typeof crew.name | typeof crew.siteName) => sql`lower(${column}) = ${theirs.name.toLowerCase()}`;
+    const [waiting] = await tx
+      .update(crew)
+      .set(theirs)
+      .where(eq(crew.id, tx.select({ id: crew.id }).from(crew).where(and(isNull(crew.email), isNull(crew.removedAt), eq(crew.role, "member"), or(same(crew.name), same(crew.siteName)))).orderBy(asc(crew.id)).limit(1)))
+      .returning({ id: crew.id });
     const base = slug(invite.name.split(" ")[0] ?? "") || "crew";
-    const taken = new Set((await tx.select({ id: crew.id }).from(crew).where(or(eq(crew.id, base), like(crew.id, `${base}-%`)))).map((r) => r.id));
-    let id = base;
-    for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
-    await tx.insert(crew).values({ id, name: invite.name, initials: initials(invite.name), email: address, title: invite.title, city: invite.city, pass: invite.pass, role: "member", can: invite.can });
+    let id = waiting?.id ?? base;
+    if (!waiting) {
+      const taken = new Set((await tx.select({ id: crew.id }).from(crew).where(or(eq(crew.id, base), like(crew.id, `${base}-%`)))).map((r) => r.id));
+      for (let n = 2; taken.has(id); n++) id = `${base}-${n}`;
+      await tx.insert(crew).values({ id, ...theirs, role: "member" });
+    }
     await tx.update(crewInvite).set({ usedAt: now, crewId: id }).where(eq(crewInvite.id, invite.id));
     // any other invite they had filled in closes too: left open, it would let them back in after being removed
     await tx
