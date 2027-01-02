@@ -96,6 +96,9 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         ...stepOf(p, facts.get(p.id)),
         // a paused or closed project's health is nobody's worry until it is reopened
         ...said,
+        // what the client was told, or else when the last phase ends
+        launchIso: p.launchedOn ?? work.get(p.id)?.phases.at(-1)?.endIso ?? undefined,
+        launched: p.launchedOn !== null && p.launchedOn <= todayIso,
         // what is about to happen by itself comes before an update nobody wrote
         flag: quietFlag(wait, todayIso) ?? said.flag,
         wait,

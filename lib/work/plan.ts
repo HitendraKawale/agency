@@ -110,10 +110,13 @@ export function healthOf(w: Work, todayIso: string): Health | "stale" | null {
 }
 
 /** What the Pipeline's row says about work that has started. */
-export function workOnRow(w: Work | undefined, todayIso: string): Pick<PipelineRow, "health" | "flag" | "phase"> {
+export function workOnRow(w: Work | undefined, todayIso: string): Pick<PipelineRow, "health" | "flag" | "phase" | "phases" | "said"> {
   if (!w?.startedIso) return {};
   const health = healthOf(w, todayIso);
+  const [latest] = w.updates;
   return {
+    phases: w.phases.map((p) => ({ id: p.id, name: p.name, state: p.state, startIso: p.startIso, endIso: p.endIso, wasIso: p.agreedEndIso && p.agreedEndIso !== p.endIso ? p.agreedEndIso : undefined, approvedIso: p.approved?.dayIso, asked: p.state === "now" && p.askedAtIso !== null })),
+    said: health ? { state: health, sinceIso: latest?.dayIso ?? w.startedIso, body: latest?.body, author: latest?.author } : undefined,
     phase: phaseLine(w) ?? undefined,
     health: health === "atrisk" || health === "late" ? health : undefined,
     flag: health === "stale" ? { tone: "attention", label: `No update in ${STALE_DAYS} days` } : undefined,
