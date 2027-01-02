@@ -242,7 +242,8 @@ function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Co
   const on = strands.find((s) => s.title === c.about);
   const toWhat = on ? strandHref(href("activity"), on.id) : c.about?.startsWith(CONTRACT) ? `${href("contract")}?part=${encodeURIComponent(c.about.slice(ABOUT_CONTRACT.length))}` : null;
   const aboutCls = "shrink-0 text-[13px] leading-[18px] text-faint max-md:-mt-2.5 max-md:basis-full max-md:pb-2.5 md:py-[13px]";
-  const about = c.about && (toWhat ? <Link href={toWhat} className={cn(aboutCls, "underline decoration-transparent underline-offset-4 transition-colors duration-150 hover:text-ink hover:decoration-ink-3")}>{c.about}</Link> : <span className={aboutCls}>{c.about}</span>);
+  // "Launch is on track" has named it
+  const about = c.about && !(c.health && c.text.startsWith(c.about)) && (toWhat ? <Link href={toWhat} className={cn(aboutCls, "underline decoration-transparent underline-offset-4 transition-colors duration-150 hover:text-ink hover:decoration-ink-3")}>{c.about}</Link> : <span className={aboutCls}>{c.about}</span>);
   /** what can be done to it, and what people felt */
   const beside = (
     <span className="flex min-h-11 shrink-0 items-center gap-2 text-[13px] max-md:min-h-8">
