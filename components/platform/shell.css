@@ -20,11 +20,21 @@
   font-family: var(--font-sans);
   --font-mono: var(--font-geist-mono-ui), "Geist Mono", monospace;
 }
-.pf :focus-visible {
-  outline: 2px solid var(--color-ink);
-  outline-offset: 2px;
-  border-radius: var(--radius-sm);
+/* where the keyboard is: app/globals.css says what it looks like and why it isn't a ring. Said again because the sheets here
+   come after every layer */
+:is(.pf, .pf-pop, .pf-layer) :focus-visible {
+  outline: 0;
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor 22%, transparent);
 }
+:is(.pf, .pf-pop, .pf-layer) :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select, [contenteditable="true"], [tabindex="-1"]:not([data-row])):focus-visible {
+  box-shadow: none;
+}
+@media (forced-colors: active) {
+  :is(.pf, .pf-pop, .pf-layer) :focus-visible {
+    outline: 2px solid;
+  }
+}
+
 
 /* The sidebar is components/platform/admin/sidebar.tsx, styled with Tailwind there. */
 .pf-grow {

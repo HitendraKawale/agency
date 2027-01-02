@@ -241,10 +241,23 @@
     font-family: var(--font-sans);
     line-height: normal;
   }
+  /* Where the keyboard is. A tint of its own text colour over the whole of it, light on dark and dark on white, and never a ring: pressing something with a mouse or a finger
+     shows nothing. Windows' high contrast takes the tint away, so there it is an outline. */
   :focus-visible {
-    outline: 2px solid var(--color-ink);
-    outline-offset: 3px;
-    border-radius: 8px;
+    outline: 0;
+    box-shadow: inset 0 0 0 100vmax color-mix(in srgb, currentColor 22%, transparent);
+  }
+  :where(a):focus-visible {
+    border-radius: 4px;
+  }
+  /* a field has its cursor to say so, and what the page itself moved to isn't something to press */
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select, [contenteditable="true"], [tabindex="-1"]):focus-visible {
+    box-shadow: none;
+  }
+  @media (forced-colors: active) {
+    :focus-visible {
+      outline: 2px solid;
+    }
   }
 }
 

@@ -73,7 +73,7 @@ function Gap({ label, ...input }: { label: string } & ComponentProps<"input">) {
       aria-label={label}
       placeholder={label}
       {...input}
-      className="h-14 min-w-0 flex-1 basis-[200px] rounded-lg bg-white/[0.08] px-4 text-[clamp(1.125rem,2vw,1.5rem)] font-medium tracking-[-0.02em] text-ink outline-none transition-colors duration-150 placeholder:text-ink-3 focus:bg-white/[0.14] focus-visible:ring-2 focus-visible:ring-white"
+      className="h-14 min-w-0 flex-1 basis-[200px] rounded-lg bg-white/[0.08] px-4 text-[clamp(1.125rem,2vw,1.5rem)] font-medium tracking-[-0.02em] text-ink outline-none transition-colors duration-150 placeholder:text-ink-3 focus:bg-white/[0.14]"
     />
   );
 }
@@ -201,7 +201,7 @@ export function Join({ token, invite }: { token: string; invite: Invite | null }
               <legend className="sr-only">Card</legend>
               <div className="grid max-w-[560px] grid-cols-4 gap-4 max-sm:grid-cols-3 max-sm:gap-3">
                 {passStyles.map((s) => (
-                  <label key={s} title={styleLabel[s]} className="relative cursor-pointer rounded-[6%/4.25%] transition-transform duration-150 active:scale-[0.97] has-checked:ring-2 has-checked:ring-white has-checked:ring-offset-3 has-checked:ring-offset-black has-focus-visible:outline-2 has-focus-visible:outline-offset-6 has-focus-visible:outline-white">
+                  <label key={s} title={styleLabel[s]} className="relative cursor-pointer rounded-[6%/4.25%] transition-transform duration-150 active:scale-[0.97] has-checked:ring-2 has-checked:ring-white has-checked:ring-offset-3 has-checked:ring-offset-black has-focus-visible:scale-[1.04]">
                     <input
                       type="radio"
                       name="style"
