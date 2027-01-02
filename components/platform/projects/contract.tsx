@@ -17,10 +17,11 @@ import { Asked } from "./asked";
 import { Body, None, Panel } from "./panel";
 import { SignHere } from "./sign-here";
 import { useProject } from "./project-provider";
+import { StrandActs } from "./strand";
 
 /** What was agreed: the words, who signed them, and every version that led there. The versions on the right pick what is read. */
 export function Contract() {
-  const { side, row, record, changes, lead, write, live, writes, said } = useProject();
+  const { side, row, record, changes, lead, write, live, writes, said, strands } = useProject();
   // ?part= is the line a message was about: it is brought into view
   const part = useSearchParams().get("part");
   const client = side === "client";
@@ -130,12 +131,12 @@ export function Contract() {
               {record.versions.toReversed().map((v) => (
                 <li key={v.id} role="presentation">
                   <button type="button" role="option" aria-selected={v.version === at} onClick={() => setAt(v.version)} className={cn("flex w-full items-start gap-3 rounded-lg px-2 py-2 text-left text-[13px] transition-colors duration-150 hover:bg-raised hover:duration-0", v.version === at && "bg-raised")}>
-                    <span className="pt-[3px]">
-                      <StatusGlyph state={signed?.version === v.version ? "done" : !signed && v === record.versions.at(-1) ? "proposal" : "closed"} />
-                    </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex justify-between gap-3 font-medium text-ink">
-                        Version {v.version}
+                        <span>
+                          Version {v.version}
+                          {(signed ? signed.version === v.version : v === record.versions.at(-1)) && <span className="ml-2 font-normal text-state-good">{signed ? "Signed" : "Newest"}</span>}
+                        </span>
                         <span className="font-normal tabular-nums text-faint">{shortDate(istDate(new Date(v.sentAtIso)))}</span>
                       </span>
                       <span className="mt-0.5 block text-pretty leading-[18px] text-faint">{v.note}</span>
@@ -158,6 +159,8 @@ export function Contract() {
                       <span className="block leading-[18px] text-faint">
                         {formatRupees(x.pricePaise)}, {x.answer ? `${client ? "you" : firstName(row.contact.name)} ${x.answer === "yes" ? "agreed" : "said no"}` : `${client ? "you haven't" : `${firstName(row.contact.name)} hasn't`} answered`}. {x.answer !== "no" && daysOf(x) > 0 && `It adds ${daysWord(daysOf(x))}.`}
                       </span>
+                      {/* the answer is given where the question is read */}
+                      {client && !x.answer && !x.asked && writes && strands.filter((s) => s.change?.id === x.id).map((s) => <span key={s.id} className="mt-3 flex flex-wrap gap-2"><StrandActs strand={s} /></span>)}
                     </span>
                   </li>
                 ))}
@@ -198,7 +201,7 @@ function Signed({ record, builder }: { record: ProposalRecord; builder: string }
       <section data-part={CONTRACT} className="grid gap-3 rounded-2xl bg-overlay p-4 text-[13px]" aria-label="Signature">
         <div>
           <h3 className="text-[15px] font-semibold tracking-[-0.02em] text-ink">Sign version {latest.version}</h3>
-          <p className="text-faint">{`Open until ${shortDate(until)}, ${left} ${left === 1 ? "day" : "days"} left`}</p>
+          <p className="text-faint">{`Open until ${left === 0 ? "tonight" : shortDate(until)}`}</p>
         </div>
         {choose ? (
           <span>

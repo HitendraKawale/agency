@@ -279,7 +279,7 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
   /* ---- The days ---- */
 
   const needs = (work?.needs ?? []).map((n): Task => ({ id: n.id, who: contact.id, title: n.label, startIso: n.dateIso ?? todayIso, endIso: n.dateIso ?? todayIso, kind: "ask", give: "files", ...(!n.dateIso && { undated: true }) }));
-  const planned = tasks.filter((t) => (!t.removedAt || early(t.removedAt)) && !early(t.createdAt)).map((t): Task => ({ id: taskKey(t.id), who: t.crewId, title: words(t.title), startIso: t.startOn, endIso: t.endOn, kind: "work" }));
+  const planned = tasks.filter((t) => (!t.removedAt || early(t.removedAt)) && !early(t.createdAt)).map((t): Task => ({ id: taskKey(t.id), who: t.crewId, title: words(t.title), startIso: t.startOn, endIso: t.endOn, kind: "work", ...(t.doneAt && !early(t.doneAt) && { doneIso: istDate(t.doneAt) }) }));
   const phases = work?.phases ?? [];
   const liveIso = p.launchedOn ?? liveAfter(phases.map((x) => x.endIso));
 

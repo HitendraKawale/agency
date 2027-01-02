@@ -14,6 +14,7 @@ function lumen(todayIso: string): ProjectFacts {
   const on = (days: number) => addDays(todayIso, days);
   const said = (days: number, time: string, who: string, branch: string, text: string, more: Partial<Commit> = {}): Commit => ({ id: `${days}-${time}`, text, who, branch, whenIso: on(days), time, ...more });
   const does = (who: string, title: string, from: number, to: number, kind: Task["kind"] = "work"): Task => ({ id: title, who, title, startIso: on(from), endIso: on(to), kind });
+  const did = (who: string, title: string, from: number, to: number): Task => ({ ...does(who, title, from, to), doneIso: on(to) });
   const visits = [6, 9, 4, 11, 18, 14, 22, 31, 26, 19, 34, 41, 38, 52];
   const errors = [0, 0, 0, 1, 0, 0, 4, 2, 0, 0, 0, 1, 0, 0];
   return {
@@ -51,13 +52,13 @@ function lumen(todayIso: string): ProjectFacts {
       said(-82, "09:20", "priya", "main", "Asked for a booking site and patient app"),
     ],
     tasks: [
-      does("aryan", "Put staging live", -4, -2),
+      did("aryan", "Put staging live", -4, -2),
       does("aryan", "Launch checks with Priya", 7, 11),
       does("aryan", "Handover letter", 12, 13),
       does("mayank", "Doctor pages, last round", -5, -2),
       does("mayank", "Confirmation SMS", -1, 5),
       does("mayank", "Speed on slow phones", 6, 10),
-      does("hitendra", "Slot sync", -7, -3),
+      did("hitendra", "Slot sync", -7, -3),
       does("hitendra", "Priya's staging notes", 0, 6),
       does("hitendra", "Backups and alerts", 7, 12),
       { ...does("priya", "Clinic photos", 3, 3, "ask"), give: "files", why: "Without them the doctor pages launch with initials." },

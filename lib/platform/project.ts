@@ -53,7 +53,16 @@ export type Commit = {
 export type Branch = { id: string; label: string; lane: 1 | 2; state?: "active" | "waiting" };
 
 /** A stretch of days one person has. `ask` is a single day the client owes us something: files, or only their word. */
-export type Task = { id: string; who: string; title: string; startIso: string; endIso: string; kind: "work" | "ask"; give?: "files" | "word"; /** what it holds up */ why?: string; /** no day was agreed for it, so it isn't on the calendar */ undated?: boolean };
+export type Task = { id: string; who: string; title: string; startIso: string; endIso: string; kind: "work" | "ask"; give?: "files" | "word"; /** what it holds up */ why?: string; /** no day was agreed for it, so it isn't on the calendar */ undated?: boolean; /** the day one of us said it was done */ doneIso?: string };
+
+/** How many days past its last day a piece of our work is, while nobody has said it is done; 0 when it isn't late. */
+export const daysLate = (t: Task, todayIso: string) => (t.kind === "work" && !t.doneIso && t.endIso < todayIso ? daysBetween(t.endIso, todayIso) : 0);
+
+/** The phase a piece of work falls in, by its place in `phases`: the first to end on or after its last day, else the last. */
+export function phaseAt(t: Task, phases: readonly { endIso: string }[]): number {
+  const i = phases.findIndex((p) => p.endIso >= t.endIso);
+  return i < 0 ? phases.length - 1 : i;
+}
 
 export type Problem = { id: string; title: string; where: string; state: "open" | "fixed"; seen: number; whenIso: string; who?: string; note?: string; /** who told us, when it was a person */ from?: string; /** nobody can use the site because of it */ blocking?: boolean; /** we have answered, and it isn't mended yet */ answered?: boolean; /** the day they hear back by, while we haven't */ byIso?: string };
 export type SiteFacts = {

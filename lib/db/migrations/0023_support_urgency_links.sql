@@ -13,7 +13,10 @@ ALTER TABLE "message" ADD COLUMN "blocking" boolean DEFAULT false NOT NULL;--> s
 ALTER TABLE "message" ADD COLUMN "fix_note" text DEFAULT '' NOT NULL;--> statement-breakpoint
 ALTER TABLE "message" ADD COLUMN "checked_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "project" ADD COLUMN "urgency" text DEFAULT 'normal' NOT NULL;--> statement-breakpoint
+ALTER TABLE "task" ADD COLUMN "done_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "task" ADD COLUMN "done_by" text;--> statement-breakpoint
 ALTER TABLE "project_link" ADD CONSTRAINT "project_link_project_id_project_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."project"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "project_link" ADD CONSTRAINT "project_link_attachment_id_attachment_id_fk" FOREIGN KEY ("attachment_id") REFERENCES "public"."attachment"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "project_link" ADD CONSTRAINT "project_link_created_by_crew_id_fk" FOREIGN KEY ("created_by") REFERENCES "public"."crew"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
-CREATE INDEX "project_link_project" ON "project_link" USING btree ("project_id");
+CREATE INDEX "project_link_project" ON "project_link" USING btree ("project_id");--> statement-breakpoint
+ALTER TABLE "task" ADD CONSTRAINT "task_done_by_crew_id_fk" FOREIGN KEY ("done_by") REFERENCES "public"."crew"("id") ON DELETE no action ON UPDATE no action;

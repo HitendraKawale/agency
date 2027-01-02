@@ -41,6 +41,8 @@ export type Act =
   /** a stretch of days for one of us: a new one, or what an old one is now */
   | { kind: "plan"; task: Task }
   | { kind: "unplan"; task: string }
+  /** a piece of our work is finished, or isn't after all */
+  | { kind: "done"; task: string; on: boolean }
   /** we looked, and the payment they told us about isn't here */
   | { kind: "unpaid"; invoice: number }
   /** where the site can be seen */
@@ -188,6 +190,10 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
   for (const d of deeds) {
     if (d.kind === "plan") drawn.set(d.task.id, d.task);
     else if (d.kind === "unplan") drawn.delete(d.task);
+    else if (d.kind === "done") {
+      const t = drawn.get(d.task);
+      if (t) drawn.set(t.id, { ...t, doneIso: d.on ? d.iso : undefined });
+    }
   }
   const tasks = [...drawn.values()].map((t) => (moved.get(t.id) ? moveTask(t, moved.get(t.id)!) : t));
   const put = last("team", () => true)?.team;
@@ -203,7 +209,7 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
   // each change they agreed to moves the launch by its own days, on top of the others
   const agreedIso = planned && yes.reduce((iso, c) => addDays(iso, daysOf(c)), planned);
   const liveIso = agreedIso && (facts.agreed ? agreedIso : goLive(agreedIso, tasks));
-  const late = facts.agreed && agreedIso ? tasks.filter((t) => t.kind === "work" && t.endIso >= agreedIso) : [];
+  const late = facts.agreed && agreedIso ? tasks.filter((t) => t.kind === "work" && !t.doneIso && t.endIso >= agreedIso) : [];
 
   const received = new Set(deeds.flatMap((d) => (d.kind === "received" ? [d.invoice] : [])));
   const books: ClientMoney | null = base.money ?? (at ? { invoices: [], toInvoice: paymentAmounts(at.content).map((amountPaise, i) => ({ title: at.content.payments[i]!.when, label: `${at.content.payments[i]!.share}%`, amountPaise, monthly: false, whenIso: at.content.payments[i]!.aboutIso })), tax: { word: "No GST", why: "" } } : null);
@@ -348,6 +354,7 @@ function commits(base: DeskBase, deeds: readonly Deed[], tasks: readonly Task[])
         const was = base.facts.tasks.find((t) => t.id === d.task);
         return was ? line(`Took ${was.title} off the calendar`) : [];
       }
+      case "done":
       case "react":
       case "team":
       case "unpaid":

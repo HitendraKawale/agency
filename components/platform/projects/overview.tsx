@@ -184,7 +184,8 @@ function Waiting({ className }: { className?: string }) {
 }
 
 function Group({ title, items }: { title: string; items: WaitingItem[] }) {
-  const { row, open, writes, answer } = useProject();
+  const { row, open, writes, answer, tasks, act } = useProject();
+  const may = useMay("projects");
   const [sent, setSent] = useState<readonly string[]>([]);
   if (!items.length) return null;
   return (
@@ -193,6 +194,7 @@ function Group({ title, items }: { title: string; items: WaitingItem[] }) {
       <ul className="grid gap-3">
         {items.map((i) => {
           const said = open.find((o) => o.id === i.id);
+          const late = tasks.find((t) => `late-${t.id}` === i.id);
           return (
             <li key={i.id} className="flex items-start gap-3">
               <span className="pt-[3px]">
@@ -202,6 +204,7 @@ function Group({ title, items }: { title: string; items: WaitingItem[] }) {
                 <span className="block font-medium text-ink">{i.title}</span>
                 <span className="mt-0.5 line-clamp-2 text-pretty max-md:line-clamp-3 leading-[18px] text-faint">{i.body}</span>
               </span>
+              {late && may && <Button onClick={() => void act({ kind: "done", task: late.id, on: true }, `${late.title}, done`)}>Done</Button>}
               {said && writes && <Button onClick={() => answer(said)}>Answer</Button>}
               {!said && i.action && "href" in i.action && <ButtonLink href={i.action.href}>{i.action.label}</ButtonLink>}
               {i.action && "sent" in i.action && (

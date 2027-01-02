@@ -12,12 +12,12 @@ import type { InvoiceRecord } from "@/lib/invoices/record";
 import { owed } from "@/lib/invoices/status";
 import type { FileLink } from "@/lib/handover/handover";
 import type { ClientOverview } from "@/lib/platform/client";
-import { settle, type Act, type Deed, type Desk, type DeskBase, type Side } from "@/lib/platform/desk";
+import { daysWord, settle, type Act, type Deed, type Desk, type DeskBase, type Side } from "@/lib/platform/desk";
 import { useDeeds } from "@/lib/platform/desk-store";
 import { firstName, formatRupees, istDate } from "@/lib/platform/format";
 import { moneySummary, type ClientMoney, type MoneySummary } from "@/lib/platform/money";
 import type { PipelineRow } from "@/lib/platform/pipeline";
-import { problemGlyph, sectionHref, type Person, type ProjectFacts, type SectionId } from "@/lib/platform/project";
+import { daysLate, problemGlyph, sectionHref, sections, type Person, type ProjectFacts, type SectionId } from "@/lib/platform/project";
 import type { Pressed, TakeBack } from "@/lib/projects/press";
 import type { ProposalRecord } from "@/lib/proposals/load";
 import { eveningOf, hearBy } from "@/lib/requests/promise";
@@ -60,6 +60,8 @@ type Project = Omit<Given, "record" | "stored" | "company"> &
     /** where the site can be seen, once there is an address */
     address: string | null;
     href: (section: SectionId) => string;
+    /** the sections with something in them. A client's sidebar grows with the project; the others still open from their address */
+    filled: SectionId[];
     person: (id: string) => Person;
     /** the client's own person, and whoever in the crew answers them */
     them: Person;
@@ -135,6 +137,7 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
   const signed = desk.record?.signed && !record?.signed;
   const row: PipelineRow = signed && ["request", "proposal", "revision"].includes(served.step) ? { ...served, step: "accepted", ball: "us" } : served;
   const done = new Set([...desk.changes.filter((c) => c.answer || c.asked).map((c) => c.title), ...facts.tasks.filter((t) => desk.given.has(t.id) || desk.open.some((o) => o.about === t.title)).map((t) => t.title)]);
+  const lates = desk.tasks.filter((t) => daysLate(t, todayIso) > 0).sort((a, b) => a.endIso.localeCompare(b.endIso));
   const paid = all?.invoices.filter((i) => i.state === "paid" || desk.claims.has(i.id)) ?? [];
   const overview: ClientOverview = {
     ...given,
@@ -149,12 +152,24 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
       ...desk.open.map((d) => ({ id: d.id, glyph: d.broken ? ("failed" as const) : ("waiting" as const), title: `${nameOf(d.who)} wrote${d.about ? ` about ${d.about}` : ""}`, body: d.text || "No words, only what they sent.", action: { label: "Answer", href: sectionHref(served.id, "activity") } })),
       ...(all?.invoices ?? []).filter((i) => desk.claims.has(i.id)).map((i) => ({ id: `claim-${i.id}`, glyph: "issued" as const, title: `${nameOf(deeds.findLast((d) => d.kind === "paid" && d.invoice === i.id)?.who)} says ${i.title} is paid`, body: `Look for ${formatRupees(owed(i))}${desk.claims.get(i.id) ? `, reference ${desk.claims.get(i.id)}` : ""}.`, action: { label: "Check it", href: sectionHref(served.id, "money") } })),
       ...desk.strands.filter((s) => s.stage === "building" && s.change).map((s) => ({ id: `build-${s.id}`, glyph: "active" as const, title: s.title, body: `${given.shortName} agreed to the price. Say when it is ready to try.`, action: { label: "Open it", href: `${sectionHref(served.id, "activity")}?line=${s.id}` } })),
+      ...lates.slice(0, 3).map((t) => ({ id: `late-${t.id}`, glyph: "overdue" as const, title: t.title, body: `${person(t.who).name}, ${daysWord(daysLate(t, todayIso))} late.` })),
+      ...(lates.length > 3 ? [{ id: "late", glyph: "overdue" as const, title: `${lates.length - 3} more pieces of work are late`, body: "", action: { label: "See them", href: `${sectionHref(served.id, "calendar")}?view=list` } }] : []),
       // answered, and still broken
       ...desk.problems.filter((p) => p.state === "open" && !desk.open.some((d) => d.id === p.id)).map((p) => ({ id: `fix-${p.id}`, glyph: problemGlyph(p), title: p.title, body: p.from ? `${nameOf(p.from)} is waiting for it to be fixed.` : "It isn't fixed yet.", action: { label: "Open it", href: sectionHref(served.id, "site") } })),
       ...given.onUs,
     ],
   };
 
+  const early = ["request", "proposal", "revision"].includes(row.step);
+  const has: Record<SectionId, boolean> = {
+    overview: true,
+    contract: (desk.record?.versions.length ?? 0) > 0,
+    activity: !early || desk.history.length > 7,
+    calendar: !early && (desk.agreedIso !== null || desk.tasks.some((t) => !t.undated)),
+    money: all !== null,
+    site: Boolean(desk.site?.address || facts.shot || facts.cared || desk.problems.length),
+    files: delivered.length > 0 || desk.history.some((c) => c.picture || c.pieces?.some((p) => p.kind !== "voice")) || (all?.invoices.some((i) => i.number) ?? false),
+  };
   // a title that names them has said who gets it
   const note = ask && !ask.title.includes(to) ? `Goes to ${to}` : undefined;
   /** when a client hears back about something broken, said the day it is sent */
@@ -239,6 +254,7 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
     row,
     overview,
     href: (section) => sectionHref(served.id, section, side),
+    filled: sections.filter((s) => side === "crew" || has[s.id]).map((s) => s.id),
     person,
     them,
     lead,

@@ -153,6 +153,20 @@ export const dropTask = Effect.fn("dropTask")(function* (input: Mine & { id: num
   });
 });
 
+/** A task is finished, or isn't after all. */
+export const finishTask = Effect.fn("finishTask")(function* (input: Mine & { id: number; on: boolean }) {
+  const { projectId, id, on, by, now = new Date() } = input;
+  return yield* transact(async (tx): Promise<Outcome<{ changed: boolean }>> => {
+    const p = await lockProject(tx, projectId);
+    const old = p && !p.deletedAt ? await taskOf(tx, projectId, id) : undefined;
+    if (!old || old.removedAt) return refused(`${projectId} has no task ${id}`);
+    if ((old.doneAt !== null) === on) return { kind: "done", changed: false };
+    await tx.update(task).set({ doneAt: on ? now : null, doneBy: on ? by.id : null }).where(eq(task.id, id));
+    await log(tx, { projectId, by, action: on ? "finish work" : "reopen work", text: on ? `${by.name} finished ${old.title}` : `${by.name} says ${old.title} isn't finished`, before: { doneAt: old.doneAt }, after: { taskId: id }, at: now });
+    return { kind: "done", changed: true };
+  });
+});
+
 /* ---- The site ---- */
 
 /** Where the site can be seen; empty takes it off. */

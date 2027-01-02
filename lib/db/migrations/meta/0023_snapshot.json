@@ -1,5 +1,5 @@
 {
-  "id": "75b951a4-01bc-4eeb-9cd2-467ce36b4229",
+  "id": "b6a0f593-7940-4d3f-9a1e-8d5ce38f8e57",
   "prevId": "f4a6bf9f-d00c-41de-9614-a57d0d58269a",
   "version": "7",
   "dialect": "postgresql",
@@ -6301,6 +6301,18 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
+        },
+        "done_at": {
+          "name": "done_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "done_by": {
+          "name": "done_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -6353,6 +6365,19 @@
           "tableTo": "crew",
           "columnsFrom": [
             "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "task_done_by_crew_id_fk": {
+          "name": "task_done_by_crew_id_fk",
+          "tableFrom": "task",
+          "tableTo": "crew",
+          "columnsFrom": [
+            "done_by"
           ],
           "columnsTo": [
             "id"

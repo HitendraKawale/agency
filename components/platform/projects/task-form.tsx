@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Button } from "@/components/platform/button";
 import { Choice } from "@/components/platform/choice";
 import { FormDialog } from "@/components/platform/form-dialog";
 import { Field } from "@/components/platform/primitives";
@@ -37,6 +38,19 @@ export function TaskForm({ task, isNew, onClose }: { task: Task; isNew: boolean;
       onError={setError}
       foot={`${firstName(them.name)} sees it on their calendar.`}
     >
+      {!isNew && (
+        <div className="pf-form-wide">
+          <Button
+            size="md"
+            onClick={() => {
+              void act({ kind: "done", task: task.id, on: !task.doneIso }, task.doneIso ? `${task.title}, not done` : `${task.title}, done`);
+              onClose();
+            }}
+          >
+            {task.doneIso ? "It isn't done after all" : "It's done"}
+          </Button>
+        </div>
+      )}
       <div className="pf-form-wide">
         <Field label="What" inputMode="text" autoComplete="off" maxLength={LONGEST} value={title} onChange={setTitle} />
       </div>

@@ -843,6 +843,9 @@ export const task = pgTable(
     createdAt: at("created_at").notNull().defaultNow(),
     /** taken off the calendar; kept, so it can be put back */
     removedAt: at("removed_at"),
+    /** whoever did it said so; a day that has passed doesn't */
+    doneAt: at("done_at"),
+    doneBy: text().references(() => crew.id),
   },
   (t) => [index("task_project").on(t.projectId), check("task_days", sql`${t.endOn} >= ${t.startOn}`)],
 );

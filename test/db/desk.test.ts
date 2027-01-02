@@ -515,4 +515,24 @@ describe("a project's own pages on Postgres", () => {
       assert.deepEqual(shows, [{ kind: "version", version: 1 }, { kind: "version", version: 1 }], as);
     }
   });
+
+  test("work is done when one of us says so, she sees it once it can't be undone, and not who was late", async () => {
+    const who = await signed();
+    const { projectId: id } = who;
+    const planned = await ours(id, { kind: "plan", task: { id: "new", who: "mayank", title: "Lane times", startIso: "2026-10-05", endIso: "2026-10-06" } }, ist("10-05"));
+    assert.ok(planned.undo?.kind === "act" && planned.undo.act.kind === "unplan");
+    const key = planned.undo.act.task;
+    const task = async (now: Date, as: "crew" | "client" = "crew") => (await read(id, now, as)).tasks.find((t) => t.id === key);
+    assert.equal((await task(ist("10-08")))?.doneIso, undefined, "a day that has passed isn't done");
+    const done = await ours(id, { kind: "done", task: key, on: true }, ist("10-08"), mayank);
+    assert.equal((await task(ist("10-08", "12:00:01")))?.doneIso, "2026-10-08");
+    assert.equal((await task(ist("10-08", "12:00:05"), "client"))?.doneIso, undefined, "it can still be undone");
+    assert.equal((await task(ist("10-08", "12:01:00"), "client"))?.doneIso, "2026-10-08");
+    assert.equal((await ours(id, { kind: "done", task: key, on: true }, ist("10-08", "12:02:00"))).undo, null);
+    assert.ok(!JSON.stringify((await read(id, ist("10-09"), "client")).history).includes("finished"));
+    assert.ok(done.undo?.kind === "act" && done.undo.act.kind === "done");
+    await ours(id, done.undo.act, ist("10-08", "13:00:00"));
+    assert.equal((await task(ist("10-09")))?.doneIso, undefined);
+    assert.equal(await failure(pressClient({ ...who, act: { kind: "done", task: key, on: true }, seen: { rev: 0, lastReply: null } })), "EditRefused");
+  });
 });
