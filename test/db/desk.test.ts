@@ -20,6 +20,7 @@ import { drain } from "@/lib/jobs/outbox";
 import { handlers } from "@/lib/jobs/tick";
 import { settle, type Act } from "@/lib/platform/desk";
 import { addDays, istDate } from "@/lib/platform/format";
+import { groupOf } from "@/lib/platform/inbox";
 import { readDesk } from "@/lib/projects/desk-load";
 import { editProject, type Editor } from "@/lib/projects/edit";
 import { dropUnsent, keepFile, loadFile, mayOpen } from "@/lib/projects/files";
@@ -64,6 +65,7 @@ describe("a project's own pages on Postgres", () => {
     return { ...stored, ...settle({ facts: stored.facts, money, changes: stored.changes, record: null, todayIso: istDate(now) }, stored.deeds) };
   };
   const turns = async (id: string, now: Date) => (await read(id, now, "client")).turns.map((t) => `${t.kind} ${t.kind === "change" ? t.change.title : t.kind === "try" ? t.strand.title : t.kind === "need" ? t.task.title : t.kind === "pay" ? t.invoice.title : ""}`.trim());
+  const turnsOf = async (id: string, now: Date) => (await read(id, now, "client")).turns;
   const opened = async (id: string, now: Date, as: "crew" | "client" = "crew") => (await read(id, now, as)).open.map((o) => o.text);
   const p = async (id: string) => (await db.select().from(project).where(eq(project.id, id)))[0]!;
   const seen = async (id: string, now: Date, endsIso?: string | null) => ({ rev: (await p(id)).rev, lastReply: (await read(id, now)).lastReply, endsIso });
@@ -195,6 +197,72 @@ describe("a project's own pages on Postgres", () => {
     // what is never sent goes after a day
     await dropUnsent(db, ist("10-09", "13:00:00"));
     assert.deepEqual((await db.select({ id: attachment.id }).from(attachment).where(eq(attachment.projectId, id))).map((a) => a.id).sort(), [photo.id, mine.id].sort());
+  });
+
+  test("she says the site is down: whoever leads it is emailed at once, it stays ours until it is mended, and she says if it is", async () => {
+    const who = await signed();
+    const { projectId: id } = who;
+    // a Friday: the weekend doesn't count when nobody can use the site, and does for anything less
+    const friday = ist("10-09");
+    await theirs(who, say("A typo on the home page.", { broken: true }), ist("10-09", "11:00:00"));
+    await theirs(who, say("The site won't open.", { broken: true, blocking: true }), friday);
+    const told = await mailed(ist("10-09", "12:00:01"));
+    assert.deepEqual(told.map((e) => [e.to, e.subject]), [[["aryan@blank.test"], `${(await p(id)).name}: something is broken`], [["aryan@blank.test"], `${(await p(id)).name}: nobody can use the site`]]);
+    assert.match(told[0]!.text, /Monday evening/);
+    assert.match(told[1]!.text, /Saturday evening/);
+    const down = await item(id, ist("10-09", "12:01:00"));
+    assert.deepEqual([down?.line, down && groupOf(down), down?.broken?.blocking, down?.replyByIso], ["The site won't open.", "broken", true, ist("10-10", "19:00:00").toISOString()]);
+    assert.deepEqual((await read(id, friday, "client")).problems.map((x) => [x.title, x.byIso]), [["The site won't open.", "2026-10-10"], ["A typo on the home page.", "2026-10-12"]]);
+
+    // "on it" answers her, and it is still broken
+    await ours(id, say("On it.", { to: (await read(id, friday)).problems[0]!.id }), ist("10-09", "12:10:00"));
+    const still = await item(id, ist("10-09", "12:11:00"));
+    assert.deepEqual([still?.broken?.blocking, still?.replyByIso], [true, null]);
+    await mailed(ist("10-09", "12:10:11"));
+
+    // mended, with what we changed: her email goes once it can't be undone, and it is her turn
+    const [site, typo] = (await read(id, ist("10-09", "12:12:00"))).problems;
+    assert.ok(site && typo);
+    const fixed = await ours(id, { kind: "fixed", problem: site.id, note: "The server had run out of space." }, ist("10-09", "13:00:00"));
+    assert.ok(fixed.undo?.kind === "fixed");
+    await h.run(undoPress({ projectId: id, undo: fixed.undo, by: aryan, now: ist("10-09", "13:00:04") }));
+    assert.deepEqual(await mailed(ist("10-09", "13:00:30")), [], "taken back, so nothing goes");
+    await ours(id, { kind: "fixed", problem: site.id, note: "The server had run out of space." }, ist("10-09", "13:01:00"));
+    const [mail] = await mailed(ist("10-09", "13:01:11"));
+    assert.deepEqual([mail?.to, mail?.subject], [[who.email], "Fixed: The site won't open."]);
+    assert.match(mail?.text ?? "", /run out of space/);
+    const checks = async (now: Date) => (await turnsOf(id, now)).filter((t) => t.kind === "check").map((t) => (t.kind === "check" ? t.problem.title : ""));
+    assert.deepEqual([await checks(ist("10-09", "13:02:00")), await checks(ist("10-16", "13:02:00"))], [["The site won't open."], []], "asked for a week");
+    assert.equal((await item(id, ist("10-09", "13:02:00")))?.line, "A typo on the home page.");
+
+    // it isn't: a new one of hers, about the first, which is closed
+    await theirs(who, say("Still down on my phone.", { again: site.id, blocking: true }), ist("10-09", "14:00:00"));
+    assert.deepEqual([await checks(ist("10-09", "14:01:00")), (await item(id, ist("10-09", "14:01:00")))?.line, (await mailed(ist("10-09", "14:00:01"))).length], [[], "Still down on my phone.", 1]);
+    const [again] = (await read(id, ist("10-09", "14:01:00"))).problems;
+    await ours(id, { kind: "fixed", problem: again!.id }, ist("10-09", "15:00:00"));
+    await ours(id, { kind: "fixed", problem: typo.id }, ist("10-09", "15:00:20"));
+    await mailed(ist("10-09", "15:01:00"));
+    await theirs(who, { kind: "works", problem: again!.id }, ist("10-09", "16:00:00"));
+    assert.deepEqual([await checks(ist("10-09", "16:01:00")), await item(id, ist("10-09", "16:01:00"))], [["A typo on the home page."], undefined]);
+    assert.equal(await failure(pressClient({ projectId: id, email: "someone@else.test", act: { kind: "works", problem: typo.id }, seen: await seen(id, friday), now: ist("10-09", "16:02:00") })), "EditRefused");
+  });
+
+  test("after it is closed she can still say what is broken, when it went live, and not when it never did", async () => {
+    const who = await signed();
+    const { projectId: id } = who;
+    const close = async (now: Date) => h.run(editProject({ projectId: id, rev: (await p(id)).rev, change: { kind: "close" }, by: aryan, now }));
+    await theirs(who, say("An old question"), ist("11-01"));
+    await close(ist("11-20"));
+    await mailed(ist("12-19"));
+    const down = () => pressClient({ ...who, act: say("It's blank.", { broken: true }), seen: { rev: 0, lastReply: null }, now: ist("12-20") });
+    assert.equal(await failure(down()), "EditRefused");
+    await db.update(project).set({ launchedOn: "2026-11-16" }).where(eq(project.id, id));
+    assert.equal(await item(id, ist("12-20", "11:00:00")), undefined, "what was left open when it closed stays closed");
+    await h.run(down());
+    assert.deepEqual([(await item(id, ist("12-20", "12:01:00")))?.line, (await mailed(ist("12-20", "12:00:01"))).length, Boolean((await p(id)).closedAt)], ["It's blank.", 1, true]);
+    const [blank] = (await read(id, ist("12-20", "12:02:00"))).problems;
+    await ours(id, { kind: "fixed", problem: blank!.id }, ist("12-20", "13:00:00"));
+    assert.deepEqual([(await mailed(ist("12-20", "13:00:11")))[0]?.subject, await item(id, ist("12-20", "13:01:00"))], ["Fixed: It's blank.", undefined]);
   });
 
   test("the days each of us has: she sees them and none of the moving about", async () => {

@@ -325,16 +325,17 @@ export const approvePhase = Effect.fn("approvePhase")(function* (input: Theirs &
   });
 });
 
-type Wrote = { kind?: "message" | "question"; anchor: string | null; body: string; text: string; /** sent with it; ask `cantSend` first */ files?: readonly string[] | undefined; /** they say something is broken */ broken?: boolean | undefined };
+type Wrote = { kind?: "message" | "question"; anchor: string | null; body: string; text: string; /** sent with it; ask `cantSend` first */ files?: readonly string[] | undefined; /** they say something is broken */ broken?: boolean | undefined; /** and nobody can use the site */ blocking?: boolean | undefined };
 
 /** A message from the client, in the Inbox, with the move ours. */
-export async function wrote(tx: Tx, p: Project, contact: string, m: Wrote, now: Date) {
-  const [row] = await tx.insert(message).values({ projectId: p.id, clientName: contact, kind: m.kind ?? "message", anchor: m.anchor, body: m.body, broken: m.broken ?? false, at: now }).returning({ id: message.id });
+export async function wrote(tx: Tx, p: Project, contact: string, m: Wrote, now: Date): Promise<number> {
+  const [row] = await tx.insert(message).values({ projectId: p.id, clientName: contact, kind: m.kind ?? "message", anchor: m.anchor, body: m.body, broken: m.broken ?? false, blocking: m.blocking ?? false, at: now }).returning({ id: message.id });
   if (!row) throw new Error("the message insert returned nothing");
   await attach(tx, m.files ?? [], { messageId: row.id });
   await tx.update(project).set({ ...moveTo("us", now), rev: p.rev + 1 }).where(eq(project.id, p.id));
   await tx.insert(activity).values({ projectId: p.id, initials: initials(contact), text: m.text, quote: cut(m.body) || null, at: now });
   await wake(tx, p, contact, now);
+  return row.id;
 }
 
 /** The client says what isn't right with the phase we asked about. We are no longer waiting for their approval; we ask again when it is fixed. */

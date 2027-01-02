@@ -773,6 +773,32 @@
   .pf-bulk {
     bottom: 12px;
   }
+  /* the Inbox is read, not scanned: who and when, then what they want */
+  .pf .pf-inbox-list .lr {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    align-content: center;
+    column-gap: 10px;
+    height: 60px;
+  }
+  .pf .pf-inbox-list .lr :is(.lrs, .lrsp, .lrr) {
+    display: none;
+  }
+  .pf .pf-inbox-list .lr .lrl {
+    grid-row: 1 / span 2;
+  }
+  .pf .pf-inbox-list .lr .lrt {
+    min-width: 0;
+    max-width: none;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .pf .pf-inbox-list .lr .lrsub {
+    display: block;
+    grid-column: 2 / span 2;
+    grid-row: 2;
+    line-height: 20px;
+  }
   /* a finger needs 44px: rows grow to it, icon buttons and tabs reach past what they draw */
   .pf .lr {
     height: 44px;

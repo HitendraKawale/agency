@@ -166,6 +166,8 @@ export const project = pgTable(
     iconSource: text(),
     /** where the site can be seen, as its Site page links to it; https */
     siteUrl: text(),
+    /** how soon the crew should get to it. Ours alone: no page of the client's says it */
+    urgency: text({ enum: ["urgent", "high", "normal", "low"] }).notNull().default("normal"),
   },
   (t) => [index("project_client").on(t.clientId), index("project_referrer").on(t.referrerId)],
 );
@@ -274,8 +276,14 @@ export const message = pgTable(
     answers: bigint({ mode: "number" }).references((): AnyPgColumn => message.id),
     /** the client says something is broken, which the Site page lists until we say it is mended */
     broken: boolean().notNull().default(false),
+    /** and nobody can use the site because of it, which gets it the sooner answer (lib/requests/promise.ts) */
+    blocking: boolean().notNull().default(false),
     fixedAt: at("fixed_at"),
     fixedBy: text().references(() => crew.id),
+    /** what we changed, in our words, which the client reads with it */
+    fixNote: text().notNull().default(""),
+    /** when they said it works, or that it still doesn't, which is a new message of theirs */
+    checkedAt: at("checked_at"),
   },
   (t) => [
     index("message_project_at").on(t.projectId, t.at),
@@ -791,6 +799,26 @@ export const projectCrew = pgTable(
     at: at("at").notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.projectId, t.crewId] })],
+);
+
+/** Somewhere the work is kept: the design file, the repository, a shared folder. The crew's alone (lib/projects/links.ts). */
+export const projectLink = pgTable(
+  "project_link",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    label: text().notNull(),
+    url: text().notNull(),
+    createdBy: text()
+      .notNull()
+      .references(() => crew.id),
+    at: at("at").notNull().defaultNow(),
+    /** taken off; kept, so it can be put back */
+    removedAt: at("removed_at"),
+  },
+  (t) => [index("project_link_project").on(t.projectId)],
 );
 
 /** A stretch of days someone in the crew has on a project. What the client owes us is the signed proposal's `needs`. */

@@ -18,6 +18,8 @@ import { useRefresh } from "@/components/platform/use-refresh";
 import { Cursor, useSwap } from "@/components/platform/cursor";
 import { useRowMotion } from "@/components/platform/pipeline/use-list-motion";
 import { LinkTabs, SwitchTabs } from "@/components/platform/view-tabs";
+import { FixForm } from "@/components/platform/fix-form";
+import { pressAction, undoPressAction } from "@/app/(platform)/admin/projects/[id]/press";
 import { Composer, EventLine, Message, UpdatePost } from "@/components/platform/thread";
 import { Icon } from "@/components/platform/icon";
 import { Pieces } from "@/components/platform/projects/pieces";
@@ -225,6 +227,32 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
     });
   };
 
+  // X on what is broken: the form with what we changed, about the message that was under the cursor when it opened
+  const [fixing, setFixing] = useState<{ open: boolean; item: InboxItem; title: string; them: string } | null>(null);
+  const canMend = mayReply && Boolean(focused?.broken && focused.stored) && !focused?.answered;
+  const mend = () => {
+    if (!canMend || !focused) return;
+    bump("X");
+    setFocusId(focused.id);
+    setFixing({ open: true, item: focused, title: focusedEntry?.kind === "message" && focusedEntry.body ? focusedEntry.body : focused.line, them: firstName(focused.sender?.name ?? focused.title) });
+  };
+  const sayFixed = async (item: InboxItem, them: string, note: string): Promise<Saved> => {
+    const { stored, broken } = item;
+    if (!stored || !broken) return { ok: false, message: "Didn't save. Try again." };
+    const result = await pressAction({ projectId: stored.projectId, act: { kind: "fixed", problem: `m${broken.messageId}`, ...(note && { note }) }, seen: { rev: stored.rev, lastReply: stored.lastMessageId } });
+    if (!result.ok) return result;
+    const { undo: back } = result;
+    toast(`Telling ${them} it's fixed`, {
+      ms: 10_000,
+      undo: () =>
+        startSaving(async () => {
+          const r = await undoPressAction({ projectId: stored.projectId, undo: back }).catch(() => ({ ok: false as const, message: "Didn't undo. Try again." }));
+          if (!r.ok) toast(r.message);
+        }),
+    });
+    return { ok: true };
+  };
+
   const applyBasis = (kind: Basis, line: string) => {
     if (!focused || !focusedEntry) return;
     setBasisMenu(null);
@@ -284,6 +312,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   useInboxKey("n", () => write("note"), [focused, canWrite], on);
   useInboxKey("p", () => openBasis("price"), [canPrice], on);
   useInboxKey("f", () => openBasis("fix"), [canFix], on);
+  useInboxKey("x", mend, [focused, canMend], on);
   useInboxKey("i", take, [focused], on);
   useKey(
     "space, enter",
@@ -305,15 +334,17 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   const isSpam = focused?.spam ?? false;
   const unclaimed = mayTake && focused?.ownerId === null;
   const spammable = mayReply && focused ? canSpam(focused) : false;
-  const pageCommands = useMemo(() => (title === null ? null : itemCommands(title, senderName, isSpam, unclaimed, spammable, mayReply, canPrice, canFix)), [title, senderName, isSpam, unclaimed, spammable, mayReply, canPrice, canFix]);
+  const pageCommands = useMemo(() => (title === null ? null : itemCommands(title, senderName, isSpam, unclaimed, spammable, mayReply, canPrice, canFix, canMend)), [title, senderName, isSpam, unclaimed, spammable, mayReply, canPrice, canFix, canMend]);
   useRegisterPageCommands(pageCommands, (id) => {
     if (id === "reply" || id === "note") write(id);
     else if (id === "price" || id === "fix") openBasis(id);
+    else if (id === "mend") mend();
     else if (id === "take") take();
     else if (id === "spam" && focused) setSpam(focused, !focused.spam);
   });
 
   const owner = focused?.ownerId ? crew.find((c) => c.id === focused.ownerId) : undefined;
+  const late = Boolean(focused?.replyByIso && !focused.answered && focused.replyByIso < data.nowIso);
   const replyIn = focused?.replyByIso && !focused.answered ? duration(Date.parse(focused.replyByIso) - Date.parse(data.nowIso)) : null;
 
   return (
@@ -391,7 +422,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
               <span className="k">
                 {owner && <Avatar initials={owner.initials} />}
                 {focused.ownerId === me ? "Yours" : focused.ownerId === null ? "Nobody has it" : `${owner?.name ?? "Crew"}'s`}
-                {replyIn && ` · reply in ${replyIn}`}
+                {late ? " · late" : replyIn && ` · reply in ${replyIn}`}
                 {focused.answered && " · answered"}
               </span>
             )}
@@ -438,6 +469,12 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
                 <div key={e.id} className="pf-focus-msg">
                   <Entry entry={e} nowIso={data.nowIso} action={e.state === "priced" && focused.stored && changeLink(focused.stored.projectId)} />
                   <div className="pf-keys">
+                    {canMend && (
+                      <button type="button" className="k" onClick={mend}>
+                        <Kbd k="X" flash={flash.X} />
+                        Mark it fixed
+                      </button>
+                    )}
                     {canPrice &&
                       (focused.stored ? (
                         <button type="button" className="k" onClick={() => openBasis("price")}>
@@ -496,6 +533,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
         </section>
         )}
       </SidePanel>
+      {fixing && <FixForm key={fixing.item.broken?.messageId} about={fixing} open={fixing.open} onOpenChange={(open) => setFixing((f) => f && { ...f, open })} onFix={(note) => sayFixed(fixing.item, fixing.them, note)} />}
       {pricing && (
         <ChangeForm
           key={pricing.key}
@@ -527,11 +565,12 @@ const changeLink = (projectId: string) => (
 /** Only a request can be spam: not a project we added by hand, nor a client writing from /c. */
 const canSpam = (item: InboxItem) => item.spam || !item.stored || (item.stored.requestId !== null && item.kind === "request");
 
-function itemCommands(group: string, sender: string, spam: boolean, unclaimed: boolean, spammable: boolean, mayReply: boolean, canPrice: boolean, canFix: boolean): PageCommands {
+function itemCommands(group: string, sender: string, spam: boolean, unclaimed: boolean, spammable: boolean, mayReply: boolean, canPrice: boolean, canFix: boolean, canMend: boolean): PageCommands {
   const command = (id: string, label: string, lead: CommandLead, keys?: string[]): Command => ({ id: `page-${id}`, group, label, lead, keys, run: { kind: "page", id } });
   if (spam && !mayReply) return { group, hides: [], commands: [] };
   if (spam) return { group, hides: [], commands: [command("spam", "Not spam", { kind: "icon", name: "inbox" })] };
   const commands = [...(mayReply ? [command("reply", `Reply to ${firstName(sender)}`, { kind: "icon", name: "mail" }, ["R"])] : []), command("note", "Crew note", { kind: "icon", name: "file" }, ["N"])];
+  if (canMend) commands.push(command("mend", "Mark it fixed", { kind: "icon", name: "check" }, ["X"]));
   if (canPrice) commands.push(command("price", "Price this", { kind: "icon", name: "decision" }, ["P"]));
   if (canFix) commands.push(command("fix", "Fix, no charge", { kind: "icon", name: "check" }, ["F"]));
   if (unclaimed) commands.push(command("take", "Take it", { kind: "icon", name: "user" }, ["I"]));
@@ -556,9 +595,9 @@ function InboxRow({ item, focused, owner, meta, onPick }: { item: InboxItem; foc
   return (
     <div className="lr" data-pf="ListRow" data-row-id={item.id} data-state="rest" data-focused={focused ? "true" : "false"} role="option" aria-selected={focused} onClick={onPick}>
       <span className="lrs" />
-      <span className="lrl">{item.sender ? <Avatar initials={item.sender.initials} /> : item.glyph && <StatusGlyph state={item.glyph} />}</span>
+      <span className="lrl">{item.broken ? <StatusGlyph state={item.broken.blocking ? "failed" : "atrisk"} /> : item.sender ? <Avatar initials={item.sender.initials} /> : item.glyph && <StatusGlyph state={item.glyph} />}</span>
       <span className="lrt">{item.title}</span>
-      <span className="lrsub">{item.line}</span>
+      <span className="lrsub">{item.broken?.blocking ? `Can't use the site. ${item.line}` : item.line}</span>
       <span className="lrsp" />
       <span className="lrr">{owner && <Avatar initials={owner.initials} title={owner.name} />}</span>
       <span className="lrm">{meta}</span>

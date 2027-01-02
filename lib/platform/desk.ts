@@ -10,6 +10,7 @@ import type { ClientMoney } from "@/lib/platform/money";
 import { goLive, moveTask, type Branch, type Commit, type Problem, type ProjectFacts, type SiteFacts, type Task } from "@/lib/platform/project";
 import { paymentAmounts, total } from "@/lib/proposals/content";
 import type { ProposalRecord } from "@/lib/proposals/load";
+import { hearBy } from "@/lib/requests/promise";
 
 export type Side = "crew" | "client";
 
@@ -18,7 +19,7 @@ export type Piece = { id: string; name: string; kind: "image" | "pdf" | "voice" 
 
 /** One act. `by` is the side and `who` the person. */
 export type Act =
-  | { kind: "say"; text: string; about: string | null; pieces: Piece[]; /** they are telling us something is broken */ broken?: boolean; /** the message this answers */ to?: string; /** they tried it and it isn't right yet: the strand goes back to us */ back?: string }
+  | { kind: "say"; text: string; about: string | null; pieces: Piece[]; /** they are telling us something is broken */ broken?: boolean; /** and nobody can use the site */ blocking?: boolean; /** what we said was mended and isn't */ again?: string; /** the message this answers */ to?: string; /** they tried it and it isn't right yet: the strand goes back to us */ back?: string }
   | { kind: "answer"; change: string; yes: boolean }
   /** we built it and they can try it; `right` is their second yes, the one that brings its line home */
   | { kind: "ready"; strand: string }
@@ -27,8 +28,10 @@ export type Act =
   /** the client says they paid; the crew recording it is what counts */
   | { kind: "paid"; invoice: number; reference: string }
   | { kind: "received"; invoice: number }
-  /** a problem they told us about is mended */
-  | { kind: "fixed"; problem: string }
+  /** a problem they told us about is mended, with what we changed */
+  | { kind: "fixed"; problem: string; note?: string }
+  /** they tried it, and it is */
+  | { kind: "works"; problem: string }
   | { kind: "sign"; version: number; name: string; company: string; path: string }
   | { kind: "react"; commit: string; emoji: string; on: boolean }
   | { kind: "move"; task: string; days: number }
@@ -56,6 +59,8 @@ export type Turn =
   | { kind: "sign"; id: string; record: ProposalRecord }
   | { kind: "change"; id: string; change: Change }
   | { kind: "try"; id: string; strand: Strand }
+  /** we mended what they told us about, and ask if it works for them */
+  | { kind: "check"; id: string; problem: Problem }
   | { kind: "pay"; id: string; invoice: InvoiceRecord }
   | { kind: "need"; id: string; task: Task };
 export type Feeling = { emoji: string; who: string[] };
@@ -98,6 +103,9 @@ export const CONTRACT = "Contract";
 /** How a message about one line of it starts. */
 export const ABOUT_CONTRACT = `${CONTRACT}, `;
 export const aboutLine = (title: string) => `${ABOUT_CONTRACT}${title}`;
+
+/** How long we ask whether what we mended works. Said nothing, it does. */
+const CHECK_DAYS = 7;
 
 /** How far ahead something we need from them becomes their turn. */
 const AHEAD = 7;
@@ -205,12 +213,30 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
   const colour: Record<Stage, Branch["state"]> = { asked: "active", priced: "waiting", building: "active", ready: "waiting", in: undefined, out: undefined };
   const branches = facts.branches.map((b) => ({ ...b, state: colour[strands.find((s) => s.id === b.id)!.stage] }));
 
+  const problems: Problem[] = [
+    ...deeds
+      .flatMap((d, i): Problem[] => {
+        if (d.kind !== "say" || !d.broken) return [];
+        const after = deeds.slice(i + 1);
+        const fixed = after.find((e): e is Extract<Deed, { kind: "fixed" }> => e.kind === "fixed" && e.problem === d.id);
+        // we say it is mended, or they sign off the very thing it was about
+        const mended = fixed ?? after.find((e) => e.kind === "need" && e.task === d.about);
+        const waiting = !mended && open.some((o) => o.id === d.id);
+        return [{ id: d.id, title: first(d.text) || sentLine(d.pieces), where: "", state: mended ? "fixed" : "open", seen: 1, whenIso: d.iso, from: d.who, ...(d.blocking && { blocking: true }), ...(fixed?.note && { note: fixed.note }), ...(fixed && { who: fixed.who }), ...(!mended && !waiting && { answered: true }), ...(waiting && { byIso: hearBy(new Date(`${d.iso}T${d.time}:00+05:30`), Boolean(d.blocking)) }) }];
+      })
+      .reverse(),
+    ...(facts.site?.problems ?? []),
+  ];
+  /** mended in the last week, and they haven't said whether it works */
+  const toCheck = problems.filter((p) => deeds.some((d) => d.kind === "fixed" && d.problem === p.id && daysBetween(d.iso, todayIso) < CHECK_DAYS) && !deeds.some((d) => (d.kind === "works" && d.problem === p.id) || (d.kind === "say" && d.again === p.id)));
+
   const unpaid = money?.invoices.filter((i) => isUnpaid(i.state) && !claims.has(i.id)) ?? [];
   const site = last("link", () => true);
   const todo: Turn[] = [
     ...(record && !record.signed && record.versions.length > 0 && !open.some((o) => o.about?.startsWith(CONTRACT)) ? [{ kind: "sign" as const, id: "sign", record }] : []),
     ...changes.filter((c) => !c.answer && !c.asked).map((change) => ({ kind: "change" as const, id: change.id, change })),
     ...strands.filter((s) => s.stage === "ready").map((strand) => ({ kind: "try" as const, id: `try-${strand.id}`, strand })),
+    ...toCheck.map((problem) => ({ kind: "check" as const, id: `check-${problem.id}`, problem })),
     ...unpaid.map((invoice) => ({ kind: "pay" as const, id: `pay-${invoice.id}`, invoice })),
     ...tasks
       .filter((t) => t.kind === "ask" && !given.has(t.id) && !open.some((o) => o.about === t.title) && t.startIso <= addDays(todayIso, AHEAD))
@@ -218,20 +244,8 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
       .map((task) => ({ kind: "need" as const, id: task.id, task })),
   ];
 
-  // nothing but money is asked for while it is paused or closed
-  const turns = facts.stopped ? todo.filter((t) => t.kind === "pay") : todo;
-
-  const problems: Problem[] = [
-    ...deeds
-      .flatMap((d, i): Problem[] => {
-        if (d.kind !== "say" || !d.broken) return [];
-        // we say it is mended, or they sign off the very thing it was about
-        const mended = deeds.slice(i + 1).some((e) => (e.kind === "fixed" && e.problem === d.id) || (e.kind === "need" && e.task === d.about));
-        return [{ id: d.id, title: first(d.text) || sentLine(d.pieces), where: "", state: mended ? "fixed" : "open", seen: 1, whenIso: d.iso, from: d.who }];
-      })
-      .reverse(),
-    ...(facts.site?.problems ?? []),
-  ];
+  // while it is paused or closed only money is asked for, and whether what we mended since works
+  const turns = facts.stopped ? todo.filter((t) => t.kind === "pay" || (t.kind === "check" && facts.cared)) : todo;
 
   return { tasks, team, leadId, site: facts.site && { ...facts.site, address: site?.url ?? facts.site.address }, late, agreedIso, liveIso, agreed: Boolean(facts.agreed), branches, strands, history, feelings: feelings(facts.history, deeds), money, claims, record, changes, problems, given, turns, open };
 }
@@ -284,7 +298,11 @@ function commits(base: DeskBase, deeds: readonly Deed[], tasks: readonly Task[])
       }
       case "fixed": {
         const told = deeds.find((e) => e.id === d.problem);
-        return told?.kind === "say" ? line(`Fixed: ${first(told.text) || "what you sent"}`) : [];
+        return told?.kind === "say" ? line(`Fixed: ${first(told.text) || "what you sent"}`, { detail: d.note || undefined }) : [];
+      }
+      case "works": {
+        const told = deeds.find((e) => e.id === d.problem);
+        return told?.kind === "say" ? line(`Says it works now: ${first(told.text) || sentLine(told.pieces)}`) : [];
       }
       case "plan": {
         const was = base.facts.tasks.find((t) => t.id === d.task.id);

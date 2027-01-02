@@ -38,6 +38,7 @@ const project = (proposal: Partial<PortalProposal> = {}, rest: Partial<PortalPro
     step: "proposal",
     reached: "proposal",
     quietIso: null,
+  cared: false,
     costs: { lines: [], launchedIso: null, emailed: false },
     handover: null,
     files: [],

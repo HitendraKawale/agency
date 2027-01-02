@@ -287,10 +287,12 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
   const deeds: Dated[] = visibleSaid.map((m) => {
     const by = m.crewId ?? clientNamed(m.clientName ?? c.contactName).id;
     const about = aboutOf(m);
-    return { at: m.at.getTime(), deed: { id: messageKey(m.id), by: m.crewId ? "crew" : "client", who: by, ...when(m.at), answered: !open.has(m.id), kind: "say", text: words(m.body), about: about && words(about), pieces: withMessage(m.id), ...(m.broken && { broken: true }) } };
+    return { at: m.at.getTime(), deed: { id: messageKey(m.id), by: m.crewId ? "crew" : "client", who: by, ...when(m.at), answered: !open.has(m.id), kind: "say", text: words(m.body), about: about && words(about), pieces: withMessage(m.id), ...(m.broken && { broken: true, ...(m.blocking && { blocking: true }) }) } };
   });
   const push = (at: Date, deed: Bare<Deed>) => deeds.push({ at: at.getTime(), deed: { ...deed, ...when(at) } });
-  for (const m of said) if (m.fixedAt && !early(m.fixedAt)) push(m.fixedAt, { id: `fixed-${m.id}`, by: "crew", who: m.fixedBy ?? "blank", kind: "fixed", problem: messageKey(m.id) });
+  for (const m of said) if (m.fixedAt && !early(m.fixedAt)) push(m.fixedAt, { id: `fixed-${m.id}`, by: "crew", who: m.fixedBy ?? "blank", kind: "fixed", problem: messageKey(m.id), ...(m.fixNote && { note: words(m.fixNote) }) });
+  // saying it is still broken is a message of its own, and closes this one too
+  for (const m of said) if (m.checkedAt) push(m.checkedAt, { id: `works-${m.id}`, by: "client", who: contact.id, kind: "works", problem: messageKey(m.id) });
   for (const n of work?.needs ?? []) {
     const at = gave.find((g) => g.needId === n.id)?.at;
     if (n.state !== "open") push(at ?? now, { id: `need-${n.id}`, by: "client", who: contact.id, kind: "need", task: n.id, pieces: withNeed(n.id) });

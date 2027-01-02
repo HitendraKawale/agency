@@ -20,6 +20,7 @@ import type { PipelineRow } from "@/lib/platform/pipeline";
 import { sectionHref, type Person, type ProjectFacts, type SectionId } from "@/lib/platform/project";
 import type { Pressed, TakeBack } from "@/lib/projects/press";
 import type { ProposalRecord } from "@/lib/proposals/load";
+import { eveningOf, hearBy } from "@/lib/requests/promise";
 import type { Saved } from "@/lib/server/saved";
 import { Store } from "./pieces";
 import { keepDraft, WriteSheet, type Ask, type Draft } from "./write";
@@ -147,13 +148,15 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
   };
 
   const note = side === "client" && lead ? `${lead.name} answers` : `Goes to ${to}`;
+  /** when a client hears back about something broken, said the day it is sent */
+  const hear = (blocking: boolean) => `You'll hear by ${eveningOf(hearBy(new Date(), blocking))}.`;
   const write = (a: Ask) => (looking ? onlyThem() : setAsk({ ...a, from: document.activeElement }));
   const onlyThem = () => toast(`This is ${firstName(them.name)}'s page. Only they can do that here.`);
   /** What was written didn't go, or was taken back: it opens again, as it was. */
-  const again = (a: Extract<Act, { kind: "say" }>, from?: Ask) => {
-    const next: Ask = from ?? { title: a.broken ? "What's broken?" : a.to ? `Answer ${nameOf(deeds.find((d) => d.id === a.to)?.who)}` : `Write to ${to}`, placeholder: "", broken: a.broken, to: a.to, back: a.back };
-    keepDraft(next, { text: a.text, about: a.about, pieces: a.pieces });
-    setAsk({ ...next, from: null, again: Date.now() });
+  const reopen = (a: Extract<Act, { kind: "say" }>, from?: Ask) => {
+    const next: Ask = from ?? { title: a.broken ? "What's broken?" : a.to ? `Answer ${nameOf(deeds.find((d) => d.id === a.to)?.who)}` : `Write to ${to}`, placeholder: "", broken: a.broken, again: a.again, to: a.to, back: a.back };
+    keepDraft(next, { text: a.text, about: a.about, pieces: a.pieces, broken: a.broken, blocking: a.blocking });
+    setAsk({ ...next, from: null, reopened: Date.now() });
   };
 
   const send = async (a: Act): Promise<Saved<Pressed>> => {
@@ -166,7 +169,7 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
     startTransition(async () => {
       const r = await undoPressAction({ projectId: served.id, undo }).catch(() => ({ ok: false as const, message: "Didn't undo. Try again." }));
       if (!r.ok) toast(r.message);
-      else if (a.kind === "say") again(a, from);
+      else if (a.kind === "say") reopen(a, from);
     });
   };
   const store = (a: Act, deed: Deed, said?: string, quiet?: boolean, from?: Ask) =>
@@ -180,7 +183,7 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
         done(r.ok ? { ok: true } : r);
         if (!r.ok) {
           if (!quiet) toast(r.message);
-          if (a.kind === "say") again(a, from);
+          if (a.kind === "say") reopen(a, from);
           return;
         }
         seen.current = { ...seen.current, ...r.seen };
@@ -203,7 +206,7 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
     return Promise.resolve({ ok: true });
   };
   const sent = (d: Draft, a?: Ask) => {
-    void act({ kind: "say", ...d, ...(a?.broken && { broken: true }), ...(a?.to && { to: a.to }), ...(a?.back && { back: a.back }) }, `Sent to ${to}`, false, a);
+    void act({ kind: "say", ...d, ...((d.broken || a?.broken) && { broken: true }), ...(a?.again && { again: a.again }), ...(a?.to && { to: a.to }), ...(a?.back && { back: a.back }) }, d.broken && side === "client" ? `${lead ? `${lead.name} has it` : "We have it"}. ${hear(d.blocking === true)}` : `Sent to ${to}`, false, a);
     setAsk(null);
   };
   const value: Project = {
@@ -216,7 +219,7 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
     delivered,
     company: company ?? served.name,
     handover,
-    writes: side === "crew" ? writesToClients : !looking && !facts.stopped,
+    writes: side === "crew" ? writesToClients : !looking && (!facts.stopped || facts.cared === true),
     ...desk,
     address: desk.site?.address || null,
     row,
@@ -242,7 +245,7 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
     <Context value={value}>
       <Store value={live ? served.id : null}>
       {children}
-      <WriteSheet ask={ask} onClose={() => setAsk(null)} abouts={value.abouts} note={note} onSend={sent} />
+      <WriteSheet ask={ask} onClose={() => setAsk(null)} abouts={value.abouts} note={note} by={side === "client" && (desk.site?.address || facts.cared || facts.site?.stage === "Live") ? hear : null} onSend={sent} />
       </Store>
     </Context>
   );

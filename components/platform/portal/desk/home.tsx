@@ -7,7 +7,9 @@ import { Ahead, Count, Countdown, Cover, Now, Paid, Recent, tile } from "@/compo
 import { Body } from "@/components/platform/projects/panel";
 import { Signature } from "@/components/platform/proposal/signature";
 import { greeting, needLine } from "@/lib/platform/desk";
-import { daysBetween, firstName, shortDate } from "@/lib/platform/format";
+import { agoLabel, daysBetween, firstName, shortDate } from "@/lib/platform/format";
+import { StatusGlyph } from "@/components/platform/status-glyph";
+import { eveningOf } from "@/lib/requests/promise";
 import { cn } from "@/lib/utils";
 import { YourTurn } from "./turn";
 
@@ -18,7 +20,7 @@ export function ClientHome({ hour }: { hour: number }) {
   const { overview, facts, agreedIso, liveIso, todayIso, money, turns, lead, me, person, record, handover, row } = useProject();
   const left = liveIso ? daysBetween(todayIso, liveIso) : null;
   // once it is over, or held, that is what there is to say
-  const held = handover && row.step === "closed" ? "It's done, and everything here stays yours." : `It's ${stepWord(row).toLowerCase()}. ${turns.length ? needLine(turns.length) : "Reply to any of our emails and it reaches us."}`;
+  const held = facts.cared ? `It's done, and everything here stays yours. ${turns.length ? needLine(turns.length) : "If something breaks, tell us here."}` : handover && row.step === "closed" ? "It's done, and everything here stays yours." : `It's ${stepWord(row).toLowerCase()}. ${turns.length ? needLine(turns.length) : "Reply to any of our emails and it reaches us."}`;
   const over = facts.stopped ? held : row.step === "paused" ? "It's paused until we hear from you." : null;
   const where =
     over ?? (left !== null
@@ -39,6 +41,7 @@ export function ClientHome({ hour }: { hour: number }) {
       </h1>
       <div className="grid grid-flow-dense auto-rows-[minmax(172px,auto)] grid-cols-2 gap-2.5 lg:grid-cols-4">
         <YourTurn />
+        <YouAsked />
         {liveIso && <Countdown />}
         <WhoIsOnIt />
         {overview.phases.length > 0 && <Now />}
@@ -54,6 +57,39 @@ export function ClientHome({ hour }: { hour: number }) {
         {facts.site && (visits || record?.signed) && <Problems className={alone} />}
       </div>
     </Body>
+  );
+}
+
+/** What they wrote that isn't settled, and where each has got to, so they never have to ask twice. */
+function YouAsked() {
+  const { open, problems, lead, href, todayIso } = useProject();
+  const has = lead ? `${lead.name} has it.` : "We have it.";
+  const rows = [
+    ...problems.filter((p) => p.from && p.state === "open").map((p) => ({ id: p.id, text: p.title, glyph: p.blocking ? ("failed" as const) : ("atrisk" as const), at: p.answered ? `${lead?.name ?? "We"} ${lead ? "is" : "are"} on it.` : p.byIso ? (p.byIso < todayIso ? `${has} You should have heard from us by now. We're sorry.` : `${has} You'll hear by ${eveningOf(p.byIso)}.`) : has, to: href("site") })),
+    ...open.filter((d) => !d.broken).map((d) => ({ id: d.id, text: d.text.trim() || "What you sent", glyph: "waiting" as const, at: `${has} Asked ${agoLabel(d.iso, todayIso).toLowerCase()}.`, to: href("activity") })),
+  ];
+  if (!rows.length) return null;
+  const more = rows.length - 4;
+  return (
+    <section className="col-span-2 flex min-w-0 flex-col rounded-2xl bg-overlay p-4 text-[13px] lg:col-span-4" aria-label="You asked">
+      <h2 className="font-medium text-ink">You asked</h2>
+      <ul className="-mx-2 mt-2 grid gap-x-2.5 gap-y-1 lg:grid-cols-2">
+        {rows.slice(0, 4).map((r) => (
+          <li key={r.id}>
+            <Link href={r.to} className="flex min-h-[52px] items-start gap-3 rounded-lg p-2 transition-colors duration-150 hover:bg-raised hover:duration-0">
+              <span className="pt-[3px]">
+                <StatusGlyph state={r.glyph} />
+              </span>
+              <span className="min-w-0">
+                <span className="line-clamp-2 text-[14px] font-medium leading-5 text-ink">{r.text}</span>
+                <span className="mt-0.5 block text-faint">{r.at}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {more > 0 && <Link href={href("activity")} className="mt-2 text-faint hover:text-ink">{`And ${more} more`}</Link>}
+    </section>
   );
 }
 

@@ -53,7 +53,7 @@ export type Branch = { id: string; label: string; lane: 1 | 2; state?: "active" 
 /** A stretch of days one person has. `ask` is a single day the client owes us something: files, or only their word. */
 export type Task = { id: string; who: string; title: string; startIso: string; endIso: string; kind: "work" | "ask"; give?: "files" | "word"; /** what it holds up */ why?: string; /** no day was agreed for it, so it isn't on the calendar */ undated?: boolean };
 
-export type Problem = { id: string; title: string; where: string; state: "open" | "fixed"; seen: number; whenIso: string; who?: string; note?: string; /** who told us, when it was a person */ from?: string };
+export type Problem = { id: string; title: string; where: string; state: "open" | "fixed"; seen: number; whenIso: string; who?: string; note?: string; /** who told us, when it was a person */ from?: string; /** nobody can use the site because of it */ blocking?: boolean; /** we have answered, and it isn't mended yet */ answered?: boolean; /** the day they hear back by, while we haven't */ byIso?: string };
 export type SiteFacts = {
   address: string;
   /** what it is now: "Staging" until the project is live */
@@ -76,6 +76,8 @@ export type ProjectFacts = {
   agreed?: boolean;
   /** paused or closed: nobody is asked for anything but money */
   stopped?: boolean;
+  /** it is closed and was live or handed over, so the client can still write to us and say what is broken */
+  cared?: boolean;
   branches: Branch[];
   history: Commit[];
   tasks: Task[];
@@ -154,4 +156,4 @@ export function chapters(history: readonly Commit[], phases: readonly { name: st
 /** How far apart two rows stand for the days between them, in px: a quiet month looks quiet, without a screen of nothing. */
 export const quiet = (newerIso: string, olderIso: string) => Math.min(64, Math.max(0, daysBetween(olderIso, newerIso) - 1) * 7);
 
-export const problemGlyph = (p: Problem): GlyphState => (p.state === "fixed" ? "done" : "failed");
+export const problemGlyph = (p: Problem): GlyphState => (p.state === "fixed" ? "done" : p.from && !p.blocking ? "atrisk" : "failed");

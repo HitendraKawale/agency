@@ -3,7 +3,7 @@
 // (not paused or closed) and hasn't been marked as waiting on the client; its owner is the item's owner. A reply
 // answers it, and so does sending a proposal, unless the email failed, which brings it back. Spam is listed apart,
 // and can be put back.
-import { and, asc, desc, eq, exists, gte, inArray, isNotNull, isNull, max, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, max, or, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { changeLine, endMove, isAccepted } from "@/lib/changes/change";
 import { readChanges, readProjectChanges, readSignedLines } from "@/lib/changes/load";
@@ -15,6 +15,7 @@ import { firstName, formatRupees } from "@/lib/platform/format";
 import { answersElsewhere, unansweredIn, type Elsewhere } from "@/lib/projects/answered";
 import { pieceOf } from "@/lib/projects/files";
 import { initials, summaryOf, type Tx } from "@/lib/requests/save";
+import { eveningEnds, hearBy } from "@/lib/requests/promise";
 import { readProjectWork, readWork } from "@/lib/work/load";
 import type { Work } from "@/lib/work/plan";
 
@@ -68,6 +69,8 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
     const recent = new Date(now.getTime() - ANSWERED_MS);
     const lately = new Date(now.getTime() - NEWS_MS);
     const wrote = db.select({ id: message.id }).from(message).where(and(eq(message.projectId, project.id), isNotNull(message.clientName)));
+    // once it is closed, only what they have written since is ours to answer (lib/projects/care.ts)
+    const wroteSince = db.select({ id: message.id }).from(message).where(and(eq(message.projectId, project.id), isNotNull(message.clientName), gt(message.at, project.closedAt)));
     // an answered project is waiting on the client; it still loads for a day, and while its email is dead
     const answeredLately = [
       db.select({ id: message.projectId }).from(message).where(gte(message.at, recent)),
@@ -84,7 +87,7 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
       db.select({ id: crew.id, name: crew.name, initials: crew.initials }).from(crew).where(isNull(crew.removedAt)).orderBy(asc(crew.name)),
       rows()
         .where(
-          and(isNull(request.spamAt), isNull(project.closedAt), isNull(project.pausedAt), or(and(eq(project.ball, "us"), or(isNotNull(request.id), exists(wrote))), ...answeredLately)),
+          and(isNull(request.spamAt), isNull(project.deletedAt), or(isNull(project.closedAt), exists(wroteSince)), or(isNotNull(project.closedAt), isNull(project.pausedAt)), or(and(eq(project.ball, "us"), or(isNotNull(request.id), exists(wrote))), ...answeredLately)),
         )
         .orderBy(desc(project.createdAt), desc(request.id)),
       rows().where(isNotNull(request.spamAt)).orderBy(desc(request.id)).limit(SPAM_ROWS),
@@ -143,10 +146,17 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
       const changes = allChanges.get(p.id) ?? [];
       const plan = work.get(p.id);
       const piecesOf = (messageId: number) => files.filter((f) => f.messageId === messageId).map(pieceOf);
+      // what was left open when it closed is closed with it
+      const closedAt = p.closedAt;
+      const heard = mine.map((x) => x.m).filter((m) => !closedAt || m.at > closedAt);
       // everything of theirs that is still open; handing them the move says there is nothing
       const approvedAt = new Map(progress.flatMap((x) => (x.projectId === p.id && x.approvedAt ? [[x.phaseId, x.approvedAt] as const] : [])));
-      const left = p.ball === "client" ? [] : unansweredIn(mine.map((x) => x.m), answersElsewhere({ whole: [...sent, ...byHand.filter((x) => x.projectId === p.id)].map((x) => x.at), changes, work: plan, approvedAt }));
-      const asked = left.at(-1) ?? mine.findLast((x) => !x.m.crewId)?.m;
+      const left = p.ball === "client" ? [] : unansweredIn(heard, answersElsewhere({ whole: [...sent, ...byHand.filter((x) => x.projectId === p.id)].map((x) => x.at), changes, work: plan, approvedAt }));
+      // what is broken stays ours until we say it is mended, whatever we have answered: the worst of it first, then the oldest
+      const byHandAt = byHand.filter((x) => x.projectId === p.id).map((x) => x.at.getTime());
+      const broken = p.ball === "client" ? [] : heard.filter((m) => m.broken && !m.fixedAt && !byHandAt.some((at) => at >= m.at.getTime())).sort((a, b) => Number(b.blocking) - Number(a.blocking) || a.id - b.id);
+      const problem = broken[0];
+      const asked = problem ?? left.at(-1) ?? heard.findLast((m) => !m.crewId) ?? mine.findLast((x) => !x.m.crewId)?.m;
       // what they are waiting on: the last thing they wrote, or the request that started it
       const waiting = asked
         ? { id: `message-${asked.id}`, name: asked.clientName ?? contactName, body: asked.body || sentLine(piecesOf(asked.id)), at: asked.at }
@@ -180,7 +190,7 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
       const seenAt = touched.find((x) => x.projectId === p.id)?.at;
       const fresh = news && news.at >= lately && (!seenAt || news.at > seenAt) ? news : undefined;
       if (!waiting && !unsent && !fresh) continue;
-      const settled = !unsent && (asked ? left.length === 0 : ours !== undefined && (!waiting || ours.at >= waiting.at));
+      const settled = !unsent && !problem && (asked ? left.length === 0 : ours !== undefined && (!waiting || ours.at >= waiting.at));
       const told = fresh && (settled || !waiting) && !unsent ? fresh : undefined;
       const answered = settled && !told;
       const name = waiting?.name ?? contactName;
@@ -235,7 +245,9 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
         ...(told && { glyph: told.glyph }),
         line: told ? told.line : summaryOf(waiting?.body ?? p.summary),
         receivedIso: (told?.at ?? waiting?.at ?? ours?.at ?? p.createdAt).toISOString(),
-        replyByIso: null,
+        // they were told when they would hear, and it stops counting once we have answered
+        replyByIso: problem && left.some((m) => m.id === problem.id) ? eveningEnds(hearBy(problem.at, problem.blocking)).toISOString() : null,
+        ...(problem && { broken: { messageId: problem.id, blocking: problem.blocking } }),
         asks: Boolean(asked) && !told,
         threadId: p.id,
         messageId: waiting?.id,

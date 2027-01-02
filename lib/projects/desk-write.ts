@@ -7,12 +7,13 @@ import { isSilent } from "@/lib/chase/wake";
 import { activity, audit, crew, message, project, projectCrew, proposalVersion, reaction, task } from "@/lib/db/schema";
 import { webAddress } from "@/lib/handover/handover";
 import { stillAsked } from "@/lib/inbox/load";
-import { UNDO_MS } from "@/lib/jobs/outbox";
+import { enqueue, stopJob, UNDO_MS } from "@/lib/jobs/outbox";
 import { ABOUT_CONTRACT, CONTRACT } from "@/lib/platform/desk";
 import { addDays, firstName, istDate, shortDate } from "@/lib/platform/format";
-import type { Tx } from "@/lib/requests/save";
+import { initials, type Tx } from "@/lib/requests/save";
 import { MAX_MESSAGE } from "@/lib/work/plan";
 import { stopped, wrote } from "@/lib/work/write";
+import { inCare } from "./care";
 import type { Editor } from "./edit";
 import { cantSend } from "./files";
 import { personOn } from "./people";
@@ -22,6 +23,11 @@ import { lockProject, moveTo, refused, transact, type Outcome } from "./transact
 type Mine = { projectId: string; by: Editor; now?: Date };
 export const MAX_TASK = 80;
 const MAX_TASKS = 200;
+export const MAX_FIX_NOTE = 1000;
+const brokenKey = (messageId: number) => `broken:${messageId}`;
+const fixedKey = (messageId: number) => `fixed:${messageId}`;
+/** What they wrote, as a line of the history can carry it. */
+const firstLine = (body: string, max: number) => (body.trim().split("\n")[0] ?? "").slice(0, max);
 const day = /^\d{4}-\d{2}-\d{2}$/;
 const isDay = (iso: string) => day.test(iso) && !Number.isNaN(Date.parse(iso)) && istDate(new Date(`${iso}T12:00:00+05:30`)) === iso;
 
@@ -167,19 +173,22 @@ export const setSiteUrl = Effect.fn("setSiteUrl")(function* (input: Mine & { url
   });
 });
 
-/** What a client told us is broken is mended. It answers them too. */
-export const markFixed = Effect.fn("markFixed")(function* (input: Mine & { messageId: number }) {
+/** What a client told us is broken is mended, and `note` is what we changed. It answers them, and emails them once it can't be undone. */
+export const markFixed = Effect.fn("markFixed")(function* (input: Mine & { messageId: number; note?: string }) {
   const { projectId, messageId, by, now = new Date() } = input;
+  const note = (input.note ?? "").trim();
   return yield* transact(async (tx): Promise<Outcome<object>> => {
+    if (note.length > MAX_FIX_NOTE) return refused(`a note is up to ${MAX_FIX_NOTE} characters`);
     const p = await lockProject(tx, projectId);
     const [m] = p ? await tx.select().from(message).where(and(eq(message.id, messageId), eq(message.projectId, projectId))) : [];
     if (!p || !m?.broken) return refused(`${messageId} isn't a problem on ${projectId}`);
     if (m.fixedAt) return { kind: "done" };
-    await tx.update(message).set({ fixedAt: now, fixedBy: by.id }).where(eq(message.id, messageId));
+    await tx.update(message).set({ fixedAt: now, fixedBy: by.id, fixNote: note }).where(eq(message.id, messageId));
     // it may have been all that kept the move ours, with something else waiting on them
     if (p.ball === "us" && !(await stillAsked(tx, p)) && (await stillTheirs(tx, projectId))) await tx.update(project).set(moveTo("client", now)).where(eq(project.id, projectId));
-    const what = (m.body.trim().split("\n")[0] ?? "").slice(0, 120);
+    const what = firstLine(m.body, 120);
     await log(tx, { projectId, by, action: "fixed", text: `${by.name} fixed ${what ? `“${what}”` : "what they sent"}`, after: { messageId }, at: now });
+    if (p.sharedAt) await enqueue(tx, { kind: "fixed", key: fixedKey(messageId), payload: { messageId, projectId }, runAfter: new Date(now.getTime() + UNDO_MS) });
     return { kind: "done" };
   });
 });
@@ -192,7 +201,8 @@ export const undoFixed = Effect.fn("undoFixed")(function* (input: Mine & { messa
     const [m] = p ? await tx.select().from(message).where(and(eq(message.id, messageId), eq(message.projectId, projectId))) : [];
     if (!p || !m?.fixedAt || m.fixedBy !== by.id) return refused(`${messageId} isn't ${by.id}'s to take back`);
     if (now.getTime() - m.fixedAt.getTime() >= UNDO_MS) return refused("they can see it now");
-    await tx.update(message).set({ fixedAt: null, fixedBy: null }).where(eq(message.id, messageId));
+    if (p.sharedAt && !(await stopJob(tx, fixedKey(messageId)))) return refused("its email has gone");
+    await tx.update(message).set({ fixedAt: null, fixedBy: null, fixNote: "" }).where(eq(message.id, messageId));
     if (p.ball === "client" && p.waitingSince?.getTime() === m.fixedAt.getTime()) await tx.update(project).set(moveTo("us", now)).where(eq(project.id, projectId));
     await tx.delete(activity).where(and(eq(activity.projectId, projectId), eq(activity.at, m.fixedAt), eq(activity.initials, by.initials)));
     await log(tx, { projectId, by, action: "undo fixed", after: { messageId }, at: now });
@@ -223,23 +233,49 @@ export const react = Effect.fn("react")(function* (input: { projectId: string; l
 
 /* ---- The client writes ---- */
 
-/** The client writes to us about a part of the proposal, a phase, a change, or nothing in particular, at any step while it is shared. */
-export const sayToCrew = Effect.fn("sayToCrew")(function* (input: { projectId: string; email: string; about: string | null; body: string; files?: readonly string[]; broken?: boolean; now?: Date }) {
-  const { projectId, email, about, files = [], broken = false, now = new Date() } = input;
+/** They tried what we mended, and it works. Nothing waits on it, so it moves nothing else. */
+export const sayWorks = Effect.fn("sayWorks")(function* (input: { projectId: string; email: string; messageId: number; now?: Date }) {
+  const { projectId, email, messageId, now = new Date() } = input;
+  return yield* transact(async (tx): Promise<Outcome<object>> => {
+    const p = await lockProject(tx, projectId);
+    const person = p?.sharedAt ? await personOn(tx, projectId, email) : null;
+    const [m] = person ? await tx.select().from(message).where(and(eq(message.id, messageId), eq(message.projectId, projectId))) : [];
+    if (!p || !person || !m?.fixedAt) return refused(`${messageId} isn't something we mended on ${projectId}`);
+    if (m.checkedAt) return { kind: "done" };
+    await tx.update(message).set({ checkedAt: now }).where(eq(message.id, messageId));
+    const what = firstLine(m.body, 120);
+    await tx.insert(activity).values({ projectId, initials: initials(person.name), text: `${firstName(person.name)} says ${what ? `“${what}”` : "what we fixed"} works now`, at: now });
+    return { kind: "done" };
+  });
+});
+
+/**
+ * The client writes to us about a part of the proposal, a phase, a change, or nothing in particular, at any step while it is
+ * shared, and after it is closed when it is one we look after (./care.ts). What they say is broken is emailed to us at once.
+ * `again` is what we said was mended and isn't: that one is closed, and this is the one that is open.
+ */
+export const sayToCrew = Effect.fn("sayToCrew")(function* (input: { projectId: string; email: string; about: string | null; body: string; files?: readonly string[]; broken?: boolean; blocking?: boolean; again?: number; now?: Date }) {
+  const { projectId, email, about, files = [], again, now = new Date() } = input;
+  const broken = input.broken === true || again !== undefined;
+  const blocking = broken && input.blocking === true;
   const body = input.body.trim();
   return yield* transact(async (tx): Promise<Outcome<object>> => {
     if ((!body && !files.length) || body.length > MAX_MESSAGE) return refused(`a message is 1 to ${MAX_MESSAGE} characters`);
     const p = await lockProject(tx, projectId);
     const person = p?.sharedAt ? await personOn(tx, projectId, email) : null;
     if (!p || !person) return refused(`${projectId} isn't shared with them`);
-    const why = (stopped(p) && !(await isSilent(tx, p)) ? stopped(p) : null) ?? (await cantSend(tx, projectId, files, { clientName: person.name }));
+    const why = (stopped(p) && !(await isSilent(tx, p)) && !(await inCare(tx, p)) ? stopped(p) : null) ?? (await cantSend(tx, projectId, files, { clientName: person.name }));
     if (why) return refused(why);
     // what is asked about the proposal is kept as a question about it, so the crew's answer links back to it
     const onContract = about === CONTRACT || about?.startsWith(ABOUT_CONTRACT);
     const [sent] = onContract ? await tx.select({ id: proposalVersion.id }).from(proposalVersion).where(eq(proposalVersion.projectId, projectId)).limit(1) : [];
     const name = firstName(person.name);
-    const m = sent ? { kind: "question" as const, anchor: about === CONTRACT ? null : (about ?? "").slice(ABOUT_CONTRACT.length), text: `${name} asked about the proposal` } : { anchor: about, text: broken ? `${name} says something is broken` : `${name} wrote about ${about ?? "the project"}` };
-    await wrote(tx, p, person.name, { ...m, body, files, broken }, now);
+    const [was] = again === undefined ? [] : await tx.select().from(message).where(and(eq(message.id, again), eq(message.projectId, projectId)));
+    if (again !== undefined && !was?.fixedAt) return refused(`${again} isn't something we mended on ${projectId}`);
+    if (was) await tx.update(message).set({ checkedAt: now }).where(eq(message.id, was.id));
+    const m = was ? { anchor: firstLine(was.body, 80) || about, text: `${name} says it is still broken` } : sent ? { kind: "question" as const, anchor: about === CONTRACT ? null : (about ?? "").slice(ABOUT_CONTRACT.length), text: `${name} asked about the proposal` } : { anchor: about, text: broken ? `${name} says something is broken` : `${name} wrote about ${about ?? "the project"}` };
+    const id = await wrote(tx, p, person.name, { ...m, body, files, broken, blocking }, now);
+    if (broken) await enqueue(tx, { kind: "broken", key: brokenKey(id), payload: { messageId: id, projectId, email: person.email }, runAfter: now });
     return { kind: "done" };
   });
 });

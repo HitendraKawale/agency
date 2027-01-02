@@ -11,7 +11,7 @@ import { useProject } from "@/components/platform/projects/project-provider";
 import { PhaseMoves, StrandActs, strandHref, tryLine } from "@/components/platform/projects/strand";
 import { CONTRACT, daysWord, liveWith, type Change, type Strand, type Turn } from "@/lib/platform/desk";
 import { daysBetween, firstName, formatRupees, shortDate } from "@/lib/platform/format";
-import type { Task } from "@/lib/platform/project";
+import type { Problem, Task } from "@/lib/platform/project";
 import { owed } from "@/lib/invoices/status";
 import { total } from "@/lib/proposals/content";
 import type { ProposalRecord } from "@/lib/proposals/load";
@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { Pay } from "./pay";
 
 export function YourTurn() {
-  const { turns, open, lead } = useProject();
+  const { turns } = useProject();
   const [at, setAt] = useState(0);
   const [way, setWay] = useState(1);
   const still = useReducedMotion();
@@ -72,7 +72,6 @@ export function YourTurn() {
           {turn ? <One turn={turn} /> : <Nothing />}
         </motion.div>
       </AnimatePresence>
-      {turn && open.length > 0 && <p className="mt-4 truncate text-[13px] text-faint">{`${lead?.name ?? "We"} ${lead ? "has" : "have"} ${open.length === 1 ? `your question${open[0]!.about ? ` about ${open[0]!.about}` : ""}` : `${open.length} things you asked`}.`}</p>}
     </section>
   );
 }
@@ -83,6 +82,8 @@ function One({ turn }: { turn: Turn }) {
       return <Priced change={turn.change} />;
     case "try":
       return <ToTry strand={turn.strand} />;
+    case "check":
+      return <ToCheck problem={turn.problem} />;
     case "pay":
       return <Owed turn={turn} />;
     case "need":
@@ -154,6 +155,24 @@ function ToTry({ strand: s }: { strand: Strand }) {
       <Acts>
         <StrandActs strand={s} />
         <ButtonLink size="md" href={strandHref(href("activity"), s.id)}>See how it got here</ButtonLink>
+      </Acts>
+    </>
+  );
+}
+
+/** What they said was broken and we say is mended: their word is the one that closes it. */
+function ToCheck({ problem: p }: { problem: Problem }) {
+  const { act, write, person, lead, address } = useProject();
+  const who = p.who ? person(p.who).name : (lead?.name ?? "We");
+  return (
+    <>
+      <Title>It&apos;s fixed. Does it work for you?</Title>
+      <p className="mt-3 line-clamp-2 max-w-[52ch] text-[14px] leading-5 text-faint">{p.title}</p>
+      <Say>{p.note ?? `${firstName(who)} fixed it. Have a look when you can.`}</Say>
+      <Acts>
+        <Button size="md" tone="primary" onClick={() => void act({ kind: "works", problem: p.id }, "Good. Thank you for checking.")}>It works</Button>
+        <Button size="md" onClick={() => write({ title: "What's still wrong?", about: null, broken: true, again: p.id, placeholder: "What did you do, and what happened? A screenshot helps." })}>Still broken</Button>
+        {address?.startsWith("http") && <ButtonLink size="md" href={address} target="_blank" rel="noreferrer">Open the site</ButtonLink>}
       </Acts>
     </>
   );
@@ -258,18 +277,7 @@ function Nothing() {
   return (
     <>
       <Title>{open.length ? `${name} ${lead ? "has" : "have"} what you asked.` : record?.signed && !overview.phases.length ? "Signed. We start next." : facts.stopped ? "Nothing to do here." : "We're on it."}</Title>
-      {open.length > 0 ? (
-        <ul className="mt-4 grid gap-2 text-[14px] leading-5 text-ink-2">
-          {open.map((d) => (
-            <li key={d.id} className="line-clamp-2">
-              {d.about && <span className="block text-faint">{d.about}</span>}
-              {d.text || "What you sent"}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <Say>{`When something needs you it shows here, and ${lead ? firstName(lead.name) : "we"} will email you.`}</Say>
-      )}
+      <Say>{`When something needs you it shows here, and ${lead ? firstName(lead.name) : "we"} will email you.`}</Say>
       <Acts>
         {writes && <Button size="md" onClick={() => write({ title: `Write to ${lead?.name ?? "us"}`, placeholder: "Tell us something, or ask" })}>{`Write to ${lead?.name ?? "us"}`}</Button>}
         <ButtonLink size="md" href={href("activity")}>See what we did</ButtonLink>

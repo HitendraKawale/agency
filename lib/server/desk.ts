@@ -101,7 +101,7 @@ export async function clientDesk(id: string): Promise<ClientShellProps | null> {
   return {
     row: theirRow({ id, clientId: "", name: p.name, step: p.step, ball: p.ball, favicon: p.icon, contact: { name: p.contactName }, ...(p.proposal && { proposal: { label: "", validUntilIso: p.proposal.untilIso } }) }),
     // one we paused because they went quiet can still be answered, and that opens it again
-    facts: { ...desk.facts, stopped: !takesAnswers(p) },
+    facts: { ...desk.facts, stopped: !takesAnswers(p), cared: p.cared },
     overview: { ...plain, headline: p.work?.title || p.proposal?.latest.content.title || p.name, shortName: p.clientName, scope: emptyScope(), phases: p.work ? timeline(p.work, null) : [], money: money ?? undefined },
     record: theirRecord(p.proposal),
     todayIso: p.todayIso,

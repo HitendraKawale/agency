@@ -13,7 +13,7 @@ import type { Task } from "@/lib/platform/project";
 import { acceptProposal } from "@/lib/proposals/write";
 import { approvePhase, askApproval, sendBack, sendNeed, undoWork } from "@/lib/work/write";
 import { strandIs, taskKey } from "./desk-load";
-import { dropTask, markFixed, moveTask, planTask, react, sayToCrew, setSiteUrl, setTeam, undoFixed, type StoredTask } from "./desk-write";
+import { dropTask, markFixed, moveTask, planTask, react, sayToCrew, sayWorks, setSiteUrl, setTeam, undoFixed, type StoredTask } from "./desk-write";
 import type { Editor } from "./edit";
 import { EditRefused } from "./edit";
 
@@ -25,13 +25,14 @@ const Words = Schema.String.check(Schema.isMaxLength(6000));
 // only which file it is: the rest of it is stored
 const Pieces = Schema.Array(Schema.Struct({ id: Id }));
 const PressedAct = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("say"), text: Words, about: Schema.NullOr(Id), pieces: Pieces, broken: Schema.optional(Schema.Boolean), to: Schema.optional(Id), back: Schema.optional(Id) }),
+  Schema.Struct({ kind: Schema.Literal("say"), text: Words, about: Schema.NullOr(Id), pieces: Pieces, broken: Schema.optional(Schema.Boolean), blocking: Schema.optional(Schema.Boolean), again: Schema.optional(Id), to: Schema.optional(Id), back: Schema.optional(Id) }),
   Schema.Struct({ kind: Schema.Literal("answer"), change: Id, yes: Schema.Boolean }),
   Schema.Struct({ kind: Schema.Literals(["ready", "right"]), strand: Id }),
   Schema.Struct({ kind: Schema.Literal("need"), task: Id, pieces: Pieces }),
   Schema.Struct({ kind: Schema.Literal("paid"), invoice: Schema.Number, reference: Words }),
   Schema.Struct({ kind: Schema.Literal("unpaid"), invoice: Schema.Number }),
-  Schema.Struct({ kind: Schema.Literal("fixed"), problem: Id }),
+  Schema.Struct({ kind: Schema.Literal("fixed"), problem: Id, note: Schema.optional(Words) }),
+  Schema.Struct({ kind: Schema.Literal("works"), problem: Id }),
   Schema.Struct({ kind: Schema.Literal("sign"), version: Schema.Number, name: Id, company: Id, path: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("react"), commit: Id, emoji: Id, on: Schema.Boolean }),
   Schema.Struct({ kind: Schema.Literal("move"), task: Id, days: Schema.Number }),
@@ -107,7 +108,7 @@ export const pressCrew = Effect.fn("pressCrew")(function* ({ projectId, act, see
     case "fixed": {
       const id = messageId(act.problem);
       if (id === null) return yield* no(`${act.problem} isn't a message`);
-      yield* markFixed({ ...mine, messageId: id });
+      yield* markFixed({ ...mine, messageId: id, note: act.note ?? "" });
       return { undo: { kind: "fixed", messageId: id } } satisfies Pressed;
     }
     case "react": {
@@ -166,10 +167,17 @@ export const pressClient = Effect.fn("pressClient")(function* ({ projectId, act,
   switch (act.kind) {
     case "say": {
       const files = ids(act.pieces);
-      if (act.back === undefined) return yield* sayToCrew({ ...theirs, about: act.about, body: act.text, files, broken: act.broken ?? false });
+      const again = act.again === undefined ? undefined : messageId(act.again);
+      if (again === null) return yield* no(`${act.again} isn't a message`);
+      if (act.back === undefined) return yield* sayToCrew({ ...theirs, about: act.about, body: act.text, files, broken: act.broken ?? false, blocking: act.blocking ?? false, ...(again !== undefined && { again }) });
       const strand = strandIs(act.back);
       if (!strand) return yield* no(`${act.back} isn't a change or a phase`);
       return yield* strand.kind === "phase" ? sendBack({ ...theirs, phaseId: strand.id, body: act.text, files }) : sendBackChange({ ...theirs, id: strand.id, body: act.text, files });
+    }
+    case "works": {
+      const id = messageId(act.problem);
+      if (id === null) return yield* no(`${act.problem} isn't a message`);
+      return yield* sayWorks({ ...theirs, messageId: id });
     }
     case "answer":
       return yield* answerChange({ ...theirs, id: Number(act.change), accept: act.yes, toIso: seen.endsIso ?? null });
