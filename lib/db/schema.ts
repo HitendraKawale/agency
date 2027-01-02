@@ -232,6 +232,11 @@ export const request = pgTable(
     spamAt: at("spam_at"),
     /** when the client named the project it became, from the link a returning client is emailed (lib/requests/choose.ts); the link works once */
     chosenAt: at("chosen_at"),
+    /** the day we told them they would hear from us, `YYYY-MM-DD` in India (lib/requests/promise.ts); null when we told them nothing (older ones, imports) */
+    answerBy: date({ mode: "string" }),
+    /** who in the crew opened it in the Inbox first, and when: the request's own page says so (lib/requests/follow.ts) */
+    openedAt: at("opened_at"),
+    openedBy: text().references(() => crew.id),
     projectId: text()
       .notNull()
       .references(() => project.id),
