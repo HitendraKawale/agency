@@ -51,7 +51,8 @@ function Shell({ more, iconDomain, children }: { more: More; iconDomain: string 
   const { name, initials } = person(me);
   const section = sectionAt(usePathname());
   const user = { name: firstName(name), initials };
-  const waiting = turns.length || undefined;
+  // Home lists them, so the count is only for the other pages
+  const waiting = (section !== "overview" && turns.length) || undefined;
   return (
     <MotionConfig reducedMotion="user" transition={{ duration: 0.45, ease: EXPO }}>
       <div className="flex h-dvh max-md:[--bar:72px]">
@@ -77,7 +78,8 @@ function Shell({ more, iconDomain, children }: { more: More; iconDomain: string 
                 <span className="truncate">{row.name}</span>
               </span>
               <span className="pf-grow" />
-              {writes && <Button size="md" onClick={() => write({ title: `Write to ${lead?.name ?? "us"}`, placeholder: "Tell us something, or ask" })}>{`Write to ${lead?.name ?? "us"}`}</Button>}
+              {/* these two have the box itself on the page */}
+              {writes && section !== "activity" && section !== "files" && <Button size="md" onClick={() => write({ title: `Write to ${lead?.name ?? "us"}`, placeholder: "Tell us something, or ask" })}>{`Write to ${lead?.name ?? "us"}`}</Button>}
             </header>
             {children}
           </section>

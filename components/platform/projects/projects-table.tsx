@@ -25,9 +25,10 @@ import { LinkTabs } from "@/components/platform/view-tabs";
 import { Toggle } from "@/components/platform/toggle";
 import { dropOn, type Drop } from "@/lib/platform/board";
 import { agoLabel, daysBetween, dueLabel, firstName, formatRupees, shortDate } from "@/lib/platform/format";
-import { inView, isOpen, orderRows, rowGlyph, rowLine, stepGlyph, stepLabel, steps, stepWord, urgencies, urgencyLabel, views, type Crew, type RowPhase, type Urgency, type PipelineData, type PipelineRow, type ViewId } from "@/lib/platform/pipeline";
+import { inView, isOpen, orderRows, rowGlyph, rowLine, stepGlyph, stepLabel, steps, stepWord, urgencies, urgencyLabel, views, type Crew, type RowPhase, type PipelineData, type PipelineRow, type ViewId } from "@/lib/platform/pipeline";
 import { sectionHref } from "@/lib/platform/project";
 import { cn } from "@/lib/utils";
+import { Level } from "./level";
 import { usePick } from "./project-shell";
 
 const columns = "grid-cols-[minmax(0,1fr)_92px_52px_32px_72px_64px_80px_128px_116px] max-xl:grid-cols-[minmax(0,1fr)_92px_52px_32px_72px_128px_116px] max-lg:grid-cols-[minmax(0,1fr)_92px_32px_116px] max-md:grid-cols-[minmax(0,1fr)_max-content]";
@@ -124,24 +125,6 @@ const Side = ({ ball }: { ball: "us" | "client" }) => (
   </svg>
 );
 
-/** Linear's bars: three for High, one for Low, a filled square for Urgent. Normal says nothing until its row is pointed at. */
-function Level({ of, quiet = false }: { of: Urgency; quiet?: boolean }) {
-  if (of === "urgent")
-    return (
-      <svg viewBox="0 0 16 16" className="size-4" aria-hidden><rect x="1" y="1" width="14" height="14" rx="3.5" className="fill-state-bad" /><path d="M8 4.2v4.6M8 11.4v.2" className="stroke-white" strokeWidth="1.8" strokeLinecap="round" /></svg>
-    );
-  if (of === "normal")
-    return (
-      <svg viewBox="0 0 16 16" className={cn("size-4 stroke-ink-4 transition-opacity duration-150", quiet && "opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100")} aria-hidden><path d="M2.5 8h2M7 8h2M11.5 8h2" strokeWidth="1.6" strokeLinecap="round" /></svg>
-    );
-  const on = of === "high" ? 3 : 1;
-  return (
-    <svg viewBox="0 0 16 16" className="size-4 fill-ink-2" aria-hidden>
-      {[0, 1, 2].map((i) => <rect key={i} x={1.5 + i * 5} y={9 - i * 3.5} width="3" height={5.5 + i * 3.5} rx="1" opacity={i < on ? 1 : 0.35} />)}
-    </svg>
-  );
-}
-
 /** A phase's diamond: hollow ahead, outlined now, filled once the client approved it, yellow while they have it to approve. */
 const Diamond = ({ phase: p }: { phase: RowPhase }) => (
   <svg viewBox="0 0 16 16" className="size-3.5 shrink-0" aria-hidden>
@@ -184,8 +167,6 @@ export function ProjectsTable({ data, deleted, view }: { data: PipelineData; /**
   const words = find.trim().toLowerCase();
   const shown = all.filter((r) => (closed || words || r.step !== "closed") && (view === "all" || (isOpen(r.step) && inView(r, view))) && (!words || [r.name, r.contact.name, rowLine(r)].some((t) => t.toLowerCase().includes(words))));
   const sorted = order === "name" ? shown.toSorted((a, b) => a.name.localeCompare(b.name)) : order === "urgency" ? shown.toSorted((a, b) => rank(a) - rank(b) || a.dueIso.localeCompare(b.dueIso)) : orderRows(shown, order);
-  // nowhere to keep it on real projects yet, so it is only offered on the sample ones
-  const urgent = !live;
   const leadOf = (r: PipelineRow): Crew | undefined => crew.find((c) => c.id === r.ownerId);
   const sets: { key: string; label: string; lead: ReactNode; rows: PipelineRow[] }[] = (
     group === "step" ? steps.map((s) => ({ key: s as string, label: stepLabel[s], lead: <StatusGlyph state={stepGlyph[s]} /> as ReactNode, rows: sorted.filter((r) => r.step === s) }))
@@ -203,7 +184,7 @@ export function ProjectsTable({ data, deleted, view }: { data: PipelineData; /**
   const leadsOf = (r: PipelineRow): Option[] => [...crew.map((c) => ({ id: c.id, lead: <Avatar initials={c.initials} /> as ReactNode, label: c.name, on: r.ownerId === c.id, pick: mayEdit ? () => edit(r, { kind: "owner", ownerId: c.id }) : null })), { id: "nobody", lead: <Nobody />, label: "No lead", on: r.ownerId === null, pick: mayEdit ? () => edit(r, { kind: "owner", ownerId: null }) : null }];
   const movesOf = (r: PipelineRow): Option[] => (["us", "client"] as const).map((b) => ({ id: b, lead: <Side ball={b} />, label: b === "us" ? "Us" : firstName(r.contact.name), on: r.ball === b, pick: mayEdit && isOpen(r.step) ? () => edit(r, { kind: "ball", ball: b }) : null }));
 
-  const urgencyOf = (r: PipelineRow): Option[] => urgencies.map((u) => ({ id: u, lead: <Level of={u} />, label: urgencyLabel[u], on: (r.urgency ?? "normal") === u, pick: mayEdit ? () => { setPicked((m) => new Map(m).set(r.id, { ...r, urgency: u })); toast(`${urgencyLabel[u]} now`, { about: r.name, undo: () => setPicked((m) => new Map(m).set(r.id, r)) }); } : null }));
+  const urgencyOf = (r: PipelineRow): Option[] => urgencies.map((u) => ({ id: u, lead: <Level of={u} />, label: urgencyLabel[u], on: (r.urgency ?? "normal") === u, pick: mayEdit ? () => edit(r, { kind: "urgency", urgency: u }) : null }));
 
   const go = (to: number) => {
     // the cursor is where the keys act, so a link that was pressed or right-clicked before gives the focus up
@@ -220,7 +201,7 @@ export function ProjectsTable({ data, deleted, view }: { data: PipelineData; /**
   useKey("s", press("status"), [here], menu === null);
   useKey("a", press("lead"), [here], menu === null);
   useKey("b", press("move"), [here], menu === null);
-  useKey("u", press("urgency"), [here], menu === null && urgent);
+  useKey("u", press("urgency"), [here], menu === null);
   useKey("enter", (e) => { if (here && !(e.target as HTMLElement).closest("button")) { e.preventDefault(); router.push(sectionHref(here.id, "overview")); } }, [here], menu === null);
   const menuOn = (id: string, what: string) => ({ open: menu === `${id} ${what}`, onOpen: (o: boolean) => setMenu(o ? `${id} ${what}` : null) });
   const changed = group !== "none" || order !== "activity" || closed;
@@ -260,7 +241,7 @@ export function ProjectsTable({ data, deleted, view }: { data: PipelineData; /**
             )}
           </span>
           <span className={cn("flex", wide)}>
-            {urgent && isOpen(r.step) && <Cell name="Urgency" keys="U" say={level === "normal" ? "Set urgency" : urgencyLabel[level]} options={urgencyOf(r)} {...menuOn(r.id, "urgency")}><Level of={level} quiet /></Cell>}
+            {isOpen(r.step) && <Cell name="Urgency" keys="U" say={level === "normal" ? "Set urgency" : urgencyLabel[level]} options={urgencyOf(r)} {...menuOn(r.id, "urgency")}><Level of={level} quiet /></Cell>}
           </span>
           <span className={cn("flex", pad)}>
             <Cell name="Lead" keys="A" card={Boolean(lead)} say={lead ? <><p className="flex items-center gap-2 font-medium text-ink"><Avatar initials={lead.initials} />{lead.name}</p><p className="mt-1.5">Leads {theirs.length === 1 ? "this one" : `${theirs.length} projects`}</p><p className="line-clamp-2 text-faint">{theirs.map((x) => x.name).join(", ")}</p></> : "Give it a lead"} options={leadsOf(r)} {...menuOn(r.id, "lead")}>
@@ -292,7 +273,7 @@ export function ProjectsTable({ data, deleted, view }: { data: PipelineData; /**
           <ContextMenu.Positioner {...pfPortal}>
             <ContextMenu.Popup className="pf-pop pop pop-menu w-[220px]">
               <Sub glyph={<StatusGlyph state={rowGlyph(r)} />} label="Status" keys="S" options={statusOf(r)} />
-              {urgent && isOpen(r.step) && <Sub glyph={<Level of={level} />} label="Urgency" keys="U" options={urgencyOf(r)} />}
+              {isOpen(r.step) && <Sub glyph={<Level of={level} />} label="Urgency" keys="U" options={urgencyOf(r)} />}
               <Sub glyph={lead ? <Avatar initials={lead.initials} /> : <Nobody />} label="Lead" keys="A" options={leadsOf(r)} />
               {isOpen(r.step) && <Sub glyph={<Side ball={r.ball} />} label="Whose move" keys="B" options={movesOf(r)} />}
               <div className="h-2" />
@@ -341,8 +322,8 @@ export function ProjectsTable({ data, deleted, view }: { data: PipelineData; /**
           <Popover.Portal>
             <Popover.Positioner side="bottom" align="end" sideOffset={6} {...pfPortal}>
               <Popover.Popup className="pf-pop pop w-[280px] rounded-[10px] p-3 text-[13px] text-ink-2">
-                <div className="flex h-8 items-center justify-between">Group by<Choice value={group} label={groups.find((g) => g.value === group)!.label} name="Group by" closeOnPick options={urgent ? groups : groups.filter((g) => g.value !== "urgency")} onChange={(v) => setGroup(v as Group)} /></div>
-                <div className="flex h-8 items-center justify-between">Order by<Choice value={order} label={orders.find((o) => o.value === order)!.label} name="Order by" closeOnPick options={urgent ? orders : orders.filter((o) => o.value !== "urgency")} onChange={(v) => setOrder(v as Order)} /></div>
+                <div className="flex h-8 items-center justify-between">Group by<Choice value={group} label={groups.find((g) => g.value === group)!.label} name="Group by" closeOnPick options={groups} onChange={(v) => setGroup(v as Group)} /></div>
+                <div className="flex h-8 items-center justify-between">Order by<Choice value={order} label={orders.find((o) => o.value === order)!.label} name="Order by" closeOnPick options={orders} onChange={(v) => setOrder(v as Order)} /></div>
                 <div className="flex h-8 items-center justify-between">Closed projects<Toggle label="Closed projects" on={closed} onChange={setClosed} /></div>
                 {changed && <button type="button" onClick={() => { setGroup("none"); setOrder("activity"); setClosed(false); }} className="mt-1 h-7 text-faint hover:text-ink">Reset</button>}
               </Popover.Popup>
@@ -353,7 +334,7 @@ export function ProjectsTable({ data, deleted, view }: { data: PipelineData; /**
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pb-20">
         <div className={cn("sticky top-0 z-[2] grid h-9 items-center gap-x-4 bg-surface px-3 text-[12px] text-ink-dim", columns)}>
-          <span className="pl-[26px]">Name</span><span className={pad}>Waiting on</span><span className={cn("whitespace-nowrap", wide)}>{urgent && "Urgency"}</span><span className={pad}>Lead</span><span className={wide}>Next date</span><span className={widest}>Launch</span><span className={cn("text-right", widest)}>Value</span><span className={wide}>Health</span><span className="max-md:hidden">Status</span>
+          <span className="pl-[26px]">Name</span><span className={pad}>Waiting on</span><span className={cn("whitespace-nowrap", wide)}>Urgency</span><span className={pad}>Lead</span><span className={wide}>Next date</span><span className={widest}>Launch</span><span className={cn("text-right", widest)}>Value</span><span className={wide}>Health</span><span className="max-md:hidden">Status</span>
         </div>
         <div ref={list} className="relative isolate [&>.pf-cursor]:inset-x-0! [&>.pf-cursor]:rounded-lg!">
           <Cursor at={here ? `[data-row-id="${here.id}"]` : null} shape={shape} />

@@ -24,7 +24,7 @@ export function Money() {
   return (
     <Body className="grid gap-2.5">
       <div className="grid gap-2.5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <Panel title="Paid so far" note={`of ${formatRupees(sum.totalPaise)}${money.tax.word === "No GST" ? "" : `, with ${money.tax.word}`}`} className="lg:p-6">
+        <Panel title="Price" note={money.tax.word === "No GST" ? undefined : `with ${money.tax.word}`} className="lg:p-6">
           <BudgetDonut paidPaise={sum.paidPaise} leftPaise={sum.totalPaise - sum.paidPaise} falls />
         </Panel>
         <Panel title="What remains" className="lg:p-6">

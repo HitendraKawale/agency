@@ -147,7 +147,8 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
     ],
   };
 
-  const note = side === "client" && lead ? `${lead.name} answers` : `Goes to ${to}`;
+  // a title that names them has said who gets it
+  const note = ask && !ask.title.includes(to) ? `Goes to ${to}` : undefined;
   /** when a client hears back about something broken, said the day it is sent */
   const hear = (blocking: boolean) => `You'll hear by ${eveningOf(hearBy(new Date(), blocking))}.`;
   const write = (a: Ask) => (looking ? onlyThem() : setAsk({ ...a, from: document.activeElement }));

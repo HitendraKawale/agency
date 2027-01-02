@@ -330,15 +330,16 @@ export function Ahead() {
 
 /** How much of the price is in. It moves as payments are recorded. */
 export function Paid({ className }: { className?: string }) {
-  const { href, money } = useProject();
+  const { side, href, money } = useProject();
   if (!money) return null;
   const { sum } = money;
   return (
-    <Panel title="Money" href={href("money")} note={`${formatRupees(sum.totalPaise)} in all`} className={cn(wide, "lg:row-span-2", className)}>
+    <Panel title="Money" href={href("money")} className={cn(wide, "lg:row-span-2", className)}>
       <div className="my-auto">
         <BudgetDonut paidPaise={sum.paidPaise} leftPaise={sum.totalPaise - sum.paidPaise} />
       </div>
-      {sum.overduePaise > 0 && (
+      {/* it is on the client's own list, with how to pay it */}
+      {side === "crew" && sum.overduePaise > 0 && (
         <p className="flex items-center gap-2.5 text-[13px] text-faint">
           <StatusGlyph state="overdue" />
           {formatRupees(sum.overduePaise)} is {sum.overdueDays} {sum.overdueDays === 1 ? "day" : "days"} late

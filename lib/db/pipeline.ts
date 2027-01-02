@@ -106,6 +106,7 @@ export const loadPipeline = Effect.fn("loadPipeline")(function* (todayIso: strin
         handedIso: handed.get(p.id),
         proposal: proposalOf(facts.get(p.id)),
         ball: p.ball,
+        urgency: p.urgency,
         source: { label: p.sourceLabel, referrer: p.referrer ?? undefined },
         valuePaise: p.valuePaise,
         // someone who left the crew has nothing

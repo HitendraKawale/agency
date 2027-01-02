@@ -107,7 +107,7 @@ export function Write({ keep, about: given = null, abouts = [], placeholder, sen
             <span className="text-ink-1">Can people still use the site?</span>
             <span className="flex gap-1.5">
               {([false, true] as const).map((b) => (
-                <button key={String(b)} type="button" role="radio" aria-checked={blocking === b} onClick={() => setBlocking(b)} className={cn("h-8 min-w-14 rounded-lg px-3 font-medium transition-colors duration-150 hover:duration-0 max-md:h-10", blocking === b ? "bg-ink text-noir" : "bg-raised-hover text-ink-1 hover:text-ink")}>
+                <button key={String(b)} type="button" role="radio" aria-checked={blocking === b} onClick={() => setBlocking(b)} className={cn("h-8 min-w-14 rounded-lg px-3 font-medium transition-colors duration-150 hover:duration-0 max-md:h-10", blocking === b ? "bg-ink text-noir" : "bg-float-hi text-ink-1 hover:text-ink")}>
                   {b ? "No" : "Yes"}
                 </button>
               ))}

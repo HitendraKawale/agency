@@ -105,6 +105,6 @@ describe("deleting and erasing projects", () => {
 
   test("nothing new points at a project without erase.ts knowing", async () => {
     const found = (await db.execute(sql`select distinct conrelid::regclass::text as t from pg_constraint where contype = 'f' and confrelid = 'project'::regclass order by 1`)).rows.map((r) => (r as { t: string }).t);
-    assert.deepEqual(found.toSorted(), ["acceptance", "activity", "attachment", "audit", "change", "cost_line", "decision", "deliverable", "handover", "invoice", "message", "need_received", "note", "payment_claim", "phase_progress", "project_crew", "project_person", "proposal", "reaction", "referral_cut", "request", "task", "work_update"].toSorted());
+    assert.deepEqual(found.toSorted(), ["acceptance", "activity", "attachment", "audit", "change", "cost_line", "decision", "deliverable", "handover", "invoice", "message", "need_received", "note", "payment_claim", "phase_progress", "project_crew", "project_link", "project_person", "proposal", "reaction", "referral_cut", "request", "task", "work_update"].toSorted());
   });
 });

@@ -17,7 +17,7 @@ import { toast } from "@/components/platform/toast";
 import type { Drop } from "@/lib/platform/board";
 import { useRefresh } from "@/components/platform/use-refresh";
 import { firstName, shortDate } from "@/lib/platform/format";
-import { rowGlyph, stepLabel, type PipelineRow } from "@/lib/platform/pipeline";
+import { rowGlyph, stepLabel, urgencyLabel, type PipelineRow } from "@/lib/platform/pipeline";
 import { sectionHref } from "@/lib/platform/project";
 import { applyToRow } from "@/lib/projects/change";
 import { useEdits } from "@/components/platform/pipeline/use-edits";
@@ -37,7 +37,7 @@ export function usePick(todayIso: string, live: boolean, served: readonly Pipeli
     set(next);
     const back = () => set(row);
     const kind = drop.kind === "edit" ? drop.change.kind : null;
-    const said = kind === "delete" ? "Deleted" : kind === "restore" ? "Restored, still closed" : kind === "owner" ? "Lead changed" : kind === "ball" ? (next.ball === "us" ? "With us now" : "With the client now") : stepLabel[next.step];
+    const said = kind === "delete" ? "Deleted" : kind === "restore" ? "Restored, still closed" : kind === "owner" ? "Lead changed" : kind === "urgency" ? `${urgencyLabel[next.urgency ?? "normal"]} now` : kind === "ball" ? (next.ball === "us" ? "With us now" : "With the client now") : stepLabel[next.step];
     if (live && drop.kind === "edit") {
       void send({ row, change: drop.change }).then((r) => {
         if (!r.ok) {
@@ -45,7 +45,7 @@ export function usePick(todayIso: string, live: boolean, served: readonly Pipeli
           toast(r.message);
           return;
         }
-        const opposite = kind === "delete" ? ({ kind: "restore" } as const) : kind === "owner" ? ({ kind: "owner", ownerId: row.ownerId } as const) : kind === "ball" ? ({ kind: "ball", ball: row.ball } as const) : null;
+        const opposite = kind === "delete" ? ({ kind: "restore" } as const) : kind === "owner" ? ({ kind: "owner", ownerId: row.ownerId } as const) : kind === "ball" ? ({ kind: "ball", ball: row.ball } as const) : kind === "urgency" ? ({ kind: "urgency", urgency: row.urgency ?? "normal" } as const) : null;
         toast(said, { about: row.name, undo: opposite ? () => void (set(row), send({ row, change: opposite }).then((b) => !b.ok && toast(b.message))) : undefined });
       });
       return;

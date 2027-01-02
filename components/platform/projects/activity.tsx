@@ -69,7 +69,7 @@ export function Activity() {
       <div className="grid gap-x-10 xl:grid-cols-[minmax(0,1fr)_64px]">
         <div className="min-w-0">
           {strand && <StrandHead strand={strand} />}
-          {writes && <Write key={line ?? "all"} about={strand?.title} placeholder={strand ? `Write about ${strand.title}` : client ? "Tell us something, or ask" : `Write to ${to}`} abouts={strand ? [] : abouts} note={client && lead ? `${lead.name} answers` : undefined} onSend={(d) => void act({ kind: "say", ...d }, `Sent to ${to}`)} />}
+          {writes && <Write key={line ?? "all"} about={strand?.title} placeholder={strand ? `Write about ${strand.title}` : client ? "Tell us something, or ask" : `Write to ${to}`} abouts={strand ? [] : abouts} onSend={(d) => void act({ kind: "say", ...d }, `Sent to ${to}`)} />}
           <SwitchTabs label="Whose" className={cn("mb-6 flex gap-1.5", writes && "mt-6")} active={side} onChange={setSide} tabs={[{ id: "all", label: "Everyone" }, { id: "them", label: alone ? "You" : overview.shortName }, { id: "us", label: client ? "Blank" : "Us" }]} />
           {history.length === 0 && <None>Nothing has happened yet.</None>}
           <div ref={box} className="relative" style={{ "--pad": `${pad}px` } as React.CSSProperties}>
