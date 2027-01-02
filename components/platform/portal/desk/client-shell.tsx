@@ -20,7 +20,7 @@ import { Toaster } from "@/components/platform/toast";
 import { TooltipGroup } from "@/components/platform/tooltip";
 import { EXPO } from "@/lib/motion/gsap";
 import { firstName } from "@/lib/platform/format";
-import { sections, type SectionId } from "@/lib/platform/project";
+import { sectionLabel, sections, type SectionId } from "@/lib/platform/project";
 import { cn } from "@/lib/utils";
 
 /** `more` is the pages of a stored project that aren't sections of it, and `iconDomain` where they can fetch its icon from. */
@@ -44,7 +44,7 @@ export function ClientShell({ children, more = [], iconDomain = null, ...given }
 
 /** What the phone's bar has room for, in this order; the rest is in More. Before there is work, the contract is what there is. */
 const barOf = (only: readonly SectionId[]) => {
-  const main = (["overview", "activity", "calendar", "money"] as const).filter((s) => only.includes(s));
+  const main = (["overview", "calendar", "activity", "money"] as const).filter((s) => only.includes(s));
   return main.length < 4 && only.includes("contract") ? sections.map((s) => s.id).filter((s) => s === "contract" || main.some((m) => m === s)) : [...main];
 };
 
@@ -118,7 +118,7 @@ function Bar({ only, section, waiting, user, more: pages }: { only: readonly Sec
             <Link key={id} href={href(id)} aria-current={id === section ? "page" : undefined} className={item(id === section)}>
               {id === section && fill}
               <Glyph d={paths[id]} size={18} />
-              {id === "overview" ? "Home" : sections.find((s) => s.id === id)!.label}
+              {sectionLabel(id, "client")}
               {id === "overview" && waiting && (
                 <span className="absolute left-1/2 top-1 ml-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-ink px-1 text-[10px] font-semibold tabular-nums text-noir" aria-label={`${waiting} waiting on you`}>
                   {waiting}
@@ -129,7 +129,7 @@ function Bar({ only, section, waiting, user, more: pages }: { only: readonly Sec
           <button ref={more} type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)} className={item(!onBar.includes(section))}>
             {!onBar.includes(section) && fill}
             <Glyph d={glyphs.more} size={18} />
-            {onBar.includes(section) ? "More" : sections.find((s) => s.id === section)!.label}
+            {onBar.includes(section) ? "More" : sectionLabel(section, "client")}
           </button>
         </LayoutGroup>
       </nav>

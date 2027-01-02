@@ -1,13 +1,10 @@
 "use client";
 
 import { LayoutGroup, MotionConfig, motion } from "motion/react";
-import { useSearchParams } from "next/navigation";
-import { useRef, useState, type PointerEvent } from "react";
+import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { useMay } from "@/components/platform/access";
 import { Button } from "@/components/platform/button";
 import { StatusGlyph } from "@/components/platform/status-glyph";
-import { useIsPhone, useKey } from "@/components/platform/use-key";
-import { SwitchTabs } from "@/components/platform/view-tabs";
 import { daysWord } from "@/lib/platform/desk";
 import { addDays, daysBetween, shortDate } from "@/lib/platform/format";
 import { barsOf, daysLate, goLive, moveTask, weeksBetween, type Bar, type Task } from "@/lib/platform/project";
@@ -32,7 +29,7 @@ type Held = { task: Task; by: number };
  * the ones they owe us. On a stored project the day was agreed with them, so our work doesn't move it: work that runs past it
  * is marked late, and the client's own days stay where the contract put them. Press a bar to change it.
  */
-export function PersonCalendar() {
+export function PersonCalendar({ view, tabs, over }: { view: "days" | "list"; /** the switch between the page's views */ tabs: ReactNode; /** what stands over the plan */ over: ReactNode }) {
   const { side, me, live: stored, agreed, agreedIso, tasks: all, late, given, team, person, yours, theirs, todayIso, act, overview, row, facts } = useProject();
   const mayPlan = useMay("projects") && side === "crew";
   const tasks = all.filter((t) => !t.undated);
@@ -44,14 +41,8 @@ export function PersonCalendar() {
   const [held, setHeld] = useState<Held | null>(null);
   const grid = useRef<HTMLDivElement>(null);
   const isDone = useDone();
-  // on a phone a bar has no room for its name, so the list is what opens there
-  const phone = useIsPhone();
-  const asked = useSearchParams().get("view");
-  const [picked, setView] = useState<"days" | "list" | null>(asked === "list" || asked === "days" ? asked : null);
-  const view = picked ?? (phone ? "list" : "days");
-  useKey("v", () => setView(view === "list" ? "days" : "list"), [view]);
   const early = ["request", "proposal", "revision"].includes(row.step);
-  if (!agreedIso && (early || !stored)) return <Body><None>The days show here once the contract is signed.</None></Body>;
+  if (!agreedIso && (early || !stored)) return <Body><div className="mb-6 flex min-h-8 items-center">{tabs}</div><None>The plan shows here once the contract is signed.</None></Body>;
 
   const seen = held ? tasks.map((t) => (t.id === held.task.id ? moveTask(t, held.by) : t)) : tasks;
   const liveWith = (ts: readonly Task[]) => (agreed || !agreedIso ? agreedIso : goLive(agreedIso, ts));
@@ -156,7 +147,12 @@ export function PersonCalendar() {
 
   return (
     <Body>
-      <div className="mb-4 flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Whose days">
+      <div className="mb-4 flex min-h-8 flex-wrap items-center justify-between gap-3">
+        {tabs}
+        {mayPlan && <Button hint="N" onClick={() => setForm({ isNew: true, task: { id: `new-${crypto.randomUUID()}`, who: who && !theirs(who) ? who : (team[0] ?? ""), title: "", startIso: todayIso, endIso: todayIso, kind: "work" } })}>Add work</Button>}
+      </div>
+      {over}
+      <div className="mb-4 flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Whose work">
         {people.length > 1 && (
           <button type="button" role="tab" aria-selected={!who} onClick={() => setWho("")} className={cn("h-8 rounded-md px-2.5 text-[13px] font-medium transition-colors duration-150 hover:duration-0", who ? "text-faint hover:text-ink-1" : "bg-raised text-ink")}>
             Everyone
@@ -169,13 +165,11 @@ export function PersonCalendar() {
           </button>
         ))}
         <span className="ml-auto text-[13px] tabular-nums text-faint" aria-live="polite">
-          {/* ours has the day at the top of every page, so here it is only said when dragging moves it */}
-          {live ? (side === "client" || live !== agreedIso) && "Goes live " : !facts.stopped && "No launch day yet"}
-          {live && (side === "client" || live !== agreedIso) && <span className={cn("font-medium", live === agreedIso ? "text-ink-1" : "text-state-attention")}>{shortDate(live)}</span>}
+          {/* the day is on the road and at the top of our pages, so here it is only said when dragging moves it */}
+          {live ? live !== agreedIso && "Goes live " : !facts.stopped && "No launch day yet"}
+          {live && live !== agreedIso && <span className={cn("font-medium", "text-state-attention")}>{shortDate(live)}</span>}
           {live && agreedIso && live !== agreedIso && `, was ${shortDate(agreedIso)}`}
         </span>
-        <SwitchTabs label="Show" className="flex gap-1.5" active={view} onChange={setView} tabs={[{ id: "days", label: "Days" }, { id: "list", label: "List" }]} />
-        {mayPlan && <Button onClick={() => setForm({ isNew: true, task: { id: `new-${crypto.randomUUID()}`, who: who && !theirs(who) ? who : (team[0] ?? ""), title: "", startIso: todayIso, endIso: todayIso, kind: "work" } })}>Add work</Button>}
       </div>
 
       {view === "list" && <WorkList who={who} onChange={(task) => setForm({ task, isNew: false })} />}

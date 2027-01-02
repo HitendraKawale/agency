@@ -14,7 +14,7 @@ import { cn } from "@/lib/utils";
  * Where a project stands, and every step it could go to. Picking one does the real thing, as dropping its card on the
  * board does (lib/platform/board.ts); a step it can't take says why, in its place. S opens it and a number picks.
  */
-export function StatusMenu({ row, onPick, hotkey = false, quiet = false, asked, onAsked, onUpdate }: { /** opened from somewhere else */ asked?: boolean; onAsked?: (open: boolean) => void; /** tells the client how it is going */ onUpdate?: () => void; row: PipelineRow; onPick: (drop: Drop) => void; hotkey?: boolean; quiet?: boolean }) {
+export function StatusMenu({ row, onPick, hotkey = false, quiet = false, plain = false, asked, onAsked, onUpdate }: { /** the step alone, where the last update stands beside it and says how it is going */ plain?: boolean; /** opened from somewhere else */ asked?: boolean; onAsked?: (open: boolean) => void; /** tells the client how it is going */ onUpdate?: () => void; row: PipelineRow; onPick: (drop: Drop) => void; hotkey?: boolean; quiet?: boolean }) {
   const [own, setOwn] = useState(false);
   const open = asked ?? own;
   const setOpen = onAsked ?? setOwn;
@@ -23,7 +23,8 @@ export function StatusMenu({ row, onPick, hotkey = false, quiet = false, asked, 
     e.preventDefault();
     setOpen(true);
   }, [setOpen], hotkey);
-  const word = row.health === "late" ? "Late" : row.health === "atrisk" ? "At risk" : stepWord(row);
+  const shown = plain ? { ...row, health: undefined } : row;
+  const word = plain ? stepWord(row) : row.health === "late" ? "Late" : row.health === "atrisk" ? "At risk" : stepWord(row);
   return (
     <Menu.Root open={open} onOpenChange={setOpen}>
       <Menu.Trigger
@@ -31,7 +32,7 @@ export function StatusMenu({ row, onPick, hotkey = false, quiet = false, asked, 
         onClick={(e) => e.stopPropagation()}
         className={cn("inline-flex h-7 shrink-0 items-center gap-2 rounded-md px-2 text-[13px] font-medium text-ink-1 transition-colors duration-150 hover:bg-raised-hover hover:duration-0 data-[popup-open]:bg-raised-hover", !quiet && "bg-raised")}
       >
-        <MorphGlyph state={rowGlyph(row)} />
+        <MorphGlyph state={rowGlyph(shown)} />
         {word}
       </Menu.Trigger>
       <Menu.Portal>

@@ -24,7 +24,7 @@ export function TaskForm({ task, isNew, onClose }: { task: Task; isNew: boolean;
   const save = async () => {
     const why = !title.trim() ? "Say what it is." : !who ? "Pick who does it." : !from || !to ? "Give it a first and a last day." : to < from ? "It ends before it starts." : null;
     if (why) return { ok: false as const, message: why };
-    return act({ kind: "plan", task: { ...task, title: title.trim(), who, startIso: from, endIso: to, undated: undefined } }, isNew ? "On the calendar" : "Changed", true);
+    return act({ kind: "plan", task: { ...task, title: title.trim(), who, startIso: from, endIso: to, undated: undefined } }, isNew ? "In the plan" : "Changed", true);
   };
   return (
     <FormDialog
@@ -33,10 +33,10 @@ export function TaskForm({ task, isNew, onClose }: { task: Task; isNew: boolean;
       onOpenChange={(o) => !o && onClose()}
       submit={isNew ? "Add it" : "Save"}
       onSubmit={save}
-      also={isNew ? undefined : { label: "Take it off", onSubmit: () => act({ kind: "unplan", task: task.id }, `${task.title} is off the calendar`, true) }}
+      also={isNew ? undefined : { label: "Take it off", onSubmit: () => act({ kind: "unplan", task: task.id }, `${task.title} is off the plan`, true) }}
       error={error}
       onError={setError}
-      foot={`${firstName(them.name)} sees it on their calendar.`}
+      foot={`${firstName(them.name)} sees it on their Progress page.`}
     >
       {!isNew && (
         <div className="pf-form-wide">

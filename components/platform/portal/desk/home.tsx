@@ -1,29 +1,28 @@
 "use client";
 
-// The client's first page. Each fact is here once and in one place: what needs them, with its answer, then what they asked us;
-// the site, to open it or say it is broken; the road to launch; what happened; and the money. A tile that only repeats one of
-// these doesn't belong here, and neither does one there is nothing to do with.
+// The client's first page, for two minutes on a phone: what needs them, with its answer, and what they asked us; the site, to
+// open it or say it is broken; and the day it goes live with our last word on it. Everything else has a page of its own in the
+// sidebar, so none of it is repeated here.
 import Link from "next/link";
 import { Button, ButtonLink } from "@/components/platform/button";
 import { useProject } from "@/components/platform/projects/project-provider";
-import { Paid, Recent } from "@/components/platform/projects/overview";
 import { Body } from "@/components/platform/projects/panel";
-import { Road } from "@/components/platform/projects/road";
+import { Words } from "@/components/platform/projects/words";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { ABOUT_CONTRACT, CONTRACT, greeting } from "@/lib/platform/desk";
-import { agoWords, firstName, shortDate } from "@/lib/platform/format";
+import { agoWords, daysBetween, firstName, shortDate } from "@/lib/platform/format";
 import { stepWord } from "@/lib/platform/pipeline";
 import { unmarked } from "@/lib/platform/words";
 import { eveningOf } from "@/lib/requests/promise";
 import { cn } from "@/lib/utils";
+import { STALE_DAYS } from "@/lib/work/plan";
 import { NeedsYou } from "./turn";
 
 export function ClientHome({ hour }: { hour: number }) {
-  const { facts, money, me, person, handover, row, address, liveIso, overview } = useProject();
+  const { facts, me, person, handover, row, address } = useProject();
   // once it is over, or held, that is what there is to say; while it is on, the page says the rest
   const over = facts.cared || (handover && row.step === "closed") ? "It's done, and everything here stays yours." : facts.stopped ? `It's ${stepWord(row).toLowerCase()}. Reply to any of our emails and it reaches us.` : row.step === "paused" ? "It's paused until we hear from you." : null;
   const site = Boolean(address || facts.shot || facts.cared);
-  const road = overview.phases.length > 0 && Boolean(liveIso);
   return (
     <Body>
       <h1 className="mb-6 mt-3 text-[28px] font-semibold leading-[1.15] tracking-[-0.04em] text-ink max-md:mb-5 max-md:text-[24px]">
@@ -35,12 +34,8 @@ export function ClientHome({ hour }: { hour: number }) {
           <YouAsked />
         </div>
         {site && <TheSite />}
-        {road && <Road className="lg:col-span-12" />}
-        <div className={cn("flex min-w-0 flex-col gap-2.5", money ? "lg:col-span-7" : "lg:col-span-12")}>
-          {handover && <HandedOver />}
-          <Recent className="flex-1" />
-        </div>
-        {money && <Paid className="lg:col-span-5" />}
+        <Going className="lg:col-span-12" />
+        {handover && <div className="lg:col-span-12"><HandedOver /></div>}
       </div>
     </Body>
   );
@@ -100,6 +95,36 @@ function TheSite() {
           {url && <ButtonLink size="md" href={url} target="_blank" rel="noreferrer">Open</ButtonLink>}
         </span>
       </div>
+    </section>
+  );
+}
+
+/** The day it goes live and what we last said about it, which can be answered here. How it gets there is Progress. */
+function Going({ className }: { className?: string }) {
+  const { liveIso, todayIso, update, person, write, writes, href, filled } = useProject();
+  const said = update && daysBetween(update.iso, todayIso) < STALE_DAYS ? update : null;
+  if (!liveIso && !said) return null;
+  const isLive = liveIso && liveIso <= todayIso;
+  return (
+    <section className={cn("rounded-2xl bg-overlay p-5 text-[13px] lg:p-6", className)} aria-label="How it is going">
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+        {liveIso && <h2 className="text-[20px] font-semibold tracking-[-0.035em] text-ink">{isLive ? `Live since ${shortDate(liveIso)}` : `You go live on ${shortDate(liveIso)}`}</h2>}
+        {filled.includes("calendar") && <ButtonLink size="md" href={href("calendar")}>See progress</ButtonLink>}
+      </div>
+      {said && (
+        <div className="mt-3 flex items-start gap-3 text-[14px] leading-5">
+          <span className="pt-0.5">
+            <StatusGlyph state={said.health} />
+          </span>
+          <div className="min-w-0 max-w-[64ch] flex-1">
+            <Words text={said.body} className="text-ink-1" />
+            <p className="mt-1 flex items-center gap-3 text-[13px] text-faint">
+              {`${person(said.who).name}, ${shortDate(said.iso)}`}
+              {writes && <button type="button" onClick={() => write({ title: `Answer ${person(said.who).name}`, about: said.phase, quote: said.body, placeholder: "What do you say?" })} className="font-medium text-ink-2 underline decoration-ink-4 underline-offset-4 transition-colors duration-150 hover:text-ink max-md:min-h-11">Reply</button>}
+            </p>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
