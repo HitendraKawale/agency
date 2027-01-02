@@ -174,10 +174,6 @@
   field-sizing: content;
   min-height: 92px;
 }
-.pf-dec-sheet textarea:focus-visible {
-  outline: 2px solid var(--color-paper-ink);
-  outline-offset: 0;
-}
 .pf-dec-sheet textarea[data-title] {
   min-height: 0;
   margin-top: 22px;

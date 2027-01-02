@@ -135,10 +135,6 @@
 .send:disabled {
   cursor: text;
 }
-.send:focus-visible {
-  outline: 1.5px solid var(--color-ink-1);
-  outline-offset: 3px;
-}
 .piece {
   animation: piece-in 0.5s var(--ease-expo) both;
 }

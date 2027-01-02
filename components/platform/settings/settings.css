@@ -55,8 +55,7 @@
   box-shadow: 0 0 0 3px var(--color-surface), 0 0 0 5px var(--color-ink);
 }
 .pf-you-pick label:has(:focus-visible) {
-  outline: 2px solid var(--color-ink);
-  outline-offset: 7px;
+  transform: scale(1.04);
 }
 .pf-you-pick input {
   position: absolute;
@@ -143,8 +142,6 @@
   }
 }
 .pf-person-row:focus-visible {
-  outline: 2px solid var(--color-ink);
-  outline-offset: -2px;
   border-radius: var(--radius-lg);
 }
 .pf-person-row strong {

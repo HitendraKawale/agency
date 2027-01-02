@@ -17,7 +17,7 @@ function Swatch({ name, hex, className }: { name?: string; hex: string; classNam
       type="button"
       onClick={() => void copy(hex)}
       aria-label={`Copy ${name ?? "depth"}, ${hex}`}
-      className={cn("flex cursor-pointer items-start justify-between gap-2 px-4 py-3.5 text-left text-sm font-medium outline-offset-[-4px] focus-visible:outline-2 focus-visible:outline-current max-sm:px-3", className)}
+      className={cn("flex cursor-pointer items-start justify-between gap-2 px-4 py-3.5 text-left text-sm font-medium max-sm:px-3", className)}
       style={{ background: hex, color: inkOn(hex) }}
     >
       {name && <span>{name}</span>}
