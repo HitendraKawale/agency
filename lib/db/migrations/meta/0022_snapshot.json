@@ -1,5 +1,5 @@
 {
-  "id": "c248f8a8-1989-449e-bbc8-09e7d00cafc6",
+  "id": "f4a6bf9f-d00c-41de-9614-a57d0d58269a",
   "prevId": "7ad972bc-7f1f-4aaf-af2b-54b020292a15",
   "version": "7",
   "dialect": "postgresql",
@@ -2345,49 +2345,6 @@
           "notNull": true,
           "default": "'{projects}'::text[]"
         },
-        "site_name": {
-          "name": "site_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "site_role": {
-          "name": "site_role",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "site_group": {
-          "name": "site_group",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "site_links": {
-          "name": "site_links",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "portrait": {
-          "name": "portrait",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "face": {
-          "name": "face",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "listed_at": {
-          "name": "listed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "removed_at": {
           "name": "removed_at",
           "type": "timestamp with time zone",
@@ -2403,19 +2360,6 @@
           "tableTo": "card",
           "columnsFrom": [
             "card"
-          ],
-          "columnsTo": [
-            "hash"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "crew_portrait_portrait_hash_fk": {
-          "name": "crew_portrait_portrait_hash_fk",
-          "tableFrom": "crew",
-          "tableTo": "portrait",
-          "columnsFrom": [
-            "portrait"
           ],
           "columnsTo": [
             "hash"
@@ -4603,38 +4547,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.portrait": {
-      "name": "portrait",
-      "schema": "",
-      "columns": {
-        "hash": {
-          "name": "hash",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "webp": {
-          "name": "webp",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.project": {
       "name": "project",
       "schema": "",
@@ -5957,6 +5869,24 @@
           "primaryKey": false,
           "notNull": false
         },
+        "answer_by": {
+          "name": "answer_by",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opened_at": {
+          "name": "opened_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "opened_by": {
+          "name": "opened_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "project_id": {
           "name": "project_id",
           "type": "text",
@@ -5983,6 +5913,19 @@
         }
       },
       "foreignKeys": {
+        "request_opened_by_crew_id_fk": {
+          "name": "request_opened_by_crew_id_fk",
+          "tableFrom": "request",
+          "tableTo": "crew",
+          "columnsFrom": [
+            "opened_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "request_project_id_project_id_fk": {
           "name": "request_project_id_project_id_fk",
           "tableFrom": "request",

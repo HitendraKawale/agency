@@ -9,148 +9,114 @@ import { pfPortal } from "@/components/platform/fonts";
 import { Icon } from "@/components/platform/icon";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { toast } from "@/components/platform/toast";
+import { useViewer } from "@/components/platform/viewer";
 import type { WaitingItem } from "@/lib/platform/client";
-import { addDays, agoLabel, daysBetween, formatRupees, shortDate } from "@/lib/platform/format";
-import { stepWord } from "@/lib/platform/pipeline";
-import { weeksBetween } from "@/lib/platform/project";
-import { rangeLabel } from "@/lib/proposals/content";
+import { agoLabel, agoWords, daysBetween, firstName, shortDate } from "@/lib/platform/format";
 import { cn } from "@/lib/utils";
+import { healthWord, STALE_DAYS } from "@/lib/work/plan";
 import { BudgetDonut } from "./budget-donut";
 import { Face } from "./face";
+import { lineHref } from "./activity";
+import { Glyph, glyphs } from "./glyph";
 import { Body, None, Panel } from "./panel";
+import { usePapers } from "./papers";
 import { useProject } from "./project-provider";
-import { Spark } from "./spark";
+import { Resources } from "./resources";
+import { Road } from "./road";
+import { Words } from "./words";
 
 /**
- * A project at a glance, as a bento: four columns, and each tile as big as what it says. The launch is the one in colour.
- * A project with less to say has fewer tiles, and the grid closes up around them.
+ * A project at a glance, as a bento. Each fact is in one tile and every tile does something: what waits, with its answer; the
+ * site; the road to launch; who is on it, who it is for, and what the work needs to hand; what happened; and the money.
  */
 export function Overview() {
-  const { overview, facts, liveIso, agreedIso, money } = useProject();
-  const priced = useMay("money");
-  const parts = priced && money !== null;
-  const waits = overview.onUs.length + overview.onClient.length > 0;
-  const counted = Boolean(facts.site?.days.length);
-  const rest = parts ? "lg:col-span-2 lg:row-span-2" : "lg:col-span-4";
+  const { overview, liveIso, money } = useProject();
+  const parts = useMay("money") && money !== null;
   return (
     <Body>
-      <div className="grid grid-flow-dense auto-rows-[minmax(172px,auto)] grid-cols-2 gap-2.5 lg:grid-cols-4">
-        <Cover />
-        {liveIso ? <Countdown /> : <Stands />}
-        <People />
-        {overview.phases.length > 0 && <Now />}
-        <Client />
-        {agreedIso && <Ahead />}
-        {/* what is beside the calendar takes the rest of its row */}
-        {waits && <Waiting className={counted ? undefined : agreedIso ? "lg:col-span-3" : "lg:col-span-4 lg:row-span-1"} />}
-        {counted && (
-          <>
-            <Count of="visits" title="Visits" />
-            <Count of="errors" title="Errors" />
-          </>
-        )}
-        {parts && <Paid className={agreedIso && !waits && !counted ? "lg:col-span-4" : undefined} />}
-        <Recent className={agreedIso && !waits && !counted ? "lg:col-span-3 lg:row-span-2" : rest} />
+      <div className="flex flex-col gap-2.5 lg:grid lg:grid-cols-12">
+        <Waiting className="lg:col-span-7" />
+        <div className="flex min-w-0 flex-col gap-2.5 lg:col-span-5">
+          <Cover />
+          <Standing />
+        </div>
+        {overview.phases.length > 0 && liveIso && <Road className="lg:col-span-12" />}
+        <div className="grid min-h-[200px] grid-cols-2 gap-2.5 lg:col-span-7">
+          <People />
+          <Client />
+        </div>
+        <Panel title="Resources" className="lg:col-span-5">
+          <Resources most={4} />
+        </Panel>
+        <Recent className={parts ? "lg:col-span-7" : "lg:col-span-12"} />
+        {parts && <Paid className="lg:col-span-5" />}
       </div>
     </Body>
   );
 }
 
-export const wide = "col-span-2";
-export const tile = "flex min-w-0 flex-col rounded-2xl bg-overlay p-4 text-[13px]";
-export const figure = "text-[34px] font-semibold leading-none tracking-[-0.045em] tabular-nums";
+const tile = "flex min-w-0 flex-col rounded-2xl bg-overlay p-4 text-[13px]";
 
-/** What it is: the site as it looks now, edge to edge, or the words alone before there is one. */
-export function Cover() {
+/** What it is: the site as it looks now, to open it, or the words alone before there is one. */
+function Cover() {
   const { facts, overview, address } = useProject();
+  const url = address ? (address.startsWith("http") ? address : `https://${address}`) : null;
   return (
-    <section className={cn("relative flex min-h-[280px] flex-col overflow-hidden rounded-2xl bg-overlay lg:row-span-2", wide)} aria-label="About it">
+    <section className="flex min-h-[200px] min-w-0 flex-col overflow-hidden rounded-2xl bg-overlay max-lg:min-h-0" aria-label="About it">
       {facts.shot && (
         // eslint-disable-next-line @next/next/no-img-element -- a screenshot, shown as it is
-        <img src={facts.shot.src} alt={facts.shot.alt} width={1200} height={720} className="min-h-0 w-full flex-1 basis-0 object-cover object-top" />
+        <img src={facts.shot.src} alt={facts.shot.alt} width={1200} height={720} className="aspect-[5/3] w-full object-cover object-top" />
       )}
-      <div className={cn("flex items-baseline justify-between gap-4 p-4", !facts.shot && "mt-auto")}>
-        <h2 className={cn("font-semibold text-ink", facts.shot ? "text-[15px] tracking-[-0.02em]" : "max-w-[18ch] text-balance text-[34px] leading-[1.02] tracking-[-0.045em]")}>{overview.headline}</h2>
-        {address && <span className="truncate text-[13px] text-faint">{address.replace(/^https?:\/\/|\/$/g, "")}</span>}
+      <div className={cn("flex items-end justify-between gap-4 p-4 text-[13px]", !facts.shot && "mt-auto")}>
+        <span className="min-w-0">
+          <h2 className={cn("font-medium text-ink", !facts.shot && "max-w-[18ch] text-balance text-[26px] font-semibold leading-[1.08] tracking-[-0.04em]")}>{overview.headline}</h2>
+          {address && <span className="block truncate text-faint">{address.replace(/^https?:\/\/|\/$/g, "")}</span>}
+        </span>
+        {url && <ButtonLink size="md" href={url} target="_blank" rel="noreferrer">Open</ButtonLink>}
       </div>
     </section>
   );
 }
-
-export function Countdown() {
-  const { href, liveIso, todayIso } = useProject();
-  const left = daysBetween(todayIso, liveIso!);
+/** How we last told the client it was going, and the way to tell them again. Only once there is work to tell them about. */
+function Standing() {
+  const { update, work, postUpdate, person, todayIso, them } = useProject();
+  if (!work && !update) return null;
+  // after two weeks the word no longer says how it is
+  const old = update && daysBetween(update.iso, todayIso) >= STALE_DAYS;
   return (
-    <Link href={href("calendar")} className={cn(tile, "heat-day text-noir")}>
-      <span className="font-medium">{left > 0 ? "Goes live in" : "Went live"}</span>
-      <span className="mt-auto flex items-baseline gap-2">
-        <span className={figure}>{left > 0 ? left : shortDate(liveIso!)}</span>
-        {left > 0 && <span className="text-[15px] font-semibold tracking-[-0.02em]">{left === 1 ? "day" : "days"}</span>}
-        {left > 0 && <span className="ml-auto font-medium">{shortDate(liveIso!)}</span>}
+    <section className={cn(tile, "flex-1")} aria-label="The last update">
+      <span className="flex min-h-7 items-center gap-2">
+        {update && !old && <StatusGlyph state={update.health} />}
+        <span className="font-medium text-ink">{!update ? `${firstName(them.name)} hasn't had an update yet` : old ? `Nothing since ${shortDate(update.iso)}` : healthWord[update.health]}</span>
+        {update && !old && <span className="truncate text-faint">{`${person(update.who).name}, ${agoWords(update.iso, todayIso)}`}</span>}
+        {work && <span className="ml-auto"><Button hint="U" onClick={postUpdate}>{update ? "Update" : "Write one"}</Button></span>}
       </span>
-    </Link>
-  );
-}
-
-function Stands() {
-  const { row } = useProject();
-  return (
-    <section className={tile}>
-      <span className="text-faint">Stands at</span>
-      <span className="mt-auto text-[22px] font-semibold leading-tight tracking-[-0.035em] text-ink">{stepWord(row)}</span>
+      {update && <Words text={update.body} className="mt-2 line-clamp-4 text-[14px] leading-5 text-ink-1" />}
     </section>
   );
 }
 
-/** The phase that is on, or the first before we start, with a square for each of its tasks. */
-export function Now() {
-  const { overview } = useProject();
-  const now = overview.phases.find((p) => p.state === "active") ?? overview.phases.find((p) => p.state === "next") ?? overview.phases.at(-1)!;
-  const [, done, all] = /(\d+) of (\d+)/.exec(now.note ?? "")?.map(Number) ?? [];
+/** Who it is for, what they signed, and the way to write to them. */
+function Client() {
+  const { href, row, overview, record, to, turns, write, writes } = useProject();
+  const priced = useMay("money");
+  const show = useViewer();
+  const papers = usePapers();
+  // while it waits for their signature it is with what waits
+  const proposal = turns.some((t) => t.kind === "sign") ? undefined : (overview.proposal ?? row.proposal?.label);
+  const version = record?.signed?.version ?? record?.versions.at(-1)?.version;
+  const contract = version === undefined ? null : papers.contract(version);
+  const link = "truncate pb-1 text-left text-ink-2 underline decoration-ink-4 underline-offset-4 transition-colors duration-150 hover:text-ink hover:decoration-ink";
   return (
-    <section className={tile}>
-      <span className="flex justify-between gap-3">
-        <span className="font-medium text-ink">{now.name}</span>
-        <span className="text-faint">
-          {overview.phases.indexOf(now) + 1} of {overview.phases.length}
-        </span>
-      </span>
-      {all && done !== undefined && (
-        <span className="mt-auto">
-          <span className="grid grid-cols-6 gap-1" aria-hidden>
-            {Array.from({ length: all }, (_, i) => (
-              <span key={i} className={cn("aspect-square rounded-[4px]", i < done ? "bg-ink" : "bg-raised-hover")} />
-            ))}
-          </span>
-          <span className="mt-2.5 block text-faint">
-            {done} of {all} tasks done
-          </span>
+    <section className={tile} aria-label="Who it is for">
+      <span className="truncate font-medium text-ink">{row.contact.name}</span>
+      {row.contact.role && <span className="truncate text-faint">{row.contact.role}</span>}
+      {proposal && <span className="mt-2 grid">{!priced ? <span className="truncate text-ink-2">{proposal}</span> : contract ? <button type="button" className={link} onClick={() => show([contract])}>{proposal}</button> : <Link href={href("contract")} className={link}>{proposal}</Link>}</span>}
+      {writes && (
+        <span className="mt-auto pt-3">
+          <Button size="md" onClick={() => write({ title: `Write to ${to}`, placeholder: "" })}>{`Write to ${to}`}</Button>
         </span>
       )}
-      {!all && now.startIso && now.endIso && <span className="mt-auto text-faint">{rangeLabel(now.startIso, now.endIso)}</span>}
-    </section>
-  );
-}
-
-function Client() {
-  const { href, row, overview, facts } = useProject();
-  const priced = useMay("money");
-  const proposal = overview.proposal ?? row.proposal?.label;
-  return (
-    <section className={cn(tile, !overview.phases.length && wide)} aria-label="Their side">
-      <span className="font-medium text-ink">{row.contact.name}</span>
-      {row.contact.role && <span className="text-faint">{row.contact.role}</span>}
-      <span className="mt-auto grid gap-1.5 text-ink-2">
-        {proposal &&
-          (priced ? (
-            <Link href={href("contract")} className="truncate pb-1 underline decoration-ink-4 underline-offset-4 hover:text-ink hover:decoration-ink">
-              {proposal}
-            </Link>
-          ) : (
-            <span className="truncate">{proposal}</span>
-          ))}
-        {facts.stack.length > 0 && <span className="text-pretty text-faint">{facts.stack.join(", ")}</span>}
-      </span>
     </section>
   );
 }
@@ -226,16 +192,24 @@ function People() {
 /** Everything someone has to do next: ours first, then theirs. */
 function Waiting({ className }: { className?: string }) {
   const { overview } = useProject();
+  const { onUs, onClient } = overview;
   return (
-    <section className={cn(tile, wide, "gap-5 lg:row-span-2", className)} aria-label="Waiting">
-      <Group title="Waiting on us" items={overview.onUs} />
-      <Group title={`Waiting on ${overview.shortName}`} items={overview.onClient} />
+    <section className={cn(tile, "gap-5", className)} aria-label="Waiting">
+      <Group title="Needs us" items={onUs} />
+      <Group title={`Waiting on ${overview.shortName}`} items={onClient} />
+      {onUs.length + onClient.length === 0 && (
+        <span className="m-auto flex items-center gap-2.5 text-faint">
+          <StatusGlyph state="done" />
+          Nothing is waiting on anyone.
+        </span>
+      )}
     </section>
   );
 }
 
 function Group({ title, items }: { title: string; items: WaitingItem[] }) {
-  const { row, open, writes, answer } = useProject();
+  const { row, open, writes, answer, tasks, act } = useProject();
+  const may = useMay("projects");
   const [sent, setSent] = useState<readonly string[]>([]);
   if (!items.length) return null;
   return (
@@ -244,6 +218,7 @@ function Group({ title, items }: { title: string; items: WaitingItem[] }) {
       <ul className="grid gap-3">
         {items.map((i) => {
           const said = open.find((o) => o.id === i.id);
+          const late = tasks.find((t) => `late-${t.id}` === i.id);
           return (
             <li key={i.id} className="flex items-start gap-3">
               <span className="pt-[3px]">
@@ -251,8 +226,9 @@ function Group({ title, items }: { title: string; items: WaitingItem[] }) {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block font-medium text-ink">{i.title}</span>
-                <span className="mt-0.5 line-clamp-2 text-pretty leading-[18px] text-faint">{i.body}</span>
+                <span className="mt-0.5 line-clamp-2 text-pretty max-md:line-clamp-3 leading-[18px] text-faint">{i.body}</span>
               </span>
+              {late && may && <Button onClick={() => void act({ kind: "done", task: late.id, on: true }, `${late.title}, done`)}>Done</Button>}
               {said && writes && <Button onClick={() => answer(said)}>Answer</Button>}
               {!said && i.action && "href" in i.action && <ButtonLink href={i.action.href}>{i.action.label}</ButtonLink>}
               {i.action && "sent" in i.action && (
@@ -274,95 +250,60 @@ function Group({ title, items }: { title: string; items: WaitingItem[] }) {
   );
 }
 
+/** What happened last. Each line opens what it is about: the paper that was sent, or its place in the history. */
 export function Recent({ className }: { className?: string }) {
-  const { href, history, person, todayIso } = useProject();
+  const papers = usePapers();
+  const show = useViewer();
+  const { href, history: all, person, todayIso, update, overview } = useProject();
+  // the newest update stands in a tile of its own
+  const standing = update && overview.phases.length > 0 && daysBetween(update.iso, todayIso) < STALE_DAYS ? all.find((c) => c.health) : undefined;
+  const history = all.filter((c) => c !== standing);
   return (
-    <Panel title="Activity" href={href("activity")} className={cn(wide, className)}>
+    <Panel title="Activity" href={href("activity")} className={className}>
       {history.length === 0 && <None>Nothing has happened yet.</None>}
-      <ul>
-        {history.slice(0, 7).map((c) => (
-          <li key={c.id} className="flex h-9 items-center gap-2.5 text-[13px]">
-            <Face person={person(c.who)} title={person(c.who).name} />
-            <span className="truncate text-ink-1">{c.text}</span>
-            <time dateTime={c.whenIso} className="ml-auto shrink-0 pl-3 tabular-nums text-faint">
-              {c.whenIso === todayIso && c.time ? c.time : agoLabel(c.whenIso, todayIso)}
-            </time>
-          </li>
-        ))}
+      <ul className="-mx-2">
+        {history.slice(0, 7).map((c) => {
+          const docs = papers.of(c);
+          const inside = (
+            <>
+              <Face person={person(c.who)} title={person(c.who).name} />
+              <span className="truncate text-ink-1">{c.text}</span>
+              {docs.length > 0 && (
+                <span className="text-faint transition-colors duration-150 group-hover/line:text-ink">
+                  <Glyph d={glyphs.sheet} size={14} />
+                </span>
+              )}
+              <time dateTime={c.whenIso} className="ml-auto shrink-0 pl-3 tabular-nums text-faint">
+                {c.whenIso === todayIso && c.time ? c.time : agoLabel(c.whenIso, todayIso)}
+              </time>
+            </>
+          );
+          const cls = "group/line flex h-9 w-full items-center gap-2.5 rounded-lg px-2 text-left text-[13px] transition-colors duration-150 hover:bg-raised hover:duration-0";
+          return (
+            <li key={c.id}>
+              {docs.length > 0 ? (
+                <button type="button" className={cls} onClick={() => show(docs)} aria-label={`Open ${docs[0]!.name}. ${c.text}`}>{inside}</button>
+              ) : (
+                <Link className={cls} href={lineHref(href("activity"), c)}>{inside}</Link>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </Panel>
   );
 }
 
-/** The weeks left as squares, and the days that matter in them. */
-export function Ahead() {
-  const { href, tasks, given, yours, liveIso, todayIso } = useProject();
-  if (!liveIso) return null;
-  const weeks = weeksBetween(todayIso, liveIso).slice(0, 4);
-  const next = [...tasks.filter((t) => !t.undated && t.endIso >= todayIso && !given.has(t.id)).map((t) => ({ iso: t.endIso, text: yours(t.who) ? `You: ${t.title.charAt(0).toLowerCase()}${t.title.slice(1)}` : t.title })), { iso: liveIso, text: "Goes live" }].sort((a, b) => a.iso.localeCompare(b.iso));
-  const asked = new Set(tasks.filter((t) => !t.undated && t.kind === "ask" && !given.has(t.id)).map((t) => t.endIso));
-  return (
-    <Panel title="Calendar" href={href("calendar")} className="max-lg:col-span-2 lg:row-span-2">
-      <div className="mb-3 grid grid-cols-7 gap-1" aria-hidden>
-        {weeks.flatMap((w) =>
-          Array.from({ length: 7 }, (_, i) => {
-            const iso = addDays(w, i);
-            const inside = iso >= todayIso && iso <= liveIso;
-            return (
-              <span key={iso} className={cn("flex h-7 items-center justify-center rounded-md text-[12px] tabular-nums", iso === liveIso ? "heat-day font-semibold text-noir" : iso === todayIso ? "bg-raised-hover font-semibold text-ink" : asked.has(iso) ? "bg-raised font-medium text-state-attention" : inside && i < 5 ? "bg-raised text-ink-2" : "text-ink-3")}>
-                {Number(iso.slice(8))}
-              </span>
-            );
-          }),
-        )}
-      </div>
-      <ul className="mt-auto">
-        {next.slice(0, 5).map((d) => (
-          <li key={d.text} className="flex h-8 items-center gap-3 text-[13px]">
-            <span className="w-12 shrink-0 tabular-nums text-faint">{shortDate(d.iso)}</span>
-            <span className="truncate text-ink-1">{d.text}</span>
-          </li>
-        ))}
-      </ul>
-    </Panel>
-  );
-}
-
-/** How much of the price is in. It moves as payments are recorded. */
+/** How much of the price is in. What is late is with what waits, and how to pay it is there too. */
 export function Paid({ className }: { className?: string }) {
   const { href, money } = useProject();
   if (!money) return null;
   const { sum } = money;
   return (
-    <Panel title="Money" href={href("money")} note={`${formatRupees(sum.totalPaise)} in all`} className={cn(wide, "lg:row-span-2", className)}>
+    <Panel title="Money" href={href("money")} className={className}>
       <div className="my-auto">
         <BudgetDonut paidPaise={sum.paidPaise} leftPaise={sum.totalPaise - sum.paidPaise} />
       </div>
-      {sum.overduePaise > 0 && (
-        <p className="flex items-center gap-2.5 text-[13px] text-faint">
-          <StatusGlyph state="overdue" />
-          {formatRupees(sum.overduePaise)} is {sum.overdueDays} {sum.overdueDays === 1 ? "day" : "days"} late
-        </p>
-      )}
     </Panel>
-  );
-}
-
-/** One figure about the site and its last two weeks. */
-export function Count({ of, title }: { of: "visits" | "errors"; title: string }) {
-  const { href, facts } = useProject();
-  const days = facts.site!.days;
-  const bad = of === "errors";
-  return (
-    <Link href={href("site")} className={cn(tile, "transition-colors duration-150 hover:bg-raised hover:duration-0")}>
-      <span className="flex justify-between gap-3">
-        <span className="font-medium text-ink">{title}</span>
-        <span className="text-faint">{days.length} days</span>
-      </span>
-      <span className={cn(figure, "mt-3 text-ink")}>{days.reduce((n, d) => n + d[of], 0)}</span>
-      <span className="mt-auto flex pr-1">
-        <Spark values={days.map((d) => d[of])} tone={bad ? "var(--color-state-bad)" : undefined} label={`${title} a day`} />
-      </span>
-    </Link>
   );
 }

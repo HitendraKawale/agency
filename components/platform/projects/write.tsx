@@ -7,6 +7,7 @@ import { Menu } from "@base-ui/react/menu";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, IconButton } from "@/components/platform/button";
 import { pfPortal } from "@/components/platform/fonts";
+import { Viewer } from "@/components/platform/viewer";
 import type { Piece } from "@/lib/platform/desk";
 import { cn } from "@/lib/utils";
 import { Glyph, glyphs } from "./glyph";
@@ -14,19 +15,30 @@ import { toast } from "@/components/platform/toast";
 import { MAX_FILES } from "@/lib/projects/file-limits";
 import { Pieces, usePieces } from "./pieces";
 import { Hearing, useRecorder } from "./voice";
+import { Words } from "./words";
 
-export type Draft = { text: string; about: string | null; pieces: Piece[] };
+export type Draft = { text: string; about: string | null; pieces: Piece[]; /** they say something is broken, and whether people can still use the site */ broken?: boolean; blocking?: boolean };
 
 /** What was being written when a sheet was closed, until it is sent. */
 const drafts = new Map<string, Draft>();
-const nameOf = (a: Ask) => `${a.title}${a.to ?? ""}`;
+const nameOf = (a: Ask) => `${a.title}${a.to ?? a.again ?? ""}`;
+/** How long a message can be. */
+export const MAX_WORDS = 2000;
+/** Put this in the box for `ask`, with whatever was being written there. */
+export const addToDraft = (ask: Ask, more: Pick<Draft, "text" | "pieces">) => {
+  const was = drafts.get(nameOf(ask));
+  const text = [was?.text, more.text].filter(Boolean).join("\n").slice(0, MAX_WORDS);
+  drafts.set(nameOf(ask), { ...was, about: was?.about ?? ask.about ?? null, text, pieces: [...(was?.pieces ?? []).filter((p) => !more.pieces.some((m) => m.id === p.id)), ...more.pieces].slice(0, MAX_FILES) });
+};
 /** What the box for `ask` opens with. */
 export const keepDraft = (ask: Ask, draft: Draft) => void drafts.set(nameOf(ask), draft);
 
-export function Write({ keep, about: given = null, abouts = [], placeholder, send: word = "Send", note, onSend, focus = false, bare = false }: { /** closing it keeps what was written, under this name */ keep?: string; about?: string | null; /** what it could be about; none when that is already settled */ abouts?: readonly string[]; placeholder: string; send?: string; /** who gets it */ note?: ReactNode; onSend: (d: Draft) => void; focus?: boolean; /** it sits on a tile already */ bare?: boolean }) {
+export function Write({ keep, about: given = null, abouts = [], placeholder, send: word = "Send", note, onSend, focus = false, bare = false, report }: { /** they can say something is broken; `on` when that is what this box is for. `by` is when they hear back, by whether the site can still be used */ report?: { on: boolean; by: (blocking: boolean) => string }; /** closing it keeps what was written, under this name */ keep?: string; about?: string | null; /** what it could be about; none when that is already settled */ abouts?: readonly string[]; placeholder: string; send?: string; /** who gets it */ note?: ReactNode; onSend: (d: Draft) => void; focus?: boolean; /** it sits on a tile already */ bare?: boolean }) {
   const [text, setText] = useState(() => (keep && drafts.get(keep)?.text) || "");
   const [about, setAbout] = useState<string | null>(() => (keep && drafts.get(keep)?.about) || given);
   const [pieces, setPieces] = useState<Piece[]>(() => (keep && drafts.get(keep)?.pieces) || []);
+  const [broken, setBroken] = useState(() => report?.on || (keep && drafts.get(keep)?.broken) || false);
+  const [blocking, setBlocking] = useState<boolean | null>(() => (keep ? drafts.get(keep)?.blocking : undefined) ?? null);
   const [over, setOver] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
@@ -41,15 +53,18 @@ export function Write({ keep, about: given = null, abouts = [], placeholder, sen
     if (focus) field.current?.focus({ preventScroll: true });
   }, [focus]);
   useEffect(() => {
-    if (keep) drafts.set(keep, { text, about, pieces });
-  }, [keep, text, about, pieces]);
+    if (keep) drafts.set(keep, { text, about, pieces, broken, ...(blocking !== null && { blocking }) });
+  }, [keep, text, about, pieces, broken, blocking]);
   const send = () => {
     if (empty || mic.live) return;
-    onSend({ text: text.trim(), about, pieces });
+    onSend({ text: text.trim(), about, pieces, ...(broken && { broken: true, ...(blocking && { blocking: true }) }) });
     setText("");
     setPieces([]);
     setAbout(given);
+    setBroken(report?.on ?? false);
+    setBlocking(null);
   };
+  const says = broken ? "What did you do, and what happened? A screenshot helps." : placeholder;
   const tool = "grid size-8 place-items-center rounded-lg text-faint transition-colors duration-150 hover:bg-raised-hover hover:text-ink hover:duration-0 max-md:size-10";
   return (
     <form
@@ -74,7 +89,7 @@ export function Write({ keep, about: given = null, abouts = [], placeholder, sen
       <textarea
         ref={field}
         value={text}
-        onChange={(e) => setText(e.target.value.slice(0, 2000))}
+        onChange={(e) => setText(e.target.value.slice(0, MAX_WORDS))}
         onPaste={(e) => {
           if (!e.clipboardData.files.length) return;
           e.preventDefault();
@@ -86,8 +101,8 @@ export function Write({ keep, about: given = null, abouts = [], placeholder, sen
           send();
         }}
         rows={2}
-        placeholder={over ? "Drop it here" : placeholder}
-        aria-label={placeholder}
+        placeholder={over ? "Drop it here" : says}
+        aria-label={says}
         className="block max-h-[40dvh] min-h-[52px] w-full resize-none bg-transparent px-2 pt-1.5 text-[14px] leading-5 text-ink outline-none! [field-sizing:content] placeholder:text-faint max-md:text-[16px]"
       />
       {pieces.length > 0 && (
@@ -96,6 +111,21 @@ export function Write({ keep, about: given = null, abouts = [], placeholder, sen
         </div>
       )}
       {mic.refused && <p className="px-2 pb-1.5 text-[13px] text-state-attention" role="alert">Your browser didn&apos;t give us the microphone. Allow it in the address bar and try again.</p>}
+      {broken && report && (
+        <div className="grid gap-3 px-2 pb-3 pt-2 text-[13px]">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2" role="radiogroup" aria-label="Can people still use the site?">
+            <span className="text-ink-1">Can people still use the site?</span>
+            <span className="flex gap-1.5">
+              {([false, true] as const).map((b) => (
+                <button key={String(b)} type="button" role="radio" aria-checked={blocking === b} onClick={() => setBlocking(b)} className={cn("h-8 min-w-14 rounded-lg px-3 font-medium transition-colors duration-150 hover:duration-0 max-md:h-10", blocking === b ? "bg-ink text-noir" : "bg-float-hi text-ink-1 hover:text-ink")}>
+                  {b ? "No" : "Yes"}
+                </button>
+              ))}
+            </span>
+          </div>
+          <p className="text-pretty text-faint" aria-live="polite">{report.by(blocking === true)}</p>
+        </div>
+      )}
       <div className="flex min-h-8 items-center gap-1">
         {mic.live ? (
           <>
@@ -115,8 +145,13 @@ export function Write({ keep, about: given = null, abouts = [], placeholder, sen
             <button type="button" className={tool} onClick={() => void mic.start()} aria-label="Record a voice note" title="Record a voice note">
               <Glyph d={glyphs.mic} />
             </button>
-            {abouts.length > 0 && <About value={about} all={abouts} onPick={setAbout} />}
-            <span className="ml-auto truncate pl-2 pr-1 text-[13px] text-faint max-sm:hidden">{busy ? `Uploading ${busy === 1 ? "a file" : `${busy} files`}` : note}</span>
+            {report && !report.on && (
+              <button type="button" aria-pressed={broken} onClick={() => setBroken(!broken)} className={cn("h-8 shrink-0 rounded-lg px-2 text-[13px] font-medium transition-colors duration-150 hover:bg-raised-hover hover:text-ink hover:duration-0 max-md:h-10", broken ? "bg-raised-hover text-ink" : "text-faint")}>
+                It&apos;s broken
+              </button>
+            )}
+            {abouts.length > 0 && !broken && <About value={about} all={abouts} onPick={setAbout} />}
+            <span className="ml-auto truncate pl-2 pr-1 text-[13px] text-faint max-sm:hidden">{broken && !busy ? null : busy ? `Uploading ${busy === 1 ? "a file" : `${busy} files`}` : note}</span>
             <span className="max-sm:ml-auto">
               <Button size="md" tone="primary" type="submit" disabled={empty}>{word}</Button>
             </span>
@@ -164,10 +199,10 @@ function About({ value, all, onPick }: { value: string | null; all: readonly str
   );
 }
 
-export type Ask = { title: string; about?: string | null; placeholder: string; broken?: boolean; /** the message it answers */ to?: string; /** the strand it sends back to us */ back?: string; /** what was pressed to open it */ from?: Element | null; /** opened again with what was written, after it didn't go */ again?: number };
+export type Ask = { title: string; /** what it is about, in full, over the box */ quote?: string; about?: string | null; placeholder: string; broken?: boolean; /** what we said was mended and isn't */ again?: string; /** the message it answers */ to?: string; /** the strand it sends back to us */ back?: string; /** what was pressed to open it, and the part of the page it is about */ from?: Element | null; part?: Element | null; /** opened again with what was written, after it didn't go */ reopened?: number };
 
 /** The same box over the page: in the middle of a wide screen, at the bottom of a phone where the thumb is. */
-export function WriteSheet({ ask, onClose, abouts, note, onSend }: { ask: Ask | null; onClose: () => void; abouts: readonly string[]; note: ReactNode; onSend: (d: Draft, ask: Ask) => void }) {
+export function WriteSheet({ ask, onClose, abouts, note, by, onSend }: { /** when they hear back about something broken; null when this side can't say that, or there is no site yet */ by: ((blocking: boolean) => string) | null; ask: Ask | null; onClose: () => void; abouts: readonly string[]; note: ReactNode; onSend: (d: Draft, ask: Ask) => void }) {
   // what it was about stays while it goes away
   const [shown, setShown] = useState(ask);
   const sent = useRef(false);
@@ -178,7 +213,10 @@ export function WriteSheet({ ask, onClose, abouts, note, onSend }: { ask: Ask | 
   // what opened it may be gone once it is answered: then the keyboard goes to what is next
   const after = () => {
     const was = shown?.from;
-    return !sent.current && was instanceof HTMLElement && was.isConnected ? was : (document.querySelector<HTMLElement>("[data-after=turn]") ?? document.querySelector<HTMLElement>("[data-after]"));
+    // asking takes the button away, and what was asked stands in its place
+    const there = sent.current ? shown?.part?.querySelector<HTMLElement>("button") : null;
+    if (there) return there;
+    return was instanceof HTMLElement && was.isConnected && !sent.current ? was : (document.querySelector<HTMLElement>("[data-after=turn]") ?? document.querySelector<HTMLElement>("[data-after]"));
   };
   return (
     <Dialog.Root open={ask !== null} onOpenChange={(o) => !o && onClose()}>
@@ -190,10 +228,14 @@ export function WriteSheet({ ask, onClose, abouts, note, onSend }: { ask: Ask | 
               <Dialog.Title className="text-[17px] font-semibold leading-6 tracking-[-0.025em] text-ink">{shown?.title}</Dialog.Title>
               <IconButton icon="close" label="Close" onClick={onClose} />
             </div>
-            {shown && <Write key={`${shown.title}-${shown.again ?? 0}`} keep={nameOf(shown)} bare focus about={shown.about ?? null} abouts={shown.about === undefined ? abouts : []} placeholder={shown.placeholder} note={note} onSend={(d) => {
+            {shown?.quote && <div className="-mt-1.5 mb-3 max-h-24 overflow-y-auto px-3 text-[13px] leading-[18px] text-faint"><Words text={shown.quote} /></div>}
+            {/* one of its own, so what is opened from the sheet doesn't close it */}
+            <Viewer>
+            {shown && <Write key={`${shown.title}-${shown.reopened ?? 0}`} keep={nameOf(shown)} bare focus about={shown.about ?? null} abouts={shown.about === undefined ? abouts : []} placeholder={shown.placeholder} note={note} report={by && (shown.broken || (shown.about === undefined && !shown.to)) ? { on: shown.broken ?? false, by } : undefined} onSend={(d) => {
               sent.current = true;
               onSend(d, shown);
             }} />}
+            </Viewer>
           </Dialog.Popup>
         </div>
       </Dialog.Portal>

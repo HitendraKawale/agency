@@ -131,6 +131,9 @@
   --color-ground: #0e0e0e;
   --color-surface: #141414;
   --color-overlay: #191919;
+  --color-float: #212121; /* what opens over a page: menus, the command menu, tooltips */
+  --color-float-hi: #333333; /* the row there that Return would pick */
+  --color-ink-dim: #8a8a8a; /* the quietest words; ink-4 is for shapes */
   --color-paper: var(--color-sandpaper);
   /* state colours are the heat ramp; colour marks state and always sits next to its word */
   --color-state-new: var(--color-heat-sky);

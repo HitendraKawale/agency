@@ -48,9 +48,22 @@ const columns: { title: string; keys: [string, ...string[]][] }[][] = [
         ["Take it", "I"],
         ["Reply", "R"],
         ["Crew note", "N"],
+        ["Mark it fixed", "X"],
         ["Price this", "P"],
         ["Fix, no charge", "F"],
         ["Send", "⌘", "↵"],
+      ],
+    },
+    {
+      title: "In a project",
+      keys: [
+        ["Write to the client", "W"],
+        ["Post an update", "U"],
+        ["Add work", "N"],
+        ["Write a document", "D"],
+        ["Keep a link", "L"],
+        ["Change status", "S"],
+        ["Open a section", "1", "7"],
       ],
     },
     {
@@ -129,7 +142,7 @@ const columns: { title: string; keys: [string, ...string[]][] }[][] = [
 ];
 
 /** Keys that do nothing for someone who may not do what they do. */
-const takes: Partial<Record<string, Ability | "people">> = { Broadcasts: "clients", "New broadcast": "clients", "Preview, back to writing": "clients", "Send yourself a test": "clients", "Approve a post": "people", Analytics: "money", "Pick several": "people", "Send again": "people", Dismiss: "people", "Price this": "money", "Fix, no charge": "clients", "New request": "projects", "Take it": "projects", "Set owner": "projects", "Switch whose move it is": "projects", Reply: "clients", Send: "clients", Invoices: "money", "New invoice": "money", "Record a payment": "money", "Edit a draft": "money", "Post update": "clients", "Write the handover": "clients", Referrals: "money", "Add a referrer": "money", "Write to them": "clients", "Set step": "clients", "Take the application": "clients", "Give the application to": "clients" };
+const takes: Partial<Record<string, Ability | "people">> = { Broadcasts: "clients", "New broadcast": "clients", "Preview, back to writing": "clients", "Send yourself a test": "clients", "Approve a post": "people", Analytics: "money", "Pick several": "people", "Send again": "people", Dismiss: "people", "Price this": "money", "Mark it fixed": "clients", "Fix, no charge": "clients", "New request": "projects", "Take it": "projects", "Set owner": "projects", "Switch whose move it is": "projects", Reply: "clients", Send: "clients", Invoices: "money", "New invoice": "money", "Record a payment": "money", "Edit a draft": "money", "Post update": "clients", "Write the handover": "clients", Referrals: "money", "Add a referrer": "money", "Write to them": "clients", "Set step": "clients", "Take the application": "clients", "Give the application to": "clients" };
 
 /** Every key, by where it works (?). Mounted once, in the /admin layout. */
 export function Shortcuts() {

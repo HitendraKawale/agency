@@ -313,7 +313,7 @@ const contactDoc: Doc = {
     { name: "EXAMPLE", blocks: [{ kind: "text", lines: [[{ text: fill.href, href: fill.href }]] }] },
     {
       name: "WHAT_HAPPENS_NEXT",
-      blocks: [{ kind: "text", lines: [[contact.close.paragraph({ name: "", email: "the email given", company: "", details: "" }, "the project")]] }],
+      blocks: [{ kind: "text", lines: [[contact.close.paragraph({ name: "", email: "the email given", company: "", details: "" }, "the project", "the evening of the next working day")]] }],
     },
   ],
 };

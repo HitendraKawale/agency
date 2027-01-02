@@ -63,3 +63,6 @@ export function agoLabel(iso: string, todayIso: string): string {
 
 /** "Dr. Priya Shetty" is Priya in a sentence. */
 export const firstName = (name: string): string => name.replace(/^(Dr|Mr|Mrs|Ms)\.?\s+/, "").split(/\s+/)[0] ?? name;
+
+/** The same inside a sentence: "asked yesterday", "asked 31 Dec". */
+export const agoWords = (iso: string, todayIso: string): string => agoLabel(iso, todayIso).replace(/^(Today|Yesterday)/, (w) => w.toLowerCase());

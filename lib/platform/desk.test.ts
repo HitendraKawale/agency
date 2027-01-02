@@ -6,7 +6,7 @@ import { pipelineFixture } from "@/lib/platform/fixtures/pipeline";
 import { projectFixture } from "@/lib/platform/fixtures/project";
 import { addDays } from "@/lib/platform/format";
 import { moneySummary } from "@/lib/platform/money";
-import { forTheirEyes, liveWith, needLine, sentLine, settle, type Act, type Deed, type DeskBase, type Side } from "./desk";
+import { forTheirEyes, liveWith, needLine, sentLine, settle, talkOn, titlesOf, aboutLine, type Act, type Deed, type DeskBase, type Side } from "./desk";
 
 const todayIso = "2026-12-02";
 function base(id: string): DeskBase {
@@ -162,4 +162,17 @@ test("the lines read as sentences", () => {
   assert.equal(needLine(0), "Nothing needs you.");
   const p = (kind: "image" | "voice") => ({ id: "1", name: "a", kind });
   assert.equal(sentLine([p("image"), p("image"), p("voice")]), "Sent 2 photos and a voice note");
+});
+
+test("what is asked about a line of the contract stays under it, with its answers, when the line is renamed", () => {
+  const first = did(say("Two rewards?", aboutLine("Loyalty app")));
+  const reply = { ...did(say("Yes."), "crew"), to: first.id } as Deed;
+  const more = did(say("And three?", aboutLine("Loyalty and rewards")));
+  const other = did(say("By card?", aboutLine("Payments")));
+  const { said } = settle(lumen, [first, other, reply, more]);
+  const line = (title: string) => ({ content: { phases: [{ lines: [{ id: "loyalty", title }] }] } });
+  const titles = titlesOf({ versions: [line("Loyalty app"), line("Loyalty and rewards")] } as never, "loyalty", "Loyalty and rewards");
+  const ids = (abouts: string[]) => talkOn(said, abouts).map((m) => m.id);
+  assert.deepEqual(ids(titles.map(aboutLine)), [first.id, reply.id, more.id]);
+  assert.deepEqual(ids([aboutLine("Payments")]), [other.id]);
 });

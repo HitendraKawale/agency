@@ -1,5 +1,5 @@
 // POST /files?project=<id>: one photo, voice note or file, before the message it goes with (lib/projects/files.ts). Answers
-// with its id. The crew who may write to clients, and the people on the project while it is shared.
+// with its id. The crew who may write to clients or keep a resource, and the people on the project while it is shared.
 import { currentViewer } from "@/lib/auth/server";
 import { may } from "@/lib/crew/access";
 import { MAX_FILE_BYTES, TOO_BIG } from "@/lib/projects/file-limits";
@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   const viewer = await currentViewer();
   const projectId = new URL(request.url).searchParams.get("project");
   if (!hasDatabase() || !viewer || !projectId) return no("Sign in again to send files.", 401);
-  if (viewer.kind === "crew" && !may(viewer, "clients")) return no(NOT_YOURS, 403);
+  if (viewer.kind === "crew" && !may(viewer, "clients") && !may(viewer, "projects")) return no(NOT_YOURS, 403);
   if (Number(request.headers.get("content-length") ?? 0) > MAX_FILE_BYTES + 20_000) return no(TOO_BIG, 413);
   const form = await request.formData().catch(() => null);
   const file = form?.get("file");

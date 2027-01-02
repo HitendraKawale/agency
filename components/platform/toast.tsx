@@ -8,15 +8,16 @@ import { useEffect } from "react";
 import { isTyping } from "@/components/platform/admin/go-keys";
 import { pfPortal } from "@/components/platform/fonts";
 
-const manager = Toast.createToastManager();
+type Data = { also?: { label: string; run: () => void } };
+const manager = Toast.createToastManager<Data>();
 let last: string | null = null;
 let undoable: { id: string; run: () => void } | null = null;
 
 /**
  * Show `message` for four seconds, or six with something to undo (`ms` when the undo has its own deadline, as a
- * reply's does). `about` is what it happened to. `undo` runs at most once.
+ * reply's does). `about` is what it happened to, and `also` the one thing likely to come next. `undo` runs at most once.
  */
-export function toast(message: string, { about, undo, ms = undo ? 6000 : 4000 }: { about?: string; undo?: () => void; ms?: number } = {}) {
+export function toast(message: string, { about, undo, also, ms = undo ? 6000 : 4000 }: { about?: string; undo?: () => void; also?: { label: string; run: () => void }; ms?: number } = {}) {
   const run = undo && (() => {
     if (undoable?.id !== id) return;
     undoable = null;
@@ -29,6 +30,7 @@ export function toast(message: string, { about, undo, ms = undo ? 6000 : 4000 }:
     title: about ? message : undefined,
     description: about ?? message,
     timeout: ms,
+    data: { also: also && { label: also.label, run: () => (manager.close(id), also.run()) } },
     actionProps: run ? { onClick: run } : undefined,
     onClose: () => {
       if (undoable?.id === id) undoable = null;
@@ -62,15 +64,20 @@ export function Toaster() {
 }
 
 function ToastList() {
-  const { toasts } = Toast.useToastManager();
+  const { toasts } = Toast.useToastManager<Data>();
   return toasts.map((t) => (
     <Toast.Root key={t.id} toast={t} className="pf-pop pop pf-toast">
       {t.title && <Toast.Title render={<span />} />}
       <Toast.Description render={<span />} className={t.title ? "dim" : undefined} />
+      {t.data?.also && (
+        <button type="button" className="btn" data-pf="Button" data-tone="ghost" data-size="sm" onClick={t.data.also.run}>
+          <span>{t.data.also.label}</span>
+        </button>
+      )}
       {t.actionProps && (
         <Toast.Action className="btn" data-pf="Button" data-tone="ghost" data-size="sm">
           <span>Undo</span>
-          <kbd className="bk">⌘Z</kbd>
+          <kbd className="bk max-md:hidden!">⌘Z</kbd>
         </Toast.Action>
       )}
     </Toast.Root>

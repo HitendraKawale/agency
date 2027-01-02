@@ -5,6 +5,7 @@
 // in words for the page, since they are the client's to read.
 import { Effect, Schema } from "effect";
 import { addRequestTo, nameRequest } from "@/lib/requests/choose";
+import { addToRequest } from "@/lib/requests/follow";
 import { hasDatabase, run } from "@/lib/server/runtime";
 
 export type Chose = { ok: true; to: string; owner: string | null } | { ok: true; named: string } | { ok: false; message: string };
@@ -34,4 +35,18 @@ export async function nameAction(input: unknown): Promise<Chose> {
   const decoded = Schema.decodeUnknownExit(Name)(input);
   if (!hasDatabase() || decoded._tag === "Failure") return { ok: false, message: FAILED };
   return run(answer(nameRequest(decoded.value), (d) => ({ ok: true, named: d.name })));
+}
+
+const More = Schema.Struct({ token: Schema.String.check(Schema.isMaxLength(600)), body: Schema.String.check(Schema.isMaxLength(4000)) });
+
+/** More for a request, or the answer to what we asked, from its own page (lib/requests/follow.ts). */
+export async function addMoreAction(input: unknown): Promise<{ ok: true } | { ok: false; message: string }> {
+  const decoded = Schema.decodeUnknownExit(More)(input);
+  if (!hasDatabase() || decoded._tag === "Failure") return { ok: false, message: FAILED };
+  return run(
+    addToRequest(decoded.value).pipe(
+      Effect.as({ ok: true as const }),
+      Effect.catch((e) => (e._tag === "EditRefused" ? Effect.succeed({ ok: false as const, message: e.reason }) : Effect.logError("adding to a request failed", e).pipe(Effect.as({ ok: false as const, message: FAILED })))),
+    ),
+  );
 }

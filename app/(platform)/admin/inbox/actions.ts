@@ -6,6 +6,7 @@ import { Effect, Schema } from "effect";
 import { revalidatePath } from "next/cache";
 import { allowed, requireCrew } from "@/lib/auth/server";
 import { addNote, replyToClient, retryReply, setSpam, undoReply } from "@/lib/inbox/write";
+import { openRequest } from "@/lib/requests/follow";
 import { hasDatabase, run } from "@/lib/server/runtime";
 import { NOT_YOURS, notSaved, saved, type Saved } from "@/lib/server/saved";
 
@@ -61,4 +62,14 @@ export async function spamAction(input: unknown): Promise<Saved> {
   const decoded = Schema.decodeUnknownExit(Spam)(input);
   if (!hasDatabase() || decoded._tag === "Failure") return notSaved();
   return fresh(await run(saved(setSpam({ ...decoded.value, by }).pipe(Effect.as({})))));
+}
+
+const Opened = Schema.Struct({ requestId: Schema.Number });
+
+/** They have a request open, so the page of whoever sent it can say who is reading it. Nothing here waits for it or shows it. */
+export async function openedAction(input: unknown): Promise<void> {
+  const by = await allowed("clients");
+  const decoded = Schema.decodeUnknownExit(Opened)(input);
+  if (!by || !hasDatabase() || decoded._tag === "Failure") return;
+  await run(openRequest({ requestId: decoded.value.requestId, crewId: by.id }).pipe(Effect.catchCause((cause) => Effect.logWarning("inbox: couldn't note who opened it", cause))));
 }

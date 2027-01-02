@@ -17,6 +17,7 @@ import { enqueue } from "@/lib/jobs/outbox";
 import { addDays, istDate } from "@/lib/platform/format";
 import { broughtBy } from "@/lib/referrals/link";
 import { VISIT, type ContactBody } from "./body";
+import { answerBy } from "./promise";
 
 type Answers = Pick<ContactBody, "name" | "email" | "company" | "details">;
 
@@ -32,6 +33,8 @@ export type SaveOptions = {
   mailedAt?: Date | null;
   /** the id a referrer's link left in the visitor's browser (lib/referrals/link.ts) */
   referrerId?: string | null;
+  /** tell them we have it and the day they hear back (lib/jobs/received.ts); only the live form does */
+  acknowledge?: boolean;
 };
 
 export const idemKey = (visit: string, a: Answers): string | null =>
@@ -168,7 +171,7 @@ export const saveRequest = Effect.fn("saveRequest")(function* (
       if (idem) {
         // two sends of the same request at once wait here for each other, so only one gets past the check
         await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${idem}))`);
-        const [first] = await tx.select({ id: request.id, projectId: request.projectId }).from(request).where(eq(request.idem, idem));
+        const [first] = await tx.select({ id: request.id, projectId: request.projectId, answerBy: request.answerBy }).from(request).where(eq(request.idem, idem));
         if (first) return { ...first, saved: false };
       }
 
@@ -199,12 +202,16 @@ export const saveRequest = Effect.fn("saveRequest")(function* (
           lines: sender.lines,
           at,
           mailedAt: options.mailedAt ?? null,
+          answerBy: options.acknowledge ? answerBy(at) : null,
           projectId,
         })
-        .returning({ id: request.id, projectId: request.projectId });
+        .returning({ id: request.id, projectId: request.projectId, answerBy: request.answerBy });
       if (!saved) throw new Error("the request insert returned nothing");
       // a client we know is asked which of their projects this is for, or what to call it (lib/jobs/choose.ts)
-      if (known && (await isOn(tx, "returning"))) await enqueue(tx, { kind: "choose", key: `choose:${saved.id}`, payload: { requestId: saved.id }, runAfter: at });
+      const asked = known && (await isOn(tx, "returning"));
+      if (asked) await enqueue(tx, { kind: "choose", key: `choose:${saved.id}`, payload: { requestId: saved.id }, runAfter: at });
+      // and everyone else is told we have it; one email or the other, never both
+      if (options.acknowledge && !asked) await enqueue(tx, { kind: "received", key: `received:${saved.id}`, payload: { requestId: saved.id }, runAfter: at });
       return { ...saved, saved: true };
     }),
   );

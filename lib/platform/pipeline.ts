@@ -39,6 +39,15 @@ export type ActivityEntry = { id?: number; initials: string; text: string; whenI
 /** A React key for an activity line: the same action twice on one day (share, unshare, share) is two lines. */
 export const activityKey = (a: ActivityEntry, index: number) => (a.id !== undefined ? `a${a.id}` : `${a.whenIso}-${a.text}-${index}`);
 
+/** A phase as a list shows it: what was agreed, and how far it is. `asked` while the client has it to approve. */
+export type RowPhase = { id: string; name: string; state: "done" | "now" | "next"; startIso: string | null; endIso: string | null; /** the end that was agreed, when it has moved */ wasIso?: string; approvedIso?: string; asked?: boolean };
+/** How the crew last said the work is, in their words, and the day they said it. */
+export type RowHealth = { state: "ontrack" | "atrisk" | "late" | "stale"; sinceIso: string; body?: string; author?: string };
+/** What we do first when two need us on one day. Normal is none of these. The crew's own opinion: never in /c or an email. */
+export const urgencies = ["urgent", "high", "normal", "low"] as const;
+export type Urgency = (typeof urgencies)[number];
+export const urgencyLabel: Record<Urgency, string> = { urgent: "Urgent", high: "High", normal: "Normal", low: "Low" };
+
 export type PipelineRow = {
   id: string;
   /** one client can have several projects; sub-grouping by client folds them */
@@ -54,6 +63,14 @@ export type PipelineRow = {
   health?: "atrisk" | "late";
   /** on an active project, "Phase 2 of 3, Build" (lib/work/plan.ts); the list says it in place of the summary */
   phase?: string;
+  /** the agreed phases, once it is signed and the work is on */
+  phases?: RowPhase[];
+  said?: RowHealth;
+  /** the day it goes live: what was told to the client, or the last phase's end */
+  launchIso?: string;
+  launched?: boolean;
+  /** not stored yet, so only the sample rows have one */
+  urgency?: Urgency;
   /** who has the next move: drives the "Needs us" and "Waiting on client" views */
   ball: "us" | "client";
   /** the day the crew deleted it; only the Deleted filter has such a row */
@@ -111,7 +128,7 @@ export function parseView(v: string | string[] | undefined): ViewId {
 }
 
 export function inView(row: PipelineRow, view: ViewId): boolean {
-  return view === "all" || (view === "needs-us" ? row.ball === "us" : row.ball === "client");
+  return view === "all" || (view === "needs-us" ? row.ball === "us" || row.health === "late" || row.health === "atrisk" : row.ball === "client");
 }
 
 // ---- Display options (Shift V) --------------------------------------------------------------------

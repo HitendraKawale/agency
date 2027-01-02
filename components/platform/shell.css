@@ -261,6 +261,7 @@
   background: var(--color-ink);
 }
 .pf-cmd-list > .pf-cursor {
+  background: var(--color-float-hi);
   left: 6px;
   right: 6px;
   border-radius: var(--radius-sm);
@@ -535,9 +536,9 @@
 
 /* popovers, menus and tooltips (portalled; they carry .pf) */
 .pop {
-  background: var(--color-overlay);
+  background: var(--color-float);
   border-radius: var(--radius-lg);
-  box-shadow: 0 18px 48px rgb(0 0 0 / 0.55);
+  box-shadow: 0 3px 8px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.4);
   color: var(--color-ink-1);
   outline: 0;
 }
@@ -546,9 +547,9 @@
   padding: 12px 14px 14px;
 }
 .pop-menu {
-  min-width: 200px;
+  min-width: 224px;
   padding: 6px;
-  border-radius: var(--radius-md);
+  border-radius: 12px;
 }
 /* the project's icon in the Client page's breadcrumb, and what it opens (Doop R9) */
 .pf-icon-trigger {
@@ -663,12 +664,12 @@
 .pf .menu-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 30px;
+  gap: 8px;
+  height: 32px;
   padding: 0 8px;
-  border-radius: var(--radius-sm);
+  border-radius: 8px;
   font-size: var(--text-base);
-  color: var(--color-ink-2);
+  color: var(--color-ink-1);
   cursor: default;
   outline: 0;
   user-select: none;
@@ -677,23 +678,23 @@
   flex: 1;
 }
 .pf .menu-item[data-highlighted] {
-  background: var(--color-raised);
+  background: var(--color-float-hi);
   color: var(--color-ink);
 }
 .pf .option {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 28px;
+  height: 32px;
   padding: 0 8px;
-  border-radius: var(--radius-sm);
+  border-radius: 8px;
   font-size: var(--text-base);
-  color: var(--color-ink-2);
+  color: var(--color-ink-1);
   outline: 0;
   cursor: default;
 }
 .pf .option[data-highlighted] {
-  background: var(--color-raised);
+  background: var(--color-float-hi);
   color: var(--color-ink);
 }
 .pf .option .grow {
@@ -705,9 +706,9 @@
   gap: 8px;
   height: 26px;
   padding: 0 8px;
-  background: var(--color-overlay);
-  border-radius: var(--radius-sm);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+  background: var(--color-float);
+  border-radius: 8px;
+  box-shadow: 0 3px 8px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.4);
   color: var(--color-ink-1);
   font-size: var(--text-sm);
   white-space: nowrap;
@@ -772,6 +773,32 @@
   .pf-bulk {
     bottom: 12px;
   }
+  /* the Inbox is read, not scanned: who and when, then what they want */
+  .pf .pf-inbox-list .lr {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    align-content: center;
+    column-gap: 10px;
+    height: 60px;
+  }
+  .pf .pf-inbox-list .lr :is(.lrs, .lrsp, .lrr) {
+    display: none;
+  }
+  .pf .pf-inbox-list .lr .lrl {
+    grid-row: 1 / span 2;
+  }
+  .pf .pf-inbox-list .lr .lrt {
+    min-width: 0;
+    max-width: none;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .pf .pf-inbox-list .lr .lrsub {
+    display: block;
+    grid-column: 2 / span 2;
+    grid-row: 2;
+    line-height: 20px;
+  }
   /* a finger needs 44px: rows grow to it, icon buttons and tabs reach past what they draw */
   .pf .lr {
     height: 44px;
@@ -791,6 +818,11 @@
   }
 }
 
+/* "Waiting 4h" and "2 days late" are wider than a figure */
+.pf .pf-inbox-list .lr .lrm {
+  width: auto;
+  min-width: 60px;
+}
 /* rows scroll under the sticky group header, so the cursor scrolls them clear of it */
 .pf .lr {
   scroll-margin-top: 34px;
@@ -3593,4 +3625,22 @@ a.pf-invoice-row:hover {
 }
 .pf-c-stages i[data-at="now"] {
   background: linear-gradient(90deg, #8bbccd, #e8ce76, #e86634);
+}
+
+/* Keys beside an action are quieter than the action: in a menu they have no box of their own (after Linear, Jan 2027). */
+.pf .kbd {
+  font-family: var(--font-sans);
+  text-transform: none;
+  color: #9a9a9a;
+}
+.pf .pop .kbd {
+  min-width: 14px;
+  padding: 0 2px;
+  background: none;
+}
+/* section labels and controls at rest, readable on every ground */
+.pf .sl,
+.pf .vt:not([data-active="true"]),
+.pf .ib {
+  color: var(--color-ink-dim);
 }

@@ -185,6 +185,8 @@ export const project = pgTable(
     iconSource: text(),
     /** where the site can be seen, as its Site page links to it; https */
     siteUrl: text(),
+    /** how soon the crew should get to it. Ours alone: no page of the client's says it */
+    urgency: text({ enum: ["urgent", "high", "normal", "low"] }).notNull().default("normal"),
   },
   (t) => [index("project_client").on(t.clientId), index("project_referrer").on(t.referrerId)],
 );
@@ -251,6 +253,11 @@ export const request = pgTable(
     spamAt: at("spam_at"),
     /** when the client named the project it became, from the link a returning client is emailed (lib/requests/choose.ts); the link works once */
     chosenAt: at("chosen_at"),
+    /** the day we told them they would hear from us, `YYYY-MM-DD` in India (lib/requests/promise.ts); null when we told them nothing (older ones, imports) */
+    answerBy: date({ mode: "string" }),
+    /** who in the crew opened it in the Inbox first, and when: the request's own page says so (lib/requests/follow.ts) */
+    openedAt: at("opened_at"),
+    openedBy: text().references(() => crew.id),
     projectId: text()
       .notNull()
       .references(() => project.id),
@@ -288,8 +295,14 @@ export const message = pgTable(
     answers: bigint({ mode: "number" }).references((): AnyPgColumn => message.id),
     /** the client says something is broken, which the Site page lists until we say it is mended */
     broken: boolean().notNull().default(false),
+    /** and nobody can use the site because of it, which gets it the sooner answer (lib/requests/promise.ts) */
+    blocking: boolean().notNull().default(false),
     fixedAt: at("fixed_at"),
     fixedBy: text().references(() => crew.id),
+    /** what we changed, in our words, which the client reads with it */
+    fixNote: text().notNull().default(""),
+    /** when they said it works, or that it still doesn't, which is a new message of theirs */
+    checkedAt: at("checked_at"),
   },
   (t) => [
     index("message_project_at").on(t.projectId, t.at),
@@ -807,6 +820,55 @@ export const projectCrew = pgTable(
   (t) => [primaryKey({ columns: [t.projectId, t.crewId] })],
 );
 
+/** Something the work needs to hand: a link to the design file or the repository, or a file of ours. The crew's alone (lib/projects/links.ts). */
+export const projectLink = pgTable(
+  "project_link",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    label: text().notNull(),
+    /** one of the two */
+    url: text(),
+    attachmentId: text().references(() => attachment.id),
+    createdBy: text()
+      .notNull()
+      .references(() => crew.id),
+    at: at("at").notNull().defaultNow(),
+    /** taken off; kept, so it can be put back */
+    removedAt: at("removed_at"),
+  },
+  (t) => [index("project_link_project").on(t.projectId)],
+);
+
+/** What the crew writes down about a project, in markdown, listed with its resources (lib/projects/docs.ts). Never read by a client's page. */
+export const projectDoc = pgTable(
+  "project_doc",
+  {
+    id: bigint({ mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    projectId: text()
+      .notNull()
+      .references(() => project.id),
+    /** empty until it is given one */
+    title: text().notNull().default(""),
+    body: text().notNull().default(""),
+    /** up by one with every save */
+    rev: integer().notNull().default(0),
+    createdBy: text()
+      .notNull()
+      .references(() => crew.id),
+    createdAt: at("created_at").notNull().defaultNow(),
+    updatedBy: text()
+      .notNull()
+      .references(() => crew.id),
+    updatedAt: at("updated_at").notNull().defaultNow(),
+    /** taken off; kept, so it can be put back */
+    removedAt: at("removed_at"),
+  },
+  (t) => [index("project_doc_project").on(t.projectId)],
+);
+
 /** A stretch of days someone in the crew has on a project. What the client owes us is the signed proposal's `needs`. */
 export const task = pgTable(
   "task",
@@ -827,6 +889,9 @@ export const task = pgTable(
     createdAt: at("created_at").notNull().defaultNow(),
     /** taken off the calendar; kept, so it can be put back */
     removedAt: at("removed_at"),
+    /** whoever did it said so; a day that has passed doesn't */
+    doneAt: at("done_at"),
+    doneBy: text().references(() => crew.id),
   },
   (t) => [index("task_project").on(t.projectId), check("task_days", sql`${t.endOn} >= ${t.startOn}`)],
 );
@@ -845,6 +910,8 @@ export const attachment = pgTable(
       .references(() => project.id),
     messageId: bigint({ mode: "number" }).references(() => message.id),
     needId: text(),
+    /** the document it is shown in */
+    docId: bigint({ mode: "number" }).references(() => projectDoc.id),
     name: text().notNull(),
     kind: text({ enum: ["image", "pdf", "voice", "file"] }).notNull(),
     type: text().notNull(),

@@ -11,11 +11,13 @@ import { claimPaid, notHereYet } from "@/lib/invoices/claim";
 import type { Act } from "@/lib/platform/desk";
 import type { Task } from "@/lib/platform/project";
 import { acceptProposal } from "@/lib/proposals/write";
-import { approvePhase, askApproval, sendBack, sendNeed, undoWork } from "@/lib/work/write";
-import { strandIs, taskKey } from "./desk-load";
-import { dropTask, markFixed, moveTask, planTask, react, sayToCrew, setSiteUrl, setTeam, undoFixed, type StoredTask } from "./desk-write";
+import { healths } from "@/lib/work/plan";
+import { approvePhase, askApproval, postUpdate, sendBack, sendNeed, undoWork } from "@/lib/work/write";
+import { resourceKey, strandIs, taskKey } from "./desk-load";
+import { dropTask, finishTask, markFixed, moveTask, planTask, react, sayToCrew, sayWorks, setSiteUrl, setTeam, undoFixed, type StoredTask } from "./desk-write";
 import type { Editor } from "./edit";
 import { EditRefused } from "./edit";
+import { dropLink, keepLink } from "./links";
 
 /* ---- What a page sends ---- */
 
@@ -25,20 +27,25 @@ const Words = Schema.String.check(Schema.isMaxLength(6000));
 // only which file it is: the rest of it is stored
 const Pieces = Schema.Array(Schema.Struct({ id: Id }));
 const PressedAct = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("say"), text: Words, about: Schema.NullOr(Id), pieces: Pieces, broken: Schema.optional(Schema.Boolean), to: Schema.optional(Id), back: Schema.optional(Id) }),
+  Schema.Struct({ kind: Schema.Literal("say"), text: Words, about: Schema.NullOr(Id), pieces: Pieces, broken: Schema.optional(Schema.Boolean), blocking: Schema.optional(Schema.Boolean), again: Schema.optional(Id), to: Schema.optional(Id), back: Schema.optional(Id) }),
   Schema.Struct({ kind: Schema.Literal("answer"), change: Id, yes: Schema.Boolean }),
   Schema.Struct({ kind: Schema.Literals(["ready", "right"]), strand: Id }),
   Schema.Struct({ kind: Schema.Literal("need"), task: Id, pieces: Pieces }),
   Schema.Struct({ kind: Schema.Literal("paid"), invoice: Schema.Number, reference: Words }),
   Schema.Struct({ kind: Schema.Literal("unpaid"), invoice: Schema.Number }),
-  Schema.Struct({ kind: Schema.Literal("fixed"), problem: Id }),
+  Schema.Struct({ kind: Schema.Literal("fixed"), problem: Id, note: Schema.optional(Words) }),
+  Schema.Struct({ kind: Schema.Literal("works"), problem: Id }),
   Schema.Struct({ kind: Schema.Literal("sign"), version: Schema.Number, name: Id, company: Id, path: Schema.String }),
   Schema.Struct({ kind: Schema.Literal("react"), commit: Id, emoji: Id, on: Schema.Boolean }),
   Schema.Struct({ kind: Schema.Literal("move"), task: Id, days: Schema.Number }),
   Schema.Struct({ kind: Schema.Literal("team"), team: Schema.Array(Id).check(Schema.isMaxLength(50)) }),
   Schema.Struct({ kind: Schema.Literal("plan"), task: Schema.Struct({ id: Id, who: Id, title: Words, startIso: Iso, endIso: Iso }) }),
   Schema.Struct({ kind: Schema.Literal("unplan"), task: Id }),
+  Schema.Struct({ kind: Schema.Literal("done"), task: Id, on: Schema.Boolean }),
   Schema.Struct({ kind: Schema.Literal("link"), url: Words }),
+  Schema.Struct({ kind: Schema.Literal("update"), phaseId: Id, phase: Words, health: Schema.Literals(healths), body: Words, movedTo: Schema.NullOr(Iso) }),
+  Schema.Struct({ kind: Schema.Literal("keep"), resource: Id, label: Words, url: Schema.optional(Words), piece: Schema.optional(Schema.Struct({ id: Id })) }),
+  Schema.Struct({ kind: Schema.Literal("unkeep"), resource: Id }),
 ]);
 /** What the page was showing, which a write has to have been right about. */
 const Seen = Schema.Struct({
@@ -67,13 +74,14 @@ export const TakeBackOf = Schema.Struct({
 export type Pressed = { undo: TakeBack | null; seen?: Partial<Seen> };
 
 /** What each press of the crew's takes. The rest aren't theirs to press here. */
-export const crewTakes: Partial<Record<Act["kind"], Ability>> = { say: "clients", ready: "clients", fixed: "clients", react: "clients", link: "clients", unpaid: "money", move: "projects", plan: "projects", unplan: "projects", team: "projects" };
+export const crewTakes: Partial<Record<Act["kind"], Ability>> = { say: "clients", update: "clients", ready: "clients", fixed: "clients", react: "clients", link: "clients", unpaid: "money", move: "projects", plan: "projects", unplan: "projects", done: "projects", team: "projects", keep: "projects", unkeep: "projects" };
 
 const numbered = (prefix: string) => (key: string): number | null => (key.startsWith(prefix) && /^\d{1,9}$/.test(key.slice(prefix.length)) ? Number(key.slice(prefix.length)) : null);
 /** The stored row behind each kind of id the pages carry (./desk-load.ts). */
 const messageId = numbered("m");
 const taskId = numbered("task:");
 const lineId = numbered("a");
+const linkId = numbered("link:");
 const no = (reason: string) => Effect.fail(new EditRefused({ reason }));
 const ids = (pieces: readonly { id: string }[]) => pieces.map((p) => p.id);
 
@@ -107,7 +115,7 @@ export const pressCrew = Effect.fn("pressCrew")(function* ({ projectId, act, see
     case "fixed": {
       const id = messageId(act.problem);
       if (id === null) return yield* no(`${act.problem} isn't a message`);
-      yield* markFixed({ ...mine, messageId: id });
+      yield* markFixed({ ...mine, messageId: id, note: act.note ?? "" });
       return { undo: { kind: "fixed", messageId: id } } satisfies Pressed;
     }
     case "react": {
@@ -141,6 +149,27 @@ export const pressCrew = Effect.fn("pressCrew")(function* ({ projectId, act, see
       if (id === null) return yield* no(`${act.task} isn't a task of ours`);
       return back({ kind: "plan", task: taskOf((yield* dropTask({ ...mine, id })).was) });
     }
+    case "update": {
+      const { phaseId, health, body, movedTo } = act;
+      const { rev } = yield* postUpdate({ ...mine, rev: seen.rev, phaseId, health, body, movedTo });
+      return { undo: { kind: "work", rev }, seen: { rev } } satisfies Pressed;
+    }
+    case "done": {
+      const id = taskId(act.task);
+      if (id === null) return yield* no(`${act.task} isn't a task of ours`);
+      return (yield* finishTask({ ...mine, id, on: act.on })).changed ? back({ ...act, on: !act.on }) : nothing;
+    }
+    case "keep": {
+      const done = yield* keepLink({ ...mine, id: linkId(act.resource), label: act.label, url: act.url ?? null, fileId: act.piece?.id ?? null });
+      if (done.was === "same") return nothing;
+      return back(done.was === null ? { kind: "unkeep", resource: resourceKey(done.id) } : { kind: "keep", resource: resourceKey(done.id), label: done.was.label });
+    }
+    case "unkeep": {
+      const id = linkId(act.resource);
+      if (id === null) return yield* no(`${act.resource} isn't a resource`);
+      const { label, url } = yield* dropLink({ ...mine, id });
+      return back({ kind: "keep", resource: act.resource, label, ...(url !== undefined && { url }) });
+    }
     default:
       return yield* no(`${act.kind} isn't the crew's to press`);
   }
@@ -166,10 +195,17 @@ export const pressClient = Effect.fn("pressClient")(function* ({ projectId, act,
   switch (act.kind) {
     case "say": {
       const files = ids(act.pieces);
-      if (act.back === undefined) return yield* sayToCrew({ ...theirs, about: act.about, body: act.text, files, broken: act.broken ?? false });
+      const again = act.again === undefined ? undefined : messageId(act.again);
+      if (again === null) return yield* no(`${act.again} isn't a message`);
+      if (act.back === undefined) return yield* sayToCrew({ ...theirs, about: act.about, body: act.text, files, broken: act.broken ?? false, blocking: act.blocking ?? false, ...(again !== undefined && { again }) });
       const strand = strandIs(act.back);
       if (!strand) return yield* no(`${act.back} isn't a change or a phase`);
       return yield* strand.kind === "phase" ? sendBack({ ...theirs, phaseId: strand.id, body: act.text, files }) : sendBackChange({ ...theirs, id: strand.id, body: act.text, files });
+    }
+    case "works": {
+      const id = messageId(act.problem);
+      if (id === null) return yield* no(`${act.problem} isn't a message`);
+      return yield* sayWorks({ ...theirs, messageId: id });
     }
     case "answer":
       return yield* answerChange({ ...theirs, id: Number(act.change), accept: act.yes, toIso: seen.endsIso ?? null });

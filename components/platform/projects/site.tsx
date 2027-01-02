@@ -1,11 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Button, ButtonLink } from "@/components/platform/button";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { agoLabel, firstName, shortDate } from "@/lib/platform/format";
 import { problemGlyph, type SiteFacts } from "@/lib/platform/project";
 import { cn } from "@/lib/utils";
+import { FixForm, type Fixing } from "@/components/platform/fix-form";
+import { eveningOf } from "@/lib/requests/promise";
+import { lineHref } from "./activity";
 import { Face } from "./face";
 import { Body, None, Panel } from "./panel";
 import { useProject } from "./project-provider";
@@ -13,20 +17,23 @@ import { useProject } from "./project-provider";
 const total = (days: SiteFacts["days"], k: "visits" | "errors") => days.reduce((n, d) => n + d[k], 0);
 
 export function Site() {
-  const { side, act, facts, problems, person, yours, lead, todayIso, write, writes } = useProject();
+  const { side, act, facts, history, href, problems, person, yours, lead, todayIso, write, writes } = useProject();
   const site = facts.site;
   const [at, setAt] = useState<number | null>(null);
+  const [fixing, setFixing] = useState<(Fixing & { open: boolean; id: string }) | null>(null);
   if (!site) return <Body><None>Visits and problems show here once there is a site to watch.</None></Body>;
   // visits aren't collected for a stored project, so it has its address and its problems
-  const watched = site.days.length > 0;
+  // and a client isn't shown visits to a site only we and they can see
+  const watched = site.days.length > 0 && (side === "crew" || site.stage === "Live");
   const max = Math.max(...site.days.map((d) => d.visits));
   const from = Math.max(...site.sources.map((s) => s.visits));
   const day = at === null ? null : site.days[at]!;
   const open = problems.filter((p) => p.state === "open").length;
   return (
     <Body className="grid gap-2.5">
-      {!watched && <Address />}
-      {watched && <Panel title="Visits" note={`${site.stage}, last ${site.days.length} days`}>
+      {fixing && <FixForm key={fixing.id} about={fixing} open={fixing.open} onOpenChange={(open) => setFixing((f) => f && { ...f, open })} onFix={(note) => act({ kind: "fixed", problem: fixing.id, ...(note && { note }) }, `Telling ${fixing.them} it's fixed`, true)} />}
+      <Address />
+      {watched && <Panel className={side === "client" ? "order-last" : undefined} title="Visits" note={`${site.stage}, last ${site.days.length} days`}>
         <p className="flex h-8 items-baseline gap-3 text-[22px] font-semibold tracking-[-0.03em] tabular-nums text-ink">
           {day ? day.visits : total(site.days, "visits")}
           <span className="text-[13px] font-normal tracking-normal text-faint">
@@ -74,14 +81,19 @@ export function Site() {
                   <StatusGlyph state={problemGlyph(p)} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className={cn("block font-medium", p.state === "open" ? "text-ink" : "text-ink-2")}>{p.title}</span>
+                  {(() => {
+                    const said = history.find((c) => (c.says ?? c.id) === p.id);
+                    const cls = cn("block font-medium", p.state === "open" ? "text-ink" : "text-ink-2");
+                    // one that somebody told us about opens what they wrote
+                    return said ? <Link href={lineHref(href("activity"), said)} className={cn(cls, "underline decoration-transparent underline-offset-4 transition-colors duration-150 hover:text-ink hover:decoration-ink-3")}>{p.title}</Link> : <span className={cls}>{p.title}</span>;
+                  })()}
                   <span className="mt-0.5 block text-faint">
-                    {p.state === "fixed" ? `Fixed. ${p.note ?? (p.from ? (yours(p.from) ? "You told us." : `${person(p.from).name} told us.`) : "")}` : p.from ? (yours(p.from) ? `You told us. ${lead ? `${lead.name} has it.` : ""}` : `${person(p.from).name} told us`) : `Seen ${p.seen === 1 ? "once" : `${p.seen} times`} on ${p.where}`}
+                    {p.state === "fixed" ? `Fixed. ${(side === "crew" || p.from ? p.note : null) ?? (p.from ? (yours(p.from) ? "You told us." : `${person(p.from).name} told us.`) : "")}` : p.from ? (yours(p.from) ? `${p.answered ? `${lead?.name ?? "We"} ${lead ? "is" : "are"} on it.` : `You told us. ${lead ? `${lead.name} has it.` : ""}${p.byIso && p.byIso >= todayIso ? ` You'll hear by ${eveningOf(p.byIso)}.` : ""}`}` : `${person(p.from).name} told us.${p.blocking ? " Nobody can use the site." : ""}${side === "crew" ? (p.answered ? " Answered, not fixed yet." : p.byIso ? ` They hear by ${eveningOf(p.byIso)}.` : "") : ""}`) : side === "client" ? "We found it." : `Seen ${p.seen === 1 ? "once" : `${p.seen} times`} on ${p.where}`}
                   </span>
                 </span>
                 <span className="flex h-5 shrink-0 items-center gap-2 text-faint">
                   {agoLabel(p.whenIso, todayIso)}
-                  {p.from && p.state === "open" && side === "crew" && writes && <Button onClick={() => void act({ kind: "fixed", problem: p.id }, "Fixed, and they can see it")}>Mark fixed</Button>}
+                  {p.from && p.state === "open" && side === "crew" && writes && <Button onClick={() => setFixing({ open: true, id: p.id, title: p.title, them: firstName(person(p.from!).name) })}>Mark it fixed</Button>}
                   {p.who && <Face person={person(p.who)} title={person(p.who).name} />}
                 </span>
               </li>
@@ -145,7 +157,7 @@ function Address() {
                 Change it
               </Button>
             )}
-            <ButtonLink size="md" tone="primary" href={address} target="_blank" rel="noreferrer">Open it</ButtonLink>
+            <ButtonLink size="md" tone="primary" href={address.startsWith("http") ? address : `https://${address}`} target="_blank" rel="noreferrer">Open it</ButtonLink>
           </span>
         </div>
       ) : (

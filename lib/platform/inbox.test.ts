@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { inboxFixture } from "./fixtures/inbox";
-import { applyToInbox, buildInbox, duration, messageTime, rowMeta, rowTime } from "./inbox";
+import { applyToInbox, buildInbox, duration, messageTime, needsMe, rowMeta, rowTime } from "./inbox";
 
 // 11:00 in India on Wednesday 2 Dec 2026, the moment the Doop frame "A1 Inbox" shows.
 const NOW = "2026-12-02T05:30:00.000Z";
@@ -48,11 +48,19 @@ describe("answered items", () => {
   });
 });
 
+describe("needsMe", () => {
+  it("counts who waits for me and my work due by today, and not news or what ends later", () => {
+    const work = ["2026-11-30", "2026-12-02", "2026-12-03"].map((endIso, i) => ({ id: `t${i}`, title: "Work", endIso, projectId: "p", project: "P" }));
+    assert.equal(needsMe(data, [], "aryan"), 5);
+    assert.equal(needsMe(data, work, "aryan"), 7);
+  });
+});
+
 describe("clock labels", () => {
   it("reads the frame's figures", () => {
-    assert.equal(rowMeta(byId("i1"), NOW), "1h 50m");
-    assert.equal(rowMeta(byId("i4"), NOW), "4h 12m");
-    assert.equal(rowMeta(byId("i5"), NOW), "2h");
+    assert.equal(rowMeta(byId("i1"), NOW), "1h 50m left");
+    assert.equal(rowMeta(byId("i4"), NOW), "Waiting 4h");
+    assert.equal(rowMeta(byId("i5"), NOW), "Waiting 2h");
     assert.equal(rowMeta(byId("i6"), NOW), "9:12");
     assert.equal(rowMeta(byId("i7"), NOW), "Yesterday");
   });

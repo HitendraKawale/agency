@@ -1,6 +1,7 @@
 // The command menu's global groups, built on the server: every page in the sidebar, every client in the Pipeline
 // data it is given (Postgres or the fixtures, lib/server/pipeline.ts), every invoice, New request and New invoice, and
 // Sign out.
+import { sectionHref } from "@/lib/platform/project";
 import { allNav } from "@/components/platform/admin/nav";
 import { isAdmin, may, type Access } from "@/lib/crew/access";
 import { amountOf, daysLate, stateGlyph } from "@/lib/invoices/list";
@@ -39,12 +40,12 @@ export function globalCommands(data: PipelineData, invoices: readonly InvoiceRec
     .sort((a, b) => Number(waiting(b.step)) - Number(waiting(a.step)) || a.name.localeCompare(b.name))
     .map((r) => ({
       id: `client-${r.id}`,
-      group: "Clients",
+      group: "Projects",
       label: r.name,
       sub: stepWord(r),
       keywords: `${r.contact.name} ${r.description ?? r.summary}`,
       lead: { kind: "favicon", src: r.favicon },
-      run: { kind: "go", href: `/admin/clients/${r.id}` },
+      run: { kind: "go", href: sectionHref(r.id, "overview") },
     }));
 
   const documents = invoices.map(

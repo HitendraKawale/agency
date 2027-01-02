@@ -42,16 +42,23 @@ export function ClientShell({ children, more = [], iconDomain = null, ...given }
   );
 }
 
-const onBar: SectionId[] = ["overview", "activity", "calendar", "money"];
+/** What the phone's bar has room for, in this order; the rest is in More. Before there is work, the contract is what there is. */
+const barOf = (only: readonly SectionId[]) => {
+  const main = (["overview", "activity", "calendar", "money"] as const).filter((s) => only.includes(s));
+  return main.length < 4 && only.includes("contract") ? sections.map((s) => s.id).filter((s) => s === "contract" || main.some((m) => m === s)) : [...main];
+};
 
 type More = { label: string; href: string }[];
 
 function Shell({ more, iconDomain, children }: { more: More; iconDomain: string | null; children: ReactNode }) {
-  const { row, me, person, turns, lead, write, live, looking, writes } = useProject();
+  const { row, me, person, turns, lead, write, live, looking, writes, filled } = useProject();
   const { name, initials } = person(me);
   const section = sectionAt(usePathname());
+  // one that was opened from its address shows while they are on it
+  const only = sections.map((s) => s.id).filter((s) => s === section || filled.includes(s));
   const user = { name: firstName(name), initials };
-  const waiting = turns.length || undefined;
+  // Home lists them, so the count is only for the other pages
+  const waiting = (section !== "overview" && turns.length) || undefined;
   return (
     <MotionConfig reducedMotion="user" transition={{ duration: 0.45, ease: EXPO }}>
       <div className="flex h-dvh max-md:[--bar:72px]">
@@ -62,7 +69,7 @@ function Shell({ more, iconDomain, children }: { more: More; iconDomain: string 
           </div>
           <nav aria-label="Your project" className="isolate mt-3.5 flex flex-1 flex-col px-4">
             <LayoutGroup id="desk">
-              <ProjectNav id={row.id} side="client" home={live && !looking} more={more} waiting={waiting} />
+              <ProjectNav id={row.id} side="client" only={only} home={live && !looking} more={more} waiting={waiting} />
             </LayoutGroup>
             <div className="mt-auto pb-4">
               {looking ? <Back id={row.id} /> : <UserRow user={user} />}
@@ -77,12 +84,13 @@ function Shell({ more, iconDomain, children }: { more: More; iconDomain: string 
                 <span className="truncate">{row.name}</span>
               </span>
               <span className="pf-grow" />
-              {writes && <Button size="md" onClick={() => write({ title: `Write to ${lead?.name ?? "us"}`, placeholder: "Tell us something, or ask" })}>{`Write to ${lead?.name ?? "us"}`}</Button>}
+              {/* these two have the box itself on the page */}
+              {writes && section !== "activity" && section !== "files" && <Button size="md" onClick={() => write({ title: `Write to ${lead?.name ?? "us"}`, placeholder: "Tell us something, or ask" })}>{`Write to ${lead?.name ?? "us"}`}</Button>}
             </header>
             {children}
           </section>
         </main>
-        <Bar section={section} waiting={waiting} user={user} more={more} />
+        <Bar only={only} section={section} waiting={waiting} user={user} more={more} />
       </div>
     </MotionConfig>
   );
@@ -93,8 +101,9 @@ function Back({ id }: { id: string }) {
   return <ButtonLink href={`/admin/projects/${id}`}>Back to our side</ButtonLink>;
 }
 
-function Bar({ section, waiting, user, more: pages }: { more: More; section: SectionId; waiting?: number; user: { name: string; initials: string } }) {
+function Bar({ only, section, waiting, user, more: pages }: { only: readonly SectionId[]; more: More; section: SectionId; waiting?: number; user: { name: string; initials: string } }) {
   const { row, href, live, looking } = useProject();
+  const onBar: readonly SectionId[] = barOf(only);
   const [open, setOpen] = useState(false);
   const more = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -103,7 +112,7 @@ function Bar({ section, waiting, user, more: pages }: { more: More; section: Sec
   const fill = <motion.span layoutId="bar" className="absolute inset-0 -z-10 rounded-full bg-[#2b2b2b]" />;
   return (
     <>
-      <nav aria-label="Your project" style={{ "--w": "min(400px, calc(100vw - 16px))" } as CSSProperties} className="desk-bar fixed bottom-[max(8px,env(safe-area-inset-bottom))] left-1/2 isolate z-20 grid w-(--w) -translate-x-1/2 grid-cols-5 rounded-full bg-[#161616]/95 p-1 backdrop-blur-md md:hidden">
+      <nav aria-label="Your project" style={{ "--w": `min(${(onBar.length + 1) * 80}px, calc(100vw - 16px))`, gridTemplateColumns: `repeat(${onBar.length + 1}, minmax(0, 1fr))` } as CSSProperties} className="desk-bar fixed bottom-[max(8px,env(safe-area-inset-bottom))] left-1/2 isolate z-20 grid w-(--w) -translate-x-1/2 rounded-full bg-[#161616]/95 p-1 backdrop-blur-md md:hidden">
         <LayoutGroup id="bar">
           {onBar.map((id) => (
             <Link key={id} href={href(id)} aria-current={id === section ? "page" : undefined} className={item(id === section)}>
@@ -126,7 +135,7 @@ function Bar({ section, waiting, user, more: pages }: { more: More; section: Sec
       </nav>
       <MorphSheet open={open} onClose={close} origin={origin} label="Your project" className="pf-morph-nav">
         <LayoutGroup id="desk-sheet">
-          <ProjectNav id={row.id} side="client" home={live && !looking} more={pages} waiting={waiting} onNavigate={close} />
+          <ProjectNav id={row.id} side="client" only={only} home={live && !looking} more={pages} waiting={waiting} onNavigate={close} />
         </LayoutGroup>
         <div className="mt-3">
           {looking ? <Back id={row.id} /> : <UserRow user={user} />}

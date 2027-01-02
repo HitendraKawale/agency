@@ -19,8 +19,10 @@ import { enqueueDue } from "./due";
 import { runHandover, runQuote } from "./handover";
 import { runInvoice } from "./invoice";
 import { drain, nextDue, type DrainResult } from "./outbox";
+import { runBroken, runFixed } from "./problem";
 import { runProposal } from "./proposal";
 import { runReceipt } from "./receipt";
+import { runReceived } from "./received";
 import { runPayout, runReferralShare } from "./referral";
 import { runReferralInvite } from "./referral-invite";
 import { runReferrerLink } from "./referrer-link";
@@ -29,7 +31,7 @@ import { runReply } from "./reply";
 import { runApproval, runMissing, runUpdate, runUpdates } from "./work";
 
 /** Every kind of outbox job, and what runs it. */
-export const handlers = { digest: runDigest, choose: runChoose, icon: runIcon, added: runAdded, reply: runReply, proposal: runProposal, invoice: runInvoice, receipt: runReceipt, payout: runPayout, "referral-share": runReferralShare, "referral-invite": runReferralInvite, "referrer-link": runReferrerLink, applicant: runApplicantReply, broadcast: runBroadcast, "broadcast-test": runBroadcastTest, update: runUpdate, updates: runUpdates, approval: runApproval, need: runMissing, change: runChange, ready: runReady, chase: runChase, nudge: runNudge, "invoice-due": runReminder, "invoice-reminder": runReminder, costs: runCosts, handover: runHandover, quote: runQuote };
+export const handlers = { digest: runDigest, received: runReceived, choose: runChoose, icon: runIcon, added: runAdded, reply: runReply, broken: runBroken, fixed: runFixed, proposal: runProposal, invoice: runInvoice, receipt: runReceipt, payout: runPayout, "referral-share": runReferralShare, "referral-invite": runReferralInvite, "referrer-link": runReferrerLink, applicant: runApplicantReply, broadcast: runBroadcast, "broadcast-test": runBroadcastTest, update: runUpdate, updates: runUpdates, approval: runApproval, need: runMissing, change: runChange, ready: runReady, chase: runChase, nudge: runNudge, "invoice-due": runReminder, "invoice-reminder": runReminder, costs: runCosts, handover: runHandover, quote: runQuote };
 
 /** `checks` is there only when the database doesn't answer or refuses writes, which it can't store itself (lib/checks/run.ts). */
 export type TickResult = DrainResult & { checks?: string };

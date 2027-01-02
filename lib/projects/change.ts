@@ -6,11 +6,12 @@
 // Hold stops the clock that pauses and closes a quiet project (lib/chase); release lets it go on from where it was.
 import { Schema } from "effect";
 import { firstName } from "@/lib/platform/format";
-import { isOpen, type PipelineRow, type Step } from "@/lib/platform/pipeline";
+import { isOpen, urgencies, urgencyLabel, type PipelineRow, type Step, type Urgency } from "@/lib/platform/pipeline";
 
 export const ProjectChange = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("owner"), ownerId: Schema.NullOr(Schema.String) }),
   Schema.Struct({ kind: Schema.Literal("ball"), ball: Schema.Literals(["us", "client"]) }),
+  Schema.Struct({ kind: Schema.Literal("urgency"), urgency: Schema.Literals(urgencies) }),
   Schema.Struct({ kind: Schema.Literal("pause") }),
   Schema.Struct({ kind: Schema.Literal("close") }),
   Schema.Struct({ kind: Schema.Literal("reopen") }),
@@ -24,7 +25,7 @@ export const ProjectChange = Schema.Union([
 export type ProjectChange = typeof ProjectChange.Type;
 
 /** The fields a change touches, as stored. */
-export type ProjectState = { ownerId: string | null; ball: "us" | "client"; pausedAt: Date | null; closedAt: Date | null; sharedAt: Date | null; heldAt: Date | null; deletedAt: Date | null };
+export type ProjectState = { ownerId: string | null; ball: "us" | "client"; pausedAt: Date | null; closedAt: Date | null; sharedAt: Date | null; heldAt: Date | null; deletedAt: Date | null; urgency: Urgency };
 
 /** The stored fields after `change`, or null when it changes nothing (already paused, same owner). */
 export function nextState(before: ProjectState, change: ProjectChange, now: Date): ProjectState | null {
@@ -33,6 +34,8 @@ export function nextState(before: ProjectState, change: ProjectChange, now: Date
       return change.ownerId === before.ownerId ? null : { ...before, ownerId: change.ownerId };
     case "ball":
       return change.ball === before.ball ? null : { ...before, ball: change.ball };
+    case "urgency":
+      return change.urgency === before.urgency ? null : { ...before, urgency: change.urgency };
     case "pause":
       return before.pausedAt || before.closedAt ? null : { ...before, pausedAt: now };
     case "close":
@@ -75,6 +78,8 @@ export function activityText(change: ProjectChange, by: { id: string; name: stri
       return change.ownerId === by.id ? `${by.name} took it` : `${by.name} gave it to ${names.owner ?? "someone"}`;
     case "ball":
       return change.ball === "client" ? `${by.name} marked it waiting on ${firstName(names.contact)}` : `${by.name} marked it as needing us`;
+    case "urgency":
+      return `${by.name} set its urgency to ${urgencyLabel[change.urgency].toLowerCase()}`;
     case "pause":
       return `${by.name} paused it`;
     case "close":
@@ -115,6 +120,8 @@ export function applyToRow(row: PipelineRow, change: ProjectChange, todayIso: st
       return { ...row, ownerId: change.ownerId };
     case "ball":
       return { ...settled(row), ball: change.ball };
+    case "urgency":
+      return { ...row, urgency: change.urgency };
     case "pause":
       return isOpen(row.step) ? { ...settled(row), step: "paused", reached: row.step } : row;
     case "close":

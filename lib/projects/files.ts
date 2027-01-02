@@ -1,10 +1,10 @@
 // What someone sends with a message, or in answer to something we asked for (table `attachment`): photos, voice notes and
 // files, kept in our own Postgres. Each is uploaded on its own first (app/files/route.ts), because a request to a function can
 // carry 4.5 MB, and the message then names it. One that is never sent is deleted a day later.
-import { and, count, eq, inArray, isNull, lt } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { Effect } from "effect";
 import { Db, type Database } from "@/lib/db/db";
-import { attachment, project } from "@/lib/db/schema";
+import { attachment, project, projectLink } from "@/lib/db/schema";
 import type { Piece } from "@/lib/platform/desk";
 import type { Editor } from "@/lib/projects/edit";
 import type { Tx } from "@/lib/requests/save";
@@ -78,11 +78,12 @@ export const keepFile = Effect.fn("keepFile")(function* (input: { projectId: str
   });
 });
 
-/** Why `ids` can't go with what `author` is sending, or null: each has to be theirs, on this project and not sent yet. */
+/** Why `ids` can't go with what `author` is sending, or null: each has to be from their side, on this project and not sent yet. */
 export async function cantSend(tx: Tx, projectId: string, ids: readonly string[], author: Author): Promise<string | null> {
   if (ids.length === 0) return null;
   if (ids.length > MAX_FILES || new Set(ids).size !== ids.length) return `a message has up to ${MAX_FILES} files`;
-  const mine = "crewId" in author ? eq(attachment.crewId, author.crewId) : eq(attachment.clientName, author.clientName);
+  // any of us may send what one of us kept as a resource
+  const mine = "crewId" in author ? isNotNull(attachment.crewId) : eq(attachment.clientName, author.clientName);
   const found = await tx.select({ id: attachment.id }).from(attachment).where(and(inArray(attachment.id, [...ids]), eq(attachment.projectId, projectId), isNull(attachment.messageId), isNull(attachment.needId), mine));
   return found.length === ids.length ? null : "a file isn't there any more";
 }
@@ -92,9 +93,9 @@ export const attach = async (tx: Tx, ids: readonly string[], to: { messageId: nu
   if (ids.length) await tx.update(attachment).set(to).where(inArray(attachment.id, [...ids]));
 };
 
-/** Delete what was uploaded more than a day ago and never sent. */
+/** Delete what was uploaded more than a day ago and never sent, unless it was kept as a resource (./links.ts) or is in a document (./docs.ts). */
 export const dropUnsent = (db: Pick<Database, "delete">, now: Date) =>
-  db.delete(attachment).where(and(isNull(attachment.messageId), isNull(attachment.needId), lt(attachment.at, new Date(now.getTime() - WAITING_MS))));
+  db.delete(attachment).where(and(isNull(attachment.messageId), isNull(attachment.needId), isNull(attachment.docId), lt(attachment.at, new Date(now.getTime() - WAITING_MS)), sql`not exists (select 1 from ${projectLink} where ${projectLink.attachmentId} = ${attachment.id})`));
 
 /** A file with its bytes, and the project whose people may open it. */
 export const loadFile = Effect.fn("loadFile")(function* (id: string) {

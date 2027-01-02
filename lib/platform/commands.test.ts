@@ -18,10 +18,10 @@ const commands: Command[] = [
   go("Go to", "Inbox"),
   go("Go to", "Pipeline"),
   go("Go to", "Invoices"),
-  go("Clients", "Halden Coffee", "Proposal sent"),
-  go("Clients", "Kestrel Freight", "Proposal sent"),
-  go("Clients", "Moneybee", "In revision"),
-  go("Clients", "Relay", "Active"),
+  go("Projects", "Halden Coffee", "Proposal sent"),
+  go("Projects", "Kestrel Freight", "Proposal sent"),
+  go("Projects", "Moneybee", "In revision"),
+  go("Projects", "Relay", "Active"),
   go("Invoices", "INV-25-26/014", "Lumen Clinics, overdue", "lumen build"),
 ];
 
@@ -32,14 +32,14 @@ describe("searchCommands", () => {
     assert.deepEqual(shape(""), [
       "Lumen Clinics: Post update, Add to favorites",
       "Go to: Inbox, Pipeline",
-      "Clients: Halden Coffee, Kestrel Freight, Moneybee",
+      "Projects: Halden Coffee, Kestrel Freight, Moneybee",
     ]);
   });
   it("needs every word, and puts labels that start with it first", () => {
     // "in" is inside "Pipeline" too, so it comes after the labels that start with it
-    assert.deepEqual(shape("in"), ["Go to: Inbox, Invoices, Pipeline", "Invoices: INV-25-26/014", "Clients: Moneybee"]);
+    assert.deepEqual(shape("in"), ["Go to: Inbox, Invoices, Pipeline", "Invoices: INV-25-26/014", "Projects: Moneybee"]);
     assert.deepEqual(shape("lumen overdue"), ["Invoices: INV-25-26/014"]);
-    assert.deepEqual(shape("proposal"), ["Clients: Halden Coffee, Kestrel Freight"]);
+    assert.deepEqual(shape("proposal"), ["Projects: Halden Coffee, Kestrel Freight"]);
     assert.deepEqual(shape("zzz"), []);
   });
 });

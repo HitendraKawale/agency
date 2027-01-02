@@ -65,6 +65,8 @@ export type InboxItem = {
   replyByIso: string | null;
   /** a stored client message waiting for our answer: it needs a reply, with how long it has waited, no clock */
   asks?: boolean;
+  /** what they say is broken and we haven't mended: a stored message, and whether nobody can use the site */
+  broken?: { messageId: number; blocking: boolean };
   threadId: string;
   /** the message in the thread that this item is about; its keys show beneath it */
   messageId?: string;
@@ -78,6 +80,8 @@ export type InboxItem = {
     projectId: string;
     /** the request that opened it, which can be marked spam; null on a project added by hand */
     requestId: number | null;
+    /** nobody in the crew has opened that request yet, which its own page would say (lib/requests/follow.ts) */
+    unopened: boolean;
     /** the project's version, for taking it */
     rev: number;
     /** where a reply goes */
@@ -86,6 +90,9 @@ export type InboxItem = {
     lastMessageId: number | null;
   };
 };
+
+/** A piece of my own work that has started and isn't finished, on any project (lib/projects/my-work.ts). */
+export type MyWork = { id: string; title: string; endIso: string; projectId: string; project: string };
 
 /** `live` is true when the items come from Postgres and writes are saved. */
 export type InboxData = { items: InboxItem[]; threads: Thread[]; crew: Crew[]; nowIso: string; live: boolean };
@@ -101,7 +108,7 @@ export type InboxChange =
   /** P and F, on the message the item is about */
   | { kind: "verdict"; itemId: string; state: "fix" | "priced"; verdict: string };
 
-/** The inbox with `change` applied. A reply answers its item; a note does not. */
+/** The inbox with `change` applied. A reply answers its item, unless something is broken, which stays until it is mended; a note does not. */
 export function applyToInbox(data: InboxData, change: InboxChange): InboxData {
   const item = data.items.find((i) => i.id === change.itemId);
   if (!item) return data;
@@ -124,7 +131,7 @@ export function applyToInbox(data: InboxData, change: InboxChange): InboxData {
       const entry: ThreadEntry = change.kind === "note" ? { kind: "note", id, author, atIso, body, state } : { kind: "message", id, author, crew: true, atIso, body, state };
       return {
         ...data,
-        items: change.kind === "reply" ? patch({ answered: true, unsent: false }) : data.items,
+        items: change.kind === "reply" ? patch(item.broken ? { replyByIso: null, unsent: false } : { answered: true, unsent: false }) : data.items,
         threads: patchThread((entries) => [...entries.filter((e) => e.id !== id), entry]),
       };
     }
@@ -143,6 +150,7 @@ export function parseInboxView(v: string | string[] | undefined): InboxView {
 }
 
 export const inboxGroups = [
+  { id: "broken", label: "Broken", glyph: "failed" },
   { id: "reply", label: "Needs a reply", glyph: "waiting" },
   { id: "unclaimed", label: "Nobody has it", glyph: "request" },
   { id: "request", label: "New requests", glyph: "request" },
@@ -154,6 +162,7 @@ export type InboxGroupId = (typeof inboxGroups)[number]["id"];
 export function groupOf(item: InboxItem): InboxGroupId {
   if (item.spam) return "spam";
   if (item.unsent) return "reply";
+  if (item.broken) return "broken";
   if (item.ownerId === null) return "unclaimed";
   if (item.kind === "request") return "request";
   if (item.replyByIso || item.asks) return "reply";
@@ -178,16 +187,20 @@ export type InboxGroup = { id: InboxGroupId; label: string; glyph: GlyphState; i
  */
 export function buildInbox(items: readonly InboxItem[], view: InboxView, me: string, keep?: string): InboxGroup[] {
   const visible = items.filter((i) => inInboxView(i, view, me) && (!i.answered || i.id === keep));
-  const sortKey = (i: InboxItem) => i.replyByIso ?? i.receivedIso;
+  const sortKey = (i: InboxItem) => `${i.broken?.blocking ? 0 : 1}${i.replyByIso ?? i.receivedIso}`;
   return inboxGroups
     .map((g) => ({
       ...g,
       items: visible
         .filter((i) => groupOf(i) === g.id)
-        .sort((a, b) => (g.id === "reply" ? sortKey(a).localeCompare(sortKey(b)) : b.receivedIso.localeCompare(a.receivedIso))),
+        .sort((a, b) => (g.id === "reply" || g.id === "broken" ? sortKey(a).localeCompare(sortKey(b)) : b.receivedIso.localeCompare(a.receivedIso))),
     }))
     .filter((g) => g.items.length > 0);
 }
+
+/** How much needs me: what is in my Inbox and isn't only news, and my own work that is late or ends today. */
+export const needsMe = (data: Pick<InboxData, "items" | "nowIso">, work: readonly MyWork[], me: string): number =>
+  buildInbox(data.items, "mine", me).reduce((n, g) => n + (g.id === "fyi" ? 0 : g.items.length), 0) + work.filter((w) => w.endIso <= istDate(new Date(data.nowIso))).length;
 
 // ---- Clock labels, on the India clock ---------------------------------------------------------------
 
@@ -218,6 +231,9 @@ export function duration(ms: number): string {
   return r === 0 ? `${h}h` : `${h}h ${r}m`;
 }
 
+/** Whether it is past the time they were told, or within the last hour of it. */
+export const isPressing = (item: InboxItem, nowIso: string) => Boolean(item.replyByIso && !item.answered && Date.parse(item.replyByIso) - Date.parse(nowIso) < 3_600_000);
+
 /** When a message was written: "Tue 19:25", or "29 Nov" once it is more than six days old. */
 export function messageTime(iso: string, nowIso: string): string {
   const p = ist(iso);
@@ -235,19 +251,27 @@ export function rowTime(iso: string, nowIso: string): string {
 }
 
 /**
- * The figure on the right of a row. Needs a reply: the time left to answer, or how long it has waited when no
- * clock is running. Nobody has it and new requests: how long it has waited. For your information: when it happened.
+ * The figure on the right of a row, which says which way it counts. Needs a reply: the time left to answer, or how long it
+ * has waited when no clock is running. Nobody has it and new requests: how long it has waited. For your information: when
+ * it happened.
  */
 export function rowMeta(item: InboxItem, nowIso: string): string {
   if (item.answered) return "Answered";
   if (item.unsent) return "Not sent";
   const now = Date.parse(nowIso);
+  const left = (byIso: string) => (Date.parse(byIso) < now ? "Late" : `${duration(Date.parse(byIso) - now).replace(/^(\d{2}h) .*/, "$1")} left`);
+  // nobody needs the minutes of a wait that is hours long
+  const waited = `Waiting ${duration(now - Date.parse(item.receivedIso)).replace(/^(\d+h) .*/, "$1")}`;
   switch (groupOf(item)) {
+    case "broken":
+      // answered, and not mended yet
+      if (!item.replyByIso) return "Being fixed";
+      return left(item.replyByIso);
     case "reply":
-      return duration(item.replyByIso ? Date.parse(item.replyByIso) - now : now - Date.parse(item.receivedIso));
+      return item.replyByIso ? left(item.replyByIso) : waited;
     case "unclaimed":
     case "request":
-      return duration(now - Date.parse(item.receivedIso));
+      return waited;
     case "fyi":
     case "spam":
       return rowTime(item.receivedIso, nowIso);

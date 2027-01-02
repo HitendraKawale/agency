@@ -151,6 +151,8 @@ export const addRequestTo = Effect.fn("addRequestTo")(function* (input: { token:
     // first the removal, which refuses if anything of the crew's points at it; inside its own savepoint, so a refusal writes nothing
     try {
       await tx.transaction(async (sp) => {
+        // what they added from the request's own page (./follow.ts) goes along; anything of ours was refused above
+        await sp.update(message).set({ projectId: target.id }).where(eq(message.projectId, p.id));
         await sp.delete(outbox).where(and(eq(outbox.key, `icon:${p.id}`), isNull(outbox.doneAt)));
         await sp.delete(activity).where(eq(activity.projectId, p.id));
         await sp.delete(request).where(eq(request.id, r.id));

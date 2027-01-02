@@ -2,6 +2,7 @@ import { AccessProvider } from "@/components/platform/access";
 import { GoKeys } from "@/components/platform/admin/go-keys";
 import { Shortcuts } from "@/components/platform/admin/shortcuts";
 import { Toaster } from "@/components/platform/toast";
+import { Viewer } from "@/components/platform/viewer";
 import { CommandMenu } from "@/components/platform/command-menu";
 import { globalCommands } from "@/lib/platform/fixtures/commands";
 import { MobileNav } from "@/components/platform/admin/mobile-nav";
@@ -10,12 +11,12 @@ import { FoldButton, FoldProvider } from "@/components/platform/admin/fold";
 import { RAIL_COOKIE } from "@/components/platform/admin/nav";
 import { Sidebar } from "@/components/platform/admin/sidebar";
 import { TooltipGroup } from "@/components/platform/tooltip";
-import { buildInbox } from "@/lib/platform/inbox";
+import { needsMe } from "@/lib/platform/inbox";
 import { requireCrew } from "@/lib/auth/server";
 import { newApplications } from "@/lib/server/applications";
 import { openDecisions } from "@/lib/server/decisions";
 import { may } from "@/lib/crew/access";
-import { inboxData } from "@/lib/server/inbox";
+import { inboxData, myWork } from "@/lib/server/inbox";
 import { invoicesData } from "@/lib/server/invoices";
 import { pipelineData } from "@/lib/server/pipeline";
 import { waitingReferrers } from "@/lib/server/referrals";
@@ -29,13 +30,13 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
   const user = { name: me.name, initials: me.initials };
   // someone who may not see prices is sent none of the invoices
   const [inbox, pipeline, { invoices }] = await Promise.all([inboxData(), pipelineData(), may(me, "money") ? invoicesData() : { invoices: [] }]);
-  const [applications, decisions] = await Promise.all([newApplications(), openDecisions()]);
+  const [applications, decisions, work] = await Promise.all([newApplications(), openDecisions(), myWork()]);
   const counts = {
     // nobody has answered them yet, and nobody has settled them yet
     applications,
     decisions,
-    // what is in my Inbox: mine plus what nobody has, spam left out
-    inbox: buildInbox(inbox.items, "mine", me.id).reduce((n, g) => n + g.items.length, 0),
+    // who waits for me, and my work that is late or ends today; news isn't counted
+    inbox: needsMe(inbox, work, me.id),
     invoices: invoices.filter((i) => i.state === "overdue").length,
     // someone is owed their share
     referrals: may(me, "money") ? await waitingReferrers() : 0,
@@ -50,7 +51,7 @@ export default async function AdminLayout({ children }: Readonly<{ children: Rea
         <MobileNav user={user} counts={counts} />
         <main className="pf-main pf-folds">
           <FoldButton />
-          {children}
+          <Viewer>{children}</Viewer>
         </main>
       </FoldProvider>
       <GoKeys />

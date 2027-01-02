@@ -36,6 +36,7 @@ const stored = (s: ProjectState) => ({
   sharedAt: s.sharedAt?.toISOString() ?? null,
   heldAt: s.heldAt?.toISOString() ?? null,
   deletedAt: s.deletedAt?.toISOString() ?? null,
+  urgency: s.urgency,
 });
 
 /** Whoever changed a project last, for an edit that missed it: the crew by their audit row, or the client by writing, signing, approving a phase, sending something, or answering a change or about a quote. */
@@ -80,7 +81,7 @@ export const editProject = Effect.fn("editProject")(function* (input: { projectI
       // a shared project lets its client's contact sign in, so there has to be an address to sign in with
       if (change.kind === "share" && !c?.email) return { kind: "refused", reason: `${p.clientId} has no contact email to share with` };
 
-      const before: ProjectState = { ownerId: p.ownerId, ball: p.ball, pausedAt: p.pausedAt, closedAt: p.closedAt, sharedAt: p.sharedAt, heldAt: p.heldAt, deletedAt: p.deletedAt };
+      const before: ProjectState = { ownerId: p.ownerId, ball: p.ball, pausedAt: p.pausedAt, closedAt: p.closedAt, sharedAt: p.sharedAt, heldAt: p.heldAt, deletedAt: p.deletedAt, urgency: p.urgency };
       const no = changeRefused(before, change);
       if (no) return { kind: "refused", reason: no };
       // an invoice's number can't be taken back, so neither can the project it was for

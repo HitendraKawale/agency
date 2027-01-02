@@ -2,6 +2,7 @@
 
 import { createContext, use, useState } from "react";
 import { toast } from "@/components/platform/toast";
+import { docsOf, useViewer } from "@/components/platform/viewer";
 import type { Piece } from "@/lib/platform/desk";
 import { MAX_FILE_BYTES, TOO_BIG } from "@/lib/projects/file-limits";
 import { Glyph, glyphs } from "./glyph";
@@ -112,20 +113,11 @@ export function usePieces() {
   };
 }
 
-/** Browsers won't open a data: address in a tab, so it is handed over as a file of its own. Only what a tab shows safely opens there. */
-export async function openPiece(piece: Piece) {
-  if (!piece.src) return;
-  if (!piece.src.startsWith("data:")) return void window.open(piece.src, "_blank", "noreferrer");
-  const url = URL.createObjectURL(await (await fetch(piece.src)).blob());
-  const a = Object.assign(document.createElement("a"), { href: url, rel: "noreferrer", target: "_blank" });
-  if (piece.kind === "file") a.download = piece.name;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
-/** What came with a message. Before it is sent, each has a way off (`onDrop`). */
+/** What came with a message, which opens over the page. Before it is sent, each has a way off (`onDrop`). */
 export function Pieces({ pieces, onDrop }: { pieces: readonly Piece[]; onDrop?: (id: string) => void }) {
+  const show = useViewer();
   if (!pieces.length) return null;
+  const docs = docsOf(pieces);
   const off = (p: Piece) =>
     onDrop && (
       <button type="button" onClick={() => onDrop(p.id)} aria-label={`Take ${p.name} off`} className="absolute right-1 top-1 grid size-6 place-items-center rounded-full bg-noir/75 text-ink transition-colors duration-150 hover:bg-noir">
@@ -142,7 +134,7 @@ export function Pieces({ pieces, onDrop }: { pieces: readonly Piece[]; onDrop?: 
           </span>
         ) : (
           <span key={p.id} className="relative">
-            <button type="button" onClick={() => void openPiece(p)} disabled={!p.src} title={p.name} className="block overflow-hidden rounded-xl bg-raised text-left transition-colors duration-150 enabled:hover:bg-raised-hover">
+            <button type="button" onClick={() => show(docs, docs.findIndex((d) => d.id === p.id))} disabled={!p.src} title={p.name} className="block overflow-hidden rounded-xl bg-raised text-left transition-colors duration-150 enabled:hover:bg-raised-hover">
               {p.kind === "image" ? (
                 // eslint-disable-next-line @next/next/no-img-element -- what someone just sent, already small
                 <img src={p.src} alt={p.name} className="h-28 w-auto max-w-[220px] object-cover" />

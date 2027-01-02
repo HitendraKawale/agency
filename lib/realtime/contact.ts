@@ -41,17 +41,23 @@ export async function conciergeLine(
 /** Why a request did not send: too many from here (429), BotID took it for a bot (403), or the server couldn't save it. */
 export type SendFailure = "limit" | "check" | "down";
 
+/** What a saved request answers with. */
+export type Sent = { answerBy: string | null; follow: string | null };
+
 /**
  * Send the request. It goes to /api/contact on our own server, which checks it with Vercel BotID and
- * saves it (app/api/contact/route.ts). `website` is the hidden field only bots fill in. Resolves null
- * once saved.
+ * saves it (app/api/contact/route.ts). `website` is the hidden field only bots fill in. Once saved it
+ * resolves what the last screen needs: the day they hear back and the path of the request's own page.
  */
-export async function sendRequest(visit: string, answers: Answers, website: string): Promise<SendFailure | null> {
+export async function sendRequest(visit: string, answers: Answers, website: string): Promise<SendFailure | Sent> {
   try {
     const res = await fetch("/api/contact", { method: "POST", body: JSON.stringify({ visit, website, ...answers }) });
     if (res.status === 429) return "limit";
     if (res.status === 403) return "check";
-    return res.ok ? null : "down";
+    if (!res.ok) return "down";
+    // it is saved, so an answer that can't be read only costs the link
+    const said = (await res.json().catch(() => ({}))) as Partial<Sent>;
+    return { answerBy: said.answerBy ?? null, follow: said.follow ?? null };
   } catch {
     return "down";
   }

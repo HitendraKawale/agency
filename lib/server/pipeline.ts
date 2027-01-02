@@ -15,7 +15,7 @@ export const pinnedDay = (today: string | undefined) =>
 /** The Pipeline as someone who may not see prices sees it. */
 const unpriced = (data: PipelineData): PipelineData => ({
   ...data,
-  rows: data.rows.map((r) => ({ ...r, valuePaise: null, activity: r.activity.map((a) => ({ ...a, text: withoutTypedAmounts(a.text) })) })),
+  rows: data.rows.map((r) => ({ ...r, valuePaise: null, said: r.said?.body ? { ...r.said, body: withoutTypedAmounts(r.said.body) } : r.said, activity: r.activity.map((a) => ({ ...a, text: withoutTypedAmounts(a.text) })) })),
 });
 
 /** For whoever is signed in: prices are taken out here, so no page can forget to. */

@@ -13,8 +13,9 @@ function secret(): string {
   if (!s) throw new Error("BETTER_AUTH_SECRET is not set");
   return s;
 }
-// named for its one use, so this signature is no good for anything else the secret signs
-const mac = (payload: string) => createHmac("sha256", secret()).update(`choose:${payload}`).digest();
+// named for its use, so one kind of link's signature is no good for another, or for anything else the secret signs
+const mac = (payload: string, use: "choose" | "follow" = "choose") => createHmac("sha256", secret()).update(`${use}:${payload}`).digest();
+const same = (given: Buffer, right: Buffer) => given.length === right.length && timingSafeEqual(given, right);
 
 export function chooseToken(requestId: number, email: string, at: Date): string {
   const payload = Buffer.from(`${requestId}:${at.getTime()}:${email.trim().toLowerCase()}`).toString("base64url");
@@ -28,8 +29,7 @@ export function readChooseToken(token: string, now: Date): ChooseLink | null {
   const [payload, signature, ...rest] = token.split(".");
   if (!payload || !signature || rest.length || token.length > 600) return null;
   const given = Buffer.from(signature, "base64url");
-  const right = mac(payload);
-  if (given.length !== right.length || !timingSafeEqual(given, right)) return null;
+  if (!same(given, mac(payload))) return null;
   const said = /^(\d+):(\d+):(.+)$/.exec(Buffer.from(payload, "base64url").toString());
   if (!said?.[3]) return null;
   const at = new Date(Number(said[2]));
@@ -39,3 +39,22 @@ export function readChooseToken(token: string, now: Date): ChooseLink | null {
 
 /** What the email's tiles link to: the page, with the answer they tapped already picked. */
 export const choosePath = (token: string, pick: string) => `/request/${token}?pick=${encodeURIComponent(pick)}`;
+
+/**
+ * The link to a request's own page (lib/requests/follow.ts), for whoever sent it: on the form's last screen and in the first
+ * email. It says only which request, and has no end, because the email it is in is kept.
+ */
+export function followToken(requestId: number): string {
+  const payload = `f${requestId}`;
+  return `${payload}.${mac(payload, "follow").toString("base64url")}`;
+}
+
+/** The request a follow link is for, or null when we didn't make it. */
+export function readFollowToken(token: string): number | null {
+  const said = /^(f(\d{1,15}))\.([A-Za-z0-9_-]{43})$/.exec(token);
+  if (!said?.[1] || !said[3] || !same(Buffer.from(said[3], "base64url"), mac(said[1], "follow"))) return null;
+  return Number(said[2]);
+}
+
+/** The path of a request's own page, or null without the secret that signs it: what it goes in is sent without the link. */
+export const followPath = (requestId: number): string | null => (process.env.BETTER_AUTH_SECRET ? `/request/${followToken(requestId)}` : null);

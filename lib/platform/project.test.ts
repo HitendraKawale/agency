@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { barsOf, chapters, goLive, quiet, stretches, weekday, weeksBetween, type Branch, type Commit, type Task } from "./project";
+import { barsOf, chapters, daysLate, goLive, phaseAt, quiet, stretches, weekday, weeksBetween, type Branch, type Commit, type Task } from "./project";
 
 const task = (id: string, startIso: string, endIso: string): Task => ({ id, who: "a", title: id, startIso, endIso, kind: "work" });
 
@@ -43,4 +43,13 @@ test("every line of the history is in one chapter, in the order it was in", () =
 
 test("rows stand apart for the days between them, up to a limit", () => {
   assert.deepEqual([quiet("2026-12-02", "2026-12-02"), quiet("2026-12-02", "2026-12-01"), quiet("2026-12-05", "2026-12-01"), quiet("2026-12-31", "2026-10-01")], [0, 0, 21, 64]);
+});
+
+test("work is late once its last day has passed, until somebody says it is done", () => {
+  const t: Task = { id: "a", who: "x", title: "Slots", startIso: "2026-12-01", endIso: "2026-12-04", kind: "work" };
+  assert.deepEqual(["2026-12-04", "2026-12-06"].map((today) => daysLate(t, today)), [0, 2]);
+  assert.equal(daysLate({ ...t, doneIso: "2026-12-05" }, "2026-12-06"), 0);
+  assert.equal(daysLate({ ...t, kind: "ask" }, "2026-12-06"), 0, "what a client owes us isn't our work being late");
+  const phases = [{ endIso: "2026-12-03" }, { endIso: "2026-12-10" }];
+  assert.deepEqual(["2026-12-03", "2026-12-04", "2026-12-20"].map((endIso) => phaseAt({ ...t, endIso }, phases)), [0, 1, 1]);
 });
