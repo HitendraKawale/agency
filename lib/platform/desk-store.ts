@@ -36,7 +36,7 @@ const save = (id: string, deeds: readonly Deed[]) => {
   }
 };
 /** The same act with its files named and not kept. */
-const lighter = (d: Deed): Deed => ("pieces" in d ? { ...d, pieces: d.pieces.map((p) => ({ ...p, src: undefined })) } : d);
+const lighter = (d: Deed): Deed => (d.kind === "keep" && d.piece ? { ...d, piece: { ...d.piece, src: undefined } } : "pieces" in d ? { ...d, pieces: d.pieces.map((p) => ({ ...p, src: undefined })) } : d);
 
 /** False when the browser has no room for the files: then the act is kept without them. */
 function write(id: string, shared: boolean, deeds: readonly Deed[]): boolean {

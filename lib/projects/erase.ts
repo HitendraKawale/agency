@@ -36,8 +36,8 @@ export const eraseProject = Effect.fn("eraseProject")(function* (input: { projec
 
     // a decision is ours and outlives it
     await tx.update(decision).set({ projectId: null }).where(eq(decision.projectId, id));
-    // what points at something else of the project goes before it: a change and a file at its message, a signature at its version
-    for (const table of [change, attachment, reaction, paymentClaim, task, projectCrew, projectLink, acceptance, proposalVersion, proposal, invoice, message, request, note, activity, audit, projectPerson, phaseProgress, needReceived, workUpdate, costLine, deliverable, handover, referralCut])
+    // what points at something else of the project goes before it: a change and a file at its message, a resource at its file, a signature at its version
+    for (const table of [change, projectLink, attachment, reaction, paymentClaim, task, projectCrew, acceptance, proposalVersion, proposal, invoice, message, request, note, activity, audit, projectPerson, phaseProgress, needReceived, workUpdate, costLine, deliverable, handover, referralCut])
       await tx.delete(table).where(eq(table.projectId, id));
     await tx.delete(project).where(eq(project.id, id));
 

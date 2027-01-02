@@ -7,7 +7,7 @@ import { isUnpaid, owed } from "@/lib/invoices/status";
 import type { ClientOverview } from "@/lib/platform/client";
 import { addDays, daysBetween, shortDate } from "@/lib/platform/format";
 import type { ClientMoney } from "@/lib/platform/money";
-import { goLive, moveTask, type Branch, type Commit, type Problem, type ProjectFacts, type SiteFacts, type Task } from "@/lib/platform/project";
+import { goLive, moveTask, type Branch, type Commit, type Problem, type ProjectFacts, type Resource, type SiteFacts, type Task } from "@/lib/platform/project";
 import { paymentAmounts, total } from "@/lib/proposals/content";
 import type { ProposalRecord } from "@/lib/proposals/load";
 import { hearBy } from "@/lib/requests/promise";
@@ -43,7 +43,10 @@ export type Act =
   /** we looked, and the payment they told us about isn't here */
   | { kind: "unpaid"; invoice: number }
   /** where the site can be seen */
-  | { kind: "link"; url: string };
+  | { kind: "link"; url: string }
+  /** something the work needs to hand, or what an old one is called now; `unkeep` takes it off */
+  | { kind: "keep"; resource: string; label: string; url?: string; piece?: Piece }
+  | { kind: "unkeep"; resource: string };
 export type Deed = { id: string; by: Side; who: string; iso: string; time: string; /** it is stored, and so is its line of the history */ told?: boolean; /** a stored message that has had its answer */ answered?: boolean } & Act;
 
 export type Change = NonNullable<ClientOverview["forClient"]>["changes"][number] & { answer: "yes" | "no" | null; /** they asked us something about it, and we haven't answered */ asked: boolean };
@@ -89,6 +92,8 @@ export type Desk = {
   changes: Change[];
   problems: Problem[];
   site: SiteFacts | null;
+  /** newest first */
+  resources: Resource[];
   /** asked for and given */
   given: ReadonlySet<string>;
   /** our work that runs past the day agreed with the client, on a project where it can't move that day */
@@ -244,10 +249,22 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
       .map((task) => ({ kind: "need" as const, id: task.id, task })),
   ];
 
+  const kept = new Map((facts.resources ?? []).map((r) => [r.id, r]));
+  for (const d of deeds) {
+    if (d.kind === "unkeep") kept.delete(d.resource);
+    else if (d.kind === "keep") {
+      const was = kept.get(d.resource);
+      kept.set(d.resource, was ? { ...was, label: d.label } : { id: d.resource, label: d.label, ...(d.url && { url: d.url }), ...(d.piece && { piece: d.piece }), who: d.who, whenIso: d.iso });
+    }
+  }
+  // the client has a file once it has gone with a message
+  const gone = new Set(deeds.flatMap((d) => (d.kind === "say" && d.by === "crew" ? d.pieces.map((p) => p.id) : [])));
+  const resources = [...kept.values()].map((r) => (r.piece && gone.has(r.piece.id) ? { ...r, sent: true } : r)).sort((a, b) => b.whenIso.localeCompare(a.whenIso));
+
   // while it is paused or closed only money is asked for, and whether what we mended since works
   const turns = facts.stopped ? todo.filter((t) => t.kind === "pay" || (t.kind === "check" && facts.cared)) : todo;
 
-  return { tasks, team, leadId, site: facts.site && { ...facts.site, address: site?.url ?? facts.site.address }, late, agreedIso, liveIso, agreed: Boolean(facts.agreed), branches, strands, history, feelings: feelings(facts.history, deeds), money, claims, record, changes, problems, given, turns, open };
+  return { tasks, team, leadId, site: facts.site && { ...facts.site, address: site?.url ?? facts.site.address }, late, agreedIso, liveIso, agreed: Boolean(facts.agreed), branches, strands, history, feelings: feelings(facts.history, deeds), money, claims, record, changes, problems, resources, given, turns, open };
 }
 
 /** Each act as a line of the history, oldest first. Moving the same work twice is one line: where it ended up. */
@@ -316,6 +333,8 @@ function commits(base: DeskBase, deeds: readonly Deed[], tasks: readonly Task[])
       case "team":
       case "unpaid":
       case "link":
+      case "keep":
+      case "unkeep":
         return [];
     }
   });
@@ -337,7 +356,7 @@ function feelings(history: readonly Commit[], deeds: readonly Deed[]): Map<strin
 }
 
 /** What a client may be sent of a project's facts: nothing the crew said among themselves. */
-export const forTheirEyes = (facts: ProjectFacts): ProjectFacts => ({ ...facts, history: facts.history.filter((c) => !c.inside) });
+export const forTheirEyes = (facts: ProjectFacts): ProjectFacts => ({ ...facts, resources: undefined, history: facts.history.filter((c) => !c.inside) });
 
 export const greeting = (hour: number) => (hour >= 5 && hour < 12 ? "Good morning" : hour >= 12 && hour < 17 ? "Good afternoon" : "Good evening");
 const words = ["Nothing", "One thing", "Two things", "Three things", "Four things", "Five things"];

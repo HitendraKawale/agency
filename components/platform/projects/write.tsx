@@ -21,6 +21,14 @@ export type Draft = { text: string; about: string | null; pieces: Piece[]; /** t
 /** What was being written when a sheet was closed, until it is sent. */
 const drafts = new Map<string, Draft>();
 const nameOf = (a: Ask) => `${a.title}${a.to ?? a.again ?? ""}`;
+/** How long a message can be. */
+export const MAX_WORDS = 2000;
+/** Put this in the box for `ask`, with whatever was being written there. */
+export const addToDraft = (ask: Ask, more: Pick<Draft, "text" | "pieces">) => {
+  const was = drafts.get(nameOf(ask));
+  const text = [was?.text, more.text].filter(Boolean).join("\n").slice(0, MAX_WORDS);
+  drafts.set(nameOf(ask), { ...was, about: was?.about ?? ask.about ?? null, text, pieces: [...(was?.pieces ?? []).filter((p) => !more.pieces.some((m) => m.id === p.id)), ...more.pieces].slice(0, MAX_FILES) });
+};
 /** What the box for `ask` opens with. */
 export const keepDraft = (ask: Ask, draft: Draft) => void drafts.set(nameOf(ask), draft);
 
@@ -80,7 +88,7 @@ export function Write({ keep, about: given = null, abouts = [], placeholder, sen
       <textarea
         ref={field}
         value={text}
-        onChange={(e) => setText(e.target.value.slice(0, 2000))}
+        onChange={(e) => setText(e.target.value.slice(0, MAX_WORDS))}
         onPaste={(e) => {
           if (!e.clipboardData.files.length) return;
           e.preventDefault();

@@ -84,7 +84,12 @@ export type ProjectFacts = {
   history: Commit[];
   tasks: Task[];
   site: SiteFacts | null;
+  /** never sent to the client */
+  resources?: Resource[];
 };
+
+/** Something the work needs to hand, the crew's alone: a link, or a file. `sent` is when the client has the file too. */
+export type Resource = { id: string; label: string; url?: string; piece?: Piece; sent?: boolean; who: string; whenIso: string };
 
 /** A launch can't come before the work: it is the day agreed, or the day after the last task ends, whichever is later. */
 export function goLive(agreedIso: string, tasks: readonly Task[]): string {

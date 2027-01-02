@@ -8,13 +8,13 @@ import { Button, ButtonLink } from "@/components/platform/button";
 import { useProject } from "@/components/platform/projects/project-provider";
 import { Paid, Recent } from "@/components/platform/projects/overview";
 import { Body } from "@/components/platform/projects/panel";
+import { Road } from "@/components/platform/projects/road";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { greeting } from "@/lib/platform/desk";
 import { agoLabel, firstName, shortDate } from "@/lib/platform/format";
 import { stepWord } from "@/lib/platform/pipeline";
 import { eveningOf } from "@/lib/requests/promise";
 import { cn } from "@/lib/utils";
-import { Road } from "./road";
 import { NeedsYou } from "./turn";
 
 export function ClientHome({ hour }: { hour: number }) {

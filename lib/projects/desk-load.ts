@@ -10,7 +10,7 @@ import { endMove } from "@/lib/changes/change";
 import { readProjectChanges } from "@/lib/changes/load";
 import { withoutTypedAmounts } from "@/lib/crew/access";
 import { Db, type Database } from "@/lib/db/db";
-import { acceptance, activity, attachment, audit, client, crew, message, needReceived, paymentClaim, person, phaseProgress, project, projectCrew, projectPerson, proposalVersion, reaction, request, task } from "@/lib/db/schema";
+import { acceptance, activity, attachment, audit, client, crew, message, needReceived, paymentClaim, person, phaseProgress, project, projectCrew, projectLink, projectPerson, proposalVersion, reaction, request, task } from "@/lib/db/schema";
 import { photoPath } from "@/lib/people/photo";
 import { aboutLine, CONTRACT, sentLine, type Deed, type DeskBase, type Feeling } from "@/lib/platform/desk";
 import { addDays, istDate } from "@/lib/platform/format";
@@ -65,6 +65,7 @@ const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
 export const phaseStrand = (phaseId: string) => `phase:${phaseId}`;
 export const changeStrand = (changeId: number) => `change:${changeId}`;
 export const taskKey = (taskId: number) => `task:${taskId}`;
+export const resourceKey = (linkId: number) => `link:${linkId}`;
 export const messageKey = (messageId: number) => `m${messageId}`;
 
 /** The day it goes live once its last phase has ended, `ends` being where each does. */
@@ -83,7 +84,7 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
   if (!row) return null;
   const { p, c } = row;
 
-  const [work, allChanges, said, lines, acts, progress, versions, tasks, team, crewRows, added, claims, sent, felt, gave, asks, signatures] = await Promise.all([
+  const [work, allChanges, said, lines, acts, progress, versions, tasks, team, crewRows, added, claims, sent, felt, gave, asks, signatures, links] = await Promise.all([
     readProjectWork(db, id, settled),
     readProjectChanges(db, id, settled),
     db.select().from(message).where(eq(message.projectId, id)).orderBy(asc(message.id)),
@@ -106,6 +107,15 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
     db.select().from(needReceived).where(eq(needReceived.projectId, id)),
     db.select({ name: request.name, at: request.at }).from(request).where(eq(request.projectId, id)),
     db.select({ versionId: acceptance.versionId, at: acceptance.at }).from(acceptance).where(eq(acceptance.projectId, id)),
+    // the crew's alone, so a client's page never reads them
+    viewer.kind === "client"
+      ? []
+      : db
+          .select({ id: projectLink.id, label: projectLink.label, url: projectLink.url, by: projectLink.createdBy, at: projectLink.at, file: { id: attachment.id, name: attachment.name, kind: attachment.kind, seconds: attachment.seconds, peaks: attachment.peaks }, messageId: attachment.messageId })
+          .from(projectLink)
+          .leftJoin(attachment, eq(attachment.id, projectLink.attachmentId))
+          .where(and(eq(projectLink.projectId, id), isNull(projectLink.removedAt)))
+          .orderBy(desc(projectLink.at), desc(projectLink.id)),
   ]);
 
   /* ---- Who ---- */
@@ -343,6 +353,7 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
       history,
       tasks: [...planned, ...needs],
       site: { address: p.siteUrl ?? "", stage: p.launchedOn && p.launchedOn <= todayIso ? "Live" : "Not live yet", days: [], sources: [], problems: [] },
+      ...(viewer.kind === "crew" && { resources: links.map((l) => ({ id: resourceKey(l.id), label: words(l.label), ...(l.url && { url: l.url }), ...(l.file && { piece: pieceOf(l.file) }), ...(l.messageId !== null && { sent: true }), who: l.by, whenIso: istDate(l.at) })) }),
     },
     changes,
     deeds: deeds.sort((a, b) => a.at - b.at).map((d) => d.deed),

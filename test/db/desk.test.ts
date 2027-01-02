@@ -468,4 +468,51 @@ describe("a project's own pages on Postgres", () => {
     assert.ok(!unpriced.includes("₹"), "no amounts for crew without money");
     assert.deepEqual((await db.select().from(audit).where(and(eq(audit.projectId, id), eq(audit.action, "site address")))).length, 1);
   });
+
+  test("a resource is ours: a link or a file is kept, named, taken off and put back, and she has a file only once it is sent", async () => {
+    const who = await signed();
+    const { projectId: id } = who;
+    const at = ist("10-06");
+    const kept = async (now = ist("10-06", "13:00:00")) => (await read(id, now)).resources;
+    const link = { kind: "keep" as const, resource: crypto.randomUUID(), label: "Booking flow", url: "https://www.figma.com/design/x/Booking-flow" };
+    const first = await ours(id, link, at);
+    assert.ok(first.undo?.kind === "act" && first.undo.act.kind === "unkeep");
+    assert.equal((await ours(id, link, at, mayank)).undo, null, "it is there already");
+    const [r] = await kept();
+    assert.deepEqual([r?.label, r?.url, r?.who, r?.whenIso], ["Booking flow", link.url, "aryan", "2026-10-06"]);
+    await ours(id, { kind: "keep", resource: r!.id, label: "The designs" }, at);
+    assert.equal((await kept())[0]?.label, "The designs");
+    const off = await ours(id, { kind: "unkeep", resource: r!.id }, at);
+    assert.equal((await kept()).length, 0);
+    assert.ok(off.undo?.kind === "act" && off.undo.act.kind === "keep");
+    await ours(id, off.undo.act, at);
+    assert.deepEqual((await kept()).map((x) => [x.label, x.url]), [["The designs", link.url]]);
+
+    const file = await h.run(keepFile({ projectId: id, from: { kind: "crew", by: mayank }, file: { name: "Prices.png", type: "image/png", bytes: PNG, seconds: null, peaks: null }, now: at }));
+    const loose = await h.run(keepFile({ projectId: id, from: { kind: "crew", by: mayank }, file: { name: "Never sent.png", type: "image/png", bytes: PNG, seconds: null, peaks: null }, now: at }));
+    await ours(id, { kind: "keep", resource: crypto.randomUUID(), label: "Prices", piece: { id: file.id } }, at, mayank);
+    await dropUnsent(db, ist("10-20"));
+    assert.ok(await h.run(loadFile(file.id)), "kept as a resource, it stays");
+    assert.equal(await h.run(loadFile(loose.id)), null);
+
+    const hers = JSON.stringify(await read(id, ist("10-07"), "client"));
+    for (const secret of ["The designs", "figma", "Prices", file.id]) assert.ok(!hers.includes(secret), secret);
+    // aryan sends on what mayank kept
+    await ours(id, say("These are the prices.", { pieces: [{ id: file.id, name: "", kind: "image" }] }), ist("10-07"));
+    assert.equal((await kept(ist("10-07", "13:00:00"))).find((x) => x.label === "Prices")?.sent, true);
+    assert.ok(JSON.stringify(await read(id, ist("10-07", "13:00:00"), "client")).includes(file.id));
+
+    const refusedKeep = (act: Press["act"]) => failure(pressCrew({ projectId: id, act, seen: { rev: 0, lastReply: null }, by: aryan }));
+    const photo = await h.run(keepFile({ projectId: id, from: { kind: "client", email: who.email }, file: { name: "Hers.png", type: "image/png", bytes: PNG, seconds: null, peaks: null }, now: at }));
+    for (const act of [{ url: "javascript:alert(1)" }, { url: "http://example.com" }, {}, { piece: { id: photo.id } }, { piece: { id: crypto.randomUUID() } }]) assert.equal(await refusedKeep({ kind: "keep", resource: "new", label: "No", ...act }), "EditRefused");
+    assert.equal(await failure(pressClient({ ...who, act: link, seen: { rev: 0, lastReply: null } })), "EditRefused", "not hers to keep");
+  });
+
+  test("a line about a paper says which: the version that was sent and signed", async () => {
+    const { projectId: id } = await signed();
+    for (const as of ["crew", "client"] as const) {
+      const shows = (await read(id, ist("10-06"), as)).history.flatMap((c) => (c.shows ? [c.shows] : []));
+      assert.deepEqual(shows, [{ kind: "version", version: 1 }, { kind: "version", version: 1 }], as);
+    }
+  });
 });

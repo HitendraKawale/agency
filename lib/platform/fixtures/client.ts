@@ -48,7 +48,7 @@ function lumen(todayIso: string): ClientOverview {
         id: "hindi",
         glyph: "proposal",
         title: "Hindi on the booking flow",
-        body: `Priced at ${formatRupees(4_200_000)}. Moves launch to ${day(18)}. Sent ${day(-1)}, not opened yet.`,
+        body: `Priced at ${formatRupees(4_200_000)}. Sent ${day(-1)}, not opened yet.`,
         action: { label: "Resend the price", sent: "Price resent" },
       },
     ],

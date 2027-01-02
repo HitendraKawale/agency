@@ -1,5 +1,5 @@
 {
-  "id": "f32b4739-7956-43de-bb3b-7d78ca4ae792",
+  "id": "75b951a4-01bc-4eeb-9cd2-467ce36b4229",
   "prevId": "f4a6bf9f-d00c-41de-9614-a57d0d58269a",
   "version": "7",
   "dialect": "postgresql",
@@ -4940,7 +4940,13 @@
           "name": "url",
           "type": "text",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "attachment_id": {
+          "name": "attachment_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_by": {
           "name": "created_by",
@@ -4986,6 +4992,19 @@
           "tableTo": "project",
           "columnsFrom": [
             "project_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "project_link_attachment_id_attachment_id_fk": {
+          "name": "project_link_attachment_id_attachment_id_fk",
+          "tableFrom": "project_link",
+          "tableTo": "attachment",
+          "columnsFrom": [
+            "attachment_id"
           ],
           "columnsTo": [
             "id"

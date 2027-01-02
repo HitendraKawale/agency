@@ -1,16 +1,17 @@
 "use client";
 
 // The road to launch, as one picture: each phase where it falls, today, and the day it goes live. While a price waits for
-// their answer it also shows where that day would move, which no other part of the page says.
+// the client's answer it also shows where that day would move, which no other part of the page says. Both sides have it.
 import Link from "next/link";
-import { useProject } from "@/components/platform/projects/project-provider";
+import { useProject } from "./project-provider";
 import { daysOf, liveWith } from "@/lib/platform/desk";
-import { daysBetween, shortDate } from "@/lib/platform/format";
+import { daysBetween, firstName, shortDate } from "@/lib/platform/format";
 import { rangeLabel } from "@/lib/proposals/content";
 import { cn } from "@/lib/utils";
 
 export function Road({ className }: { className?: string }) {
-  const { overview, liveIso, todayIso, changes, agreed, agreedIso, tasks, href, facts } = useProject();
+  const { side, them, overview, liveIso, todayIso, changes, agreed, agreedIso, tasks, href, facts } = useProject();
+  const client = side === "client";
   const live = liveIso!;
   const phases = overview.phases.filter((p) => p.startIso && p.endIso);
   const from = phases.map((p) => p.startIso).sort()[0] ?? todayIso;
@@ -24,11 +25,11 @@ export function Road({ className }: { className?: string }) {
   return (
     <section className={cn("rounded-2xl bg-overlay p-5 text-[13px] lg:p-6", className)} aria-label="The road to launch">
       <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <h2 className="text-[20px] font-semibold tracking-[-0.035em] text-ink">{isLive ? `Live since ${shortDate(live)}` : `You go live on ${shortDate(live)}`}</h2>
+        <h2 className="text-[20px] font-semibold tracking-[-0.035em] text-ink">{isLive ? `Live since ${shortDate(live)}` : `${client ? "You go" : "Goes"} live on ${shortDate(live)}`}</h2>
         {moved && (
           <p className="flex items-center gap-2 text-ink-2">
             <span aria-hidden className="h-3.5 w-0 border-l-2 border-dashed border-state-attention" />
-            {`${shortDate(moved.iso)} if you agree to ${moved.title}`}
+            {`${shortDate(moved.iso)} if ${client ? "you agree" : `${firstName(them.name)} agrees`} to ${moved.title}`}
           </p>
         )}
       </div>

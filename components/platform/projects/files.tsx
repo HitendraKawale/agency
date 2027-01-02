@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { SwitchTabs } from "@/components/platform/view-tabs";
 import { docsOf, useViewer, type Doc } from "@/components/platform/viewer";
@@ -9,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { Glyph, glyphs } from "./glyph";
 import { Body, None } from "./panel";
 import { usePapers } from "./papers";
+import { Resources } from "./resources";
 import { useProject } from "./project-provider";
 import { Write } from "./write";
 
@@ -17,7 +19,7 @@ type File = { id: string; name: string; who: string; /** empty for a link, which
 /** Everything either side has handed over: what was sent, the contract's versions and the invoices. Newest first. */
 export function Files() {
   const { side, facts, history, record, money, theirs, lead, me, person, act, delivered, writes, alone, to, overview } = useProject();
-  const [whose, setWhose] = useState<"all" | "them" | "us">("all");
+  const [whose, setWhose] = useState<"all" | "them" | "us" | "resources">(useSearchParams().get("show") === "resources" ? "resources" : "all");
   const client = side === "client";
   const papers = usePapers();
   const show = useViewer();
@@ -40,17 +42,23 @@ export function Files() {
     ...(money?.all.invoices ?? []).flatMap((i) => (i.number && i.issuedIso ? [{ id: `i${i.id}`, name: `Invoice, ${i.title}`, who: from(i.issuedBy?.name), iso: i.issuedIso, page: { paise: i.totalPaise, title: i.title }, doc: papers.invoice(i) ?? undefined }] : [])),
     // what we delivered stands first
   ].sort((a, b) => (a.iso && b.iso ? b.iso.localeCompare(a.iso) : a.iso.localeCompare(b.iso)));
-  const shown = files.filter((f) => whose === "all" || theirs(f.who) === (whose === "them"));
+  const shown = whose === "resources" ? [] : files.filter((f) => whose === "all" || theirs(f.who) === (whose === "them"));
   const docs = shown.flatMap((f) => f.doc ?? []);
   return (
     <Body>
-      {writes && (
+      {writes && whose !== "resources" && (
         <div className="mb-6">
           <Write placeholder={client ? "Drop files here, or paste a link we should look at" : `Drop files here for ${to}`} onSend={(d) => void act({ kind: "say", ...d }, `Sent to ${to}`)} />
         </div>
       )}
-      <SwitchTabs label="Whose" className="mb-4 flex gap-1.5" active={whose} onChange={setWhose} tabs={[{ id: "all", label: "Everything" }, { id: "them", label: alone ? "From you" : `From ${overview.shortName}` }, { id: "us", label: "From us" }]} />
-      {shown.length === 0 && <None>{whose === "them" ? "Nothing yet. Photos, PDFs and links show here as they are sent." : "Nothing yet."}</None>}
+      <SwitchTabs label="Whose" className="mb-4 flex gap-1.5" active={whose} onChange={setWhose} tabs={[{ id: "all", label: "Everything" }, { id: "them", label: alone ? "From you" : `From ${overview.shortName}` }, { id: "us", label: "From us" }, ...(client ? [] : [{ id: "resources" as const, label: "Resources" }])]} />
+      {whose === "resources" && (
+        <div className="max-w-[640px]">
+          <p className="mb-3 text-[13px] text-faint">{`Only we see these, until one is sent to ${to}.`}</p>
+          <Resources />
+        </div>
+      )}
+      {whose !== "resources" && shown.length === 0 && <None>{whose === "them" ? "Nothing yet. Photos, PDFs and links show here as they are sent." : "Nothing yet."}</None>}
       <ul className="grid grid-cols-2 gap-x-2.5 gap-y-5 md:grid-cols-3 xl:grid-cols-4">
         {shown.map((f) => {
           const inside = (

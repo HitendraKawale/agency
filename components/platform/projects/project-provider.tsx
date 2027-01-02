@@ -17,13 +17,14 @@ import { useDeeds } from "@/lib/platform/desk-store";
 import { firstName, formatRupees, istDate } from "@/lib/platform/format";
 import { moneySummary, type ClientMoney, type MoneySummary } from "@/lib/platform/money";
 import type { PipelineRow } from "@/lib/platform/pipeline";
-import { sectionHref, type Person, type ProjectFacts, type SectionId } from "@/lib/platform/project";
+import { problemGlyph, sectionHref, type Person, type ProjectFacts, type SectionId } from "@/lib/platform/project";
 import type { Pressed, TakeBack } from "@/lib/projects/press";
 import type { ProposalRecord } from "@/lib/proposals/load";
 import { eveningOf, hearBy } from "@/lib/requests/promise";
 import type { Saved } from "@/lib/server/saved";
+import { Intake } from "./keep";
 import { Store } from "./pieces";
-import { keepDraft, WriteSheet, type Ask, type Draft } from "./write";
+import { addToDraft, keepDraft, WriteSheet, type Ask, type Draft } from "./write";
 
 export type Given = {
   side: Side;
@@ -45,6 +46,9 @@ export type Given = {
   /** one of the crew is looking at the client's page, where only the client can press anything */
   looking?: boolean;
 };
+
+/** What the toast says was done, and what may come next. */
+type Said = string | { text: string; also?: { label: string; run: () => void } };
 
 type Project = Omit<Given, "record" | "stored" | "company"> &
   Omit<Desk, "money"> & {
@@ -75,9 +79,9 @@ type Project = Omit<Given, "record" | "stored" | "company"> &
     /** its invoices and what they come to */
     money: { all: ClientMoney; sum: MoneySummary } | null;
     /** does it, and says so with a way to undo it when it has one. `quiet` is for a form, which says itself why it was refused */
-    act: (act: Act, said?: string, quiet?: boolean) => Promise<Saved>;
-    /** opens the box to write in, over whatever page this is */
-    write: (ask: Ask) => void;
+    act: (act: Act, said?: Said, quiet?: boolean) => Promise<Saved>;
+    /** opens the box to write in, over whatever page this is, with `more` already in it */
+    write: (ask: Ask, more?: Pick<Draft, "text" | "pieces">) => void;
     /** the same, for something they wrote that is still open */
     answer: (said: Desk["open"][number]) => void;
     received: (invoice: InvoiceRecord) => void;
@@ -136,6 +140,8 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
     ...given,
     money: all ?? undefined,
     onClient: [
+      // a stored one is on the list already (lib/platform/waiting.ts)
+      ...(live ? [] : desk.turns.filter((t) => t.kind === "sign").map((t) => ({ id: t.id, glyph: "proposal" as const, title: `Contract, version ${t.record.versions.at(-1)!.version}`, body: `${firstName(them.name)} hasn't signed it yet.`, action: { label: "Open it", href: sectionHref(served.id, "contract") } }))),
       ...desk.strands.filter((s) => s.stage === "ready").map((s) => ({ id: `try-${s.id}`, glyph: "waiting" as const, title: s.title, body: "It is ready, and they haven't said if it is right.", action: { label: "Open it", href: `${sectionHref(served.id, "activity")}?line=${s.id}` } })),
       ...given.onClient.filter((w) => ![...done].some((t) => w.title.startsWith(t)) && !paid.some((i) => i.number && w.title.includes(i.number))),
     ],
@@ -143,6 +149,8 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
       ...desk.open.map((d) => ({ id: d.id, glyph: d.broken ? ("failed" as const) : ("waiting" as const), title: `${nameOf(d.who)} wrote${d.about ? ` about ${d.about}` : ""}`, body: d.text || "No words, only what they sent.", action: { label: "Answer", href: sectionHref(served.id, "activity") } })),
       ...(all?.invoices ?? []).filter((i) => desk.claims.has(i.id)).map((i) => ({ id: `claim-${i.id}`, glyph: "issued" as const, title: `${nameOf(deeds.findLast((d) => d.kind === "paid" && d.invoice === i.id)?.who)} says ${i.title} is paid`, body: `Look for ${formatRupees(owed(i))}${desk.claims.get(i.id) ? `, reference ${desk.claims.get(i.id)}` : ""}.`, action: { label: "Check it", href: sectionHref(served.id, "money") } })),
       ...desk.strands.filter((s) => s.stage === "building" && s.change).map((s) => ({ id: `build-${s.id}`, glyph: "active" as const, title: s.title, body: `${given.shortName} agreed to the price. Say when it is ready to try.`, action: { label: "Open it", href: `${sectionHref(served.id, "activity")}?line=${s.id}` } })),
+      // answered, and still broken
+      ...desk.problems.filter((p) => p.state === "open" && !desk.open.some((d) => d.id === p.id)).map((p) => ({ id: `fix-${p.id}`, glyph: problemGlyph(p), title: p.title, body: p.from ? `${nameOf(p.from)} is waiting for it to be fixed.` : "It isn't fixed yet.", action: { label: "Open it", href: sectionHref(served.id, "site") } })),
       ...given.onUs,
     ],
   };
@@ -151,7 +159,12 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
   const note = ask && !ask.title.includes(to) ? `Goes to ${to}` : undefined;
   /** when a client hears back about something broken, said the day it is sent */
   const hear = (blocking: boolean) => `You'll hear by ${eveningOf(hearBy(new Date(), blocking))}.`;
-  const write = (a: Ask) => (looking ? onlyThem() : setAsk({ ...a, from: document.activeElement }));
+  const write = (a: Ask, more?: Pick<Draft, "text" | "pieces">) => {
+    if (looking) return onlyThem();
+    if (more) addToDraft(a, more);
+    setAsk({ ...a, from: document.activeElement });
+  };
+  const say = (said: Said, options: Parameters<typeof toast>[1] = {}) => (typeof said === "string" ? toast(said, options) : toast(said.text, { ...options, also: said.also }));
   const onlyThem = () => toast(`This is ${firstName(them.name)}'s page. Only they can do that here.`);
   /** What was written didn't go, or was taken back: it opens again, as it was. */
   const reopen = (a: Extract<Act, { kind: "say" }>, from?: Ask) => {
@@ -173,7 +186,7 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
       else if (a.kind === "say") reopen(a, from);
     });
   };
-  const store = (a: Act, deed: Deed, said?: string, quiet?: boolean, from?: Ask) =>
+  const store = (a: Act, deed: Deed, said?: Said, quiet?: boolean, from?: Ask) =>
     new Promise<Saved>((done) => {
       startTransition(async () => {
         show(deed);
@@ -190,10 +203,10 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
         seen.current = { ...seen.current, ...r.seen };
         const { undo } = r;
         // what emails them can only be taken back before it goes
-        if (said) toast(said, undo ? { undo: () => takeBack(undo, a, from), ...(undo.kind !== "act" && { ms: UNDO_FOR_MS }) } : {});
+        if (said) say(said, undo ? { undo: () => takeBack(undo, a, from), ...(undo.kind !== "act" && { ms: UNDO_FOR_MS }) } : {});
       });
     });
-  const act = (a: Act, said?: string, quiet?: boolean, from?: Ask): Promise<Saved> => {
+  const act = (a: Act, said?: Said, quiet?: boolean, from?: Ask): Promise<Saved> => {
     if (looking) {
       onlyThem();
       return Promise.resolve({ ok: false, message: "Only they can do that here." });
@@ -203,7 +216,7 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
     if (live) return store(a, deed, said, quiet, from);
     const whole = kept.add(deed);
     if (!whole) toast("Sent, but this browser has no room left for the files. Only their names are kept.");
-    else if (said) toast(said, a.kind === "sign" ? {} : { undo: () => kept.take(deed.id) });
+    else if (said) say(said, a.kind === "sign" ? {} : { undo: () => kept.take(deed.id) });
     return Promise.resolve({ ok: true });
   };
   const sent = (d: Draft, a?: Ask) => {
@@ -246,6 +259,7 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
     <Context value={value}>
       <Store value={live ? served.id : null}>
       {children}
+      <Intake />
       <WriteSheet ask={ask} onClose={() => setAsk(null)} abouts={value.abouts} note={note} by={side === "client" && (desk.site?.address || facts.cared || facts.site?.stage === "Live") ? hear : null} onSend={sent} />
       </Store>
     </Context>
