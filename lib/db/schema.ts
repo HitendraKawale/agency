@@ -801,7 +801,7 @@ export const projectCrew = pgTable(
   (t) => [primaryKey({ columns: [t.projectId, t.crewId] })],
 );
 
-/** Somewhere the work is kept: the design file, the repository, a shared folder. The crew's alone (lib/projects/links.ts). */
+/** Something the work needs to hand: a link to the design file or the repository, or a file of ours. The crew's alone (lib/projects/links.ts). */
 export const projectLink = pgTable(
   "project_link",
   {
@@ -810,7 +810,9 @@ export const projectLink = pgTable(
       .notNull()
       .references(() => project.id),
     label: text().notNull(),
-    url: text().notNull(),
+    /** one of the two */
+    url: text(),
+    attachmentId: text().references(() => attachment.id),
     createdBy: text()
       .notNull()
       .references(() => crew.id),
