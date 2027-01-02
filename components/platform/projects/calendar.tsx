@@ -1,16 +1,21 @@
 "use client";
 
 import { LayoutGroup, MotionConfig, motion } from "motion/react";
+import { useSearchParams } from "next/navigation";
 import { useRef, useState, type PointerEvent } from "react";
 import { useMay } from "@/components/platform/access";
 import { Button } from "@/components/platform/button";
 import { StatusGlyph } from "@/components/platform/status-glyph";
+import { useIsPhone, useKey } from "@/components/platform/use-key";
+import { SwitchTabs } from "@/components/platform/view-tabs";
+import { daysWord } from "@/lib/platform/desk";
 import { addDays, daysBetween, shortDate } from "@/lib/platform/format";
-import { barsOf, goLive, moveTask, weeksBetween, type Bar, type Task } from "@/lib/platform/project";
+import { barsOf, daysLate, goLive, moveTask, weeksBetween, type Bar, type Task } from "@/lib/platform/project";
 import { cn } from "@/lib/utils";
 import { Face } from "./face";
 import { Body, None } from "./panel";
 import { TaskForm } from "./task-form";
+import { useDone, WorkList } from "./work-list";
 import { useProject } from "./project-provider";
 import "./projects.css";
 
@@ -34,11 +39,17 @@ export function PersonCalendar() {
   const ids = [...new Set([...team, ...tasks.map((t) => t.who)])];
   // the client's own days come first for them
   const people = (side === "client" ? [...ids.filter(theirs), ...ids.filter((i) => !theirs(i))] : ids).map(person);
-  const everyone = side === "client" || stored;
-  const [who, setWho] = useState(everyone ? "" : (people[0]?.id ?? ""));
+  const [who, setWho] = useState("");
   const [form, setForm] = useState<{ task: Task; isNew: boolean } | null>(null);
   const [held, setHeld] = useState<Held | null>(null);
   const grid = useRef<HTMLDivElement>(null);
+  const isDone = useDone();
+  // on a phone a bar has no room for its name, so the list is what opens there
+  const phone = useIsPhone();
+  const asked = useSearchParams().get("view");
+  const [picked, setView] = useState<"days" | "list" | null>(asked === "list" || asked === "days" ? asked : null);
+  const view = picked ?? (phone ? "list" : "days");
+  useKey("v", () => setView(view === "list" ? "days" : "list"), [view]);
   const early = ["request", "proposal", "revision"].includes(row.step);
   if (!agreedIso && (early || !stored)) return <Body><None>The days show here once the contract is signed.</None></Body>;
 
@@ -51,7 +62,7 @@ export function PersonCalendar() {
   const weeks = weeksBetween(addDays(todayIso, -7), addDays([...seen, ...phases].reduce((end, t) => (t.endIso > end ? t.endIso : end), live ?? todayIso), 9));
 
   // work can end today and no sooner: a day that has passed would read as done
-  const noSooner = (task: Task, by: number) => Math.max(by, daysBetween(task.endIso, todayIso));
+  const noSooner = (task: Task, by: number) => (by === 0 ? 0 : Math.max(by, daysBetween(task.endIso, todayIso)));
   const move = (task: Task, wanted: number) => {
     const by = noSooner(task, wanted);
     if (!by) return;
@@ -93,7 +104,8 @@ export function PersonCalendar() {
     // the same bar in the next week carries on from this one, so each piece has its own number
     const id = `${t.id}-${part}`;
     const on = held?.task.id === t.id;
-    const done = t.endIso < todayIso || given.has(t.id);
+    const done = isDone(t);
+    const behind = side === "crew" ? daysLate(t, todayIso) : 0;
     // each side moves its own days: we our work, they what they owe us
     const phase = t.id.startsWith("phase:") && t.who === "";
     const mayMove = !done && !phase && (side === "client" ? t.who === me && !stored : t.kind === "work" && mayPlan);
@@ -113,6 +125,7 @@ export function PersonCalendar() {
         layoutId={id}
         type="button"
         title={name}
+        tabIndex={mayMove ? undefined : -1}
         aria-label={mayMove ? `${name}. Arrow keys move it a day, Enter changes it` : name}
         onClick={(e) => e.detail === 0 && mayMove && mayPlan && setForm({ task: t, isNew: false })}
         onPointerDown={(e) => mayMove && lift(e, t)}
@@ -136,7 +149,7 @@ export function PersonCalendar() {
       >
         {whose}
         <span className={cn("truncate", !b.starts && b.from === 0 && "opacity-60", "max-sm:sr-only")}>{t.title}</span>
-        {over && b.ends && <span className={cn("ml-auto shrink-0", on ? "" : "text-state-attention")}>Late</span>}
+        {(behind > 0 || over) && b.ends && <span className={cn("ml-auto shrink-0", on ? "" : "text-state-attention")}>{behind > 0 ? `${daysWord(behind)} late` : "After launch"}</span>}
       </motion.button>
     );
   };
@@ -144,7 +157,7 @@ export function PersonCalendar() {
   return (
     <Body>
       <div className="mb-4 flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Whose days">
-        {everyone && (
+        {people.length > 1 && (
           <button type="button" role="tab" aria-selected={!who} onClick={() => setWho("")} className={cn("h-8 rounded-md px-2.5 text-[13px] font-medium transition-colors duration-150 hover:duration-0", who ? "text-faint hover:text-ink-1" : "bg-raised text-ink")}>
             Everyone
           </button>
@@ -156,13 +169,17 @@ export function PersonCalendar() {
           </button>
         ))}
         <span className="ml-auto text-[13px] tabular-nums text-faint" aria-live="polite">
-          {live ? "Goes live " : !facts.stopped && "No launch day yet"}
-          {live && <span className={cn("font-medium", live === agreedIso ? "text-ink-1" : "text-state-attention")}>{shortDate(live)}</span>}
+          {/* ours has the day at the top of every page, so here it is only said when dragging moves it */}
+          {live ? (side === "client" || live !== agreedIso) && "Goes live " : !facts.stopped && "No launch day yet"}
+          {live && (side === "client" || live !== agreedIso) && <span className={cn("font-medium", live === agreedIso ? "text-ink-1" : "text-state-attention")}>{shortDate(live)}</span>}
           {live && agreedIso && live !== agreedIso && `, was ${shortDate(agreedIso)}`}
         </span>
+        <SwitchTabs label="Show" className="flex gap-1.5" active={view} onChange={setView} tabs={[{ id: "days", label: "Days" }, { id: "list", label: "List" }]} />
         {mayPlan && <Button onClick={() => setForm({ isNew: true, task: { id: `new-${crypto.randomUUID()}`, who: who && !theirs(who) ? who : (team[0] ?? ""), title: "", startIso: todayIso, endIso: todayIso, kind: "work" } })}>Add work</Button>}
       </div>
 
+      {view === "list" && <WorkList who={who} onChange={(task) => setForm({ task, isNew: false })} />}
+      {view === "days" && <>
       <div className="sticky top-0 z-20 grid grid-cols-7 gap-1 bg-surface py-1.5 text-[12px] text-faint">
         {days.map((d) => (
           <span key={d} className="pl-2">
@@ -203,14 +220,7 @@ export function PersonCalendar() {
           </div>
         </LayoutGroup>
       </MotionConfig>
-      <ul className="mt-5 grid gap-2.5 text-[13px] sm:hidden">
-        {mine.map((t) => (
-          <li key={t.id} className="flex justify-between gap-4">
-            <span className="text-ink-1">{t.title}</span>
-            <span className="shrink-0 text-faint">{range(t)}</span>
-          </li>
-        ))}
-      </ul>
+      </>}
       {form && <TaskForm key={form.task.id} task={form.task} isNew={form.isNew} onClose={() => setForm(null)} />}
     </Body>
   );

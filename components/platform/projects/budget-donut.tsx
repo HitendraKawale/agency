@@ -93,7 +93,7 @@ function Figure({ v }: { v: string }) {
   );
 }
 
-/** How much of a price is in. Pick a side, on the ring or in the list, and it lifts out with its own figure; pick it again to put it back. */
+/** How much of a price is in, with the whole of it in the middle. Pick a side, on the ring or in the list, and it lifts out with its own figure; pick it again to put it back. */
 export function BudgetDonut({ paidPaise, leftPaise, falls = false }: { paidPaise: number; leftPaise: number; /** the slices drop in when it is first seen; without it the ring is drawn from the first paint */ falls?: boolean }) {
   const parts = [
     { name: "Paid", paise: paidPaise },
@@ -222,7 +222,7 @@ export function BudgetDonut({ paidPaise, leftPaise, falls = false }: { paidPaise
   };
   const props = (i: number) => ({ "data-part": i, "data-paid": i === 0 || undefined });
   const paint = (i: number, side: "top" | "wall") => ({ opacity: slices[i]!.opacity, ...(i === 0 && { fill: `url(#${id}-${side})` }) });
-  const shown = parts[sel ?? 0]!;
+  const shown = sel === null ? { name: "In all", paise: paidPaise + leftPaise } : parts[sel]!;
   const lifted = last === null ? null : slices[last]!;
 
   return (

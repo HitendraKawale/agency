@@ -10,7 +10,7 @@ import { micro, spring, table } from "@/lib/platform/motion";
  */
 export function Cursor({ at, shape }: { at: string | null; shape: string }) {
   const cursor = useRef<HTMLDivElement>(null);
-  const last = useRef<{ at: string | null; shape: string; top: number } | null>(null);
+  const last = useRef<{ at: string | null; shape: string; top: number; height: number } | null>(null);
   useLayoutEffect(() => {
     const el = cursor.current;
     if (!el) return;
@@ -21,12 +21,12 @@ export function Cursor({ at, shape }: { at: string | null; shape: string }) {
       return;
     }
     const was = last.current;
-    const top = row.offsetTop;
-    if (was && was.at === at && was.top === top && was.shape === shape) return;
-    last.current = { at, shape, top };
+    const [top, height] = [row.offsetTop, row.offsetHeight];
+    if (was && was.at === at && was.top === top && was.height === height && was.shape === shape) return;
+    last.current = { at, shape, top, height };
     const jump = !was || was.shape !== shape || window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.style.transition = jump ? "none" : `transform ${was.at === at ? table.travel : micro.cursor}ms ${spring.surface}`;
-    el.style.height = `${row.offsetHeight}px`;
+    el.style.height = `${height}px`;
     el.style.transform = `translateY(${top}px)`;
   });
   return <div ref={cursor} className="pf-cursor" aria-hidden />;

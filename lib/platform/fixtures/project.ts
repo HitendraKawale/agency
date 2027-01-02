@@ -14,6 +14,7 @@ function lumen(todayIso: string): ProjectFacts {
   const on = (days: number) => addDays(todayIso, days);
   const said = (days: number, time: string, who: string, branch: string, text: string, more: Partial<Commit> = {}): Commit => ({ id: `${days}-${time}`, text, who, branch, whenIso: on(days), time, ...more });
   const does = (who: string, title: string, from: number, to: number, kind: Task["kind"] = "work"): Task => ({ id: title, who, title, startIso: on(from), endIso: on(to), kind });
+  const did = (who: string, title: string, from: number, to: number): Task => ({ ...does(who, title, from, to), doneIso: on(to) });
   const visits = [6, 9, 4, 11, 18, 14, 22, 31, 26, 19, 34, 41, 38, 52];
   const errors = [0, 0, 0, 1, 0, 0, 4, 2, 0, 0, 0, 1, 0, 0];
   return {
@@ -37,27 +38,28 @@ function lumen(todayIso: string): ProjectFacts {
       said(-2, "10:15", "aryan", "main", "Reminded accounts about the Build invoice", { inside: true, detail: "It bounced. accounts@lumenclinics.in doesn't take mail." }),
       said(-3, "18:20", "priya", "main", "Approved Build", { merges: "build", detail: "This is exactly what we drew on the whiteboard. Go ahead with launch." }),
       said(-5, "15:40", "hitendra", "build", "Slots stay in step with the clinics' own calendar"),
-      said(-9, "11:00", "aryan", "main", "Sent the Build invoice, ₹1,93,520"),
+      said(-9, "11:00", "aryan", "main", "Sent the Build invoice, ₹1,93,520", { shows: { kind: "invoice", id: 14 } }),
       said(-14, "17:15", "mayank", "build", "Doctor pages and search"),
       said(-24, "13:30", "hitendra", "build", "First booking made, start to finish", { moment: true }),
       said(-35, "10:00", "aryan", "main", "Started Build", { opens: ["build"] }),
-      said(-37, "12:10", "priya", "main", "Paid for Discovery, ₹1,36,880", { moment: true, detail: "₹1,25,280 by NEFT and ₹11,600 held back as TDS." }),
+      said(-37, "12:10", "priya", "main", "Paid for Discovery, ₹1,36,880", { moment: true, shows: { kind: "invoice", id: 11 }, detail: "₹1,25,280 by NEFT and ₹11,600 held back as TDS." }),
       said(-39, "16:45", "priya", "main", "Approved Discovery", { merges: "discovery" }),
       said(-46, "14:00", "janvi", "discovery", "Talked to 14 patients at both clinics", { detail: "Nine of them book by phone because the old form never says whether it worked." }),
       said(-57, "10:00", "aryan", "main", "Started Discovery", { opens: ["discovery"] }),
-      said(-61, "19:05", "priya", "main", "Signed the proposal, version 3", { moment: true }),
-      said(-63, "12:30", "aryan", "main", "Sent version 3"),
-      said(-75, "11:45", "aryan", "main", "Sent version 1"),
+      said(-61, "19:05", "priya", "main", "Signed the proposal, version 3", { moment: true, shows: { kind: "version", version: 3 } }),
+      said(-63, "12:30", "aryan", "main", "Sent version 3", { shows: { kind: "version", version: 3 } }),
+      said(-75, "11:45", "aryan", "main", "Sent version 1", { shows: { kind: "version", version: 1 } }),
       said(-82, "09:20", "priya", "main", "Asked for a booking site and patient app"),
     ],
     tasks: [
-      does("aryan", "Put staging live", -4, -2),
+      did("aryan", "Put staging live", -4, -2),
+      does("aryan", "Book the HSR training day", -1, 0),
       does("aryan", "Launch checks with Priya", 7, 11),
       does("aryan", "Handover letter", 12, 13),
       does("mayank", "Doctor pages, last round", -5, -2),
       does("mayank", "Confirmation SMS", -1, 5),
       does("mayank", "Speed on slow phones", 6, 10),
-      does("hitendra", "Slot sync", -7, -3),
+      did("hitendra", "Slot sync", -7, -3),
       does("hitendra", "Priya's staging notes", 0, 6),
       does("hitendra", "Backups and alerts", 7, 12),
       { ...does("priya", "Clinic photos", 3, 3, "ask"), give: "files", why: "Without them the doctor pages launch with initials." },
@@ -79,7 +81,18 @@ function lumen(todayIso: string): ProjectFacts {
         { id: "p1", title: "Doctor photos don't load on iPhone 8", where: "/doctors", state: "fixed", seen: 1, whenIso: on(-10), who: "mayank", note: "They are sent as JPEG there." },
       ],
     },
+    update: { health: "late", phase: "Launch", body: "The doctor pages are two days over, so the texts to patients start later than we said. Launch day hasn't moved.", movedTo: null, who: "aryan", iso: on(-2) },
+    resources: [
+      { id: "repo", label: "lumen-booking", url: "https://github.com/example/lumen-booking", who: "mayank", whenIso: on(-35) },
+      { id: "figma", label: "Booking flow", url: "https://www.figma.com/design/example/Booking-flow", who: "aryan", whenIso: on(-50) },
+    ],
   };
+}
+
+/** "Sent version 2" is about version 2. */
+function versionIn(text: string): Commit["shows"] {
+  const version = Number(/\b(?:sent|signed|accepted)\b.*\bversion (\d+)/i.exec(text)?.[1]);
+  return version ? { kind: "version", version } : undefined;
 }
 
 export function projectFixture(row: PipelineRow, todayIso: string): ProjectFacts {
@@ -92,7 +105,7 @@ export function projectFixture(row: PipelineRow, todayIso: string): ProjectFacts
     stack: [],
     liveIso: null,
     branches: [],
-    history: row.activity.map((a, i) => ({ id: String(i), text: a.text, detail: a.quote, who: people.find((p) => p.initials === a.initials)?.id ?? "client", whenIso: a.whenIso, branch: "main", inside: /\b(opened|chased|referred)\b/i.test(a.text) })),
+    history: row.activity.map((a, i) => ({ id: String(i), text: a.text, shows: versionIn(a.text), detail: a.quote, who: people.find((p) => p.initials === a.initials)?.id ?? "client", whenIso: a.whenIso, branch: "main", inside: /\b(opened|chased|referred)\b/i.test(a.text) })),
     tasks: [],
     site: null,
   };

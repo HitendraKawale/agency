@@ -2,7 +2,7 @@
 // The set is the one drawn on the Doop frame "A2 Pipeline, favicons + Display options", with dates given as
 // offsets from today so "Today", "Tomorrow" and "2d late" stay true whenever the page is opened.
 import { addDays } from "@/lib/platform/format";
-import type { Crew, PipelineData, PipelineRow } from "@/lib/platform/pipeline";
+import type { Crew, PipelineData, PipelineRow, RowHealth } from "@/lib/platform/pipeline";
 
 export const crew: Crew[] = [
   { id: "aryan", name: "Aryan", initials: "AK" },
@@ -13,7 +13,7 @@ export const crew: Crew[] = [
 /** Who /admin runs as in development without a database, where there is no sign-in (lib/auth/server.ts). */
 export const currentCrewId = "aryan";
 
-type Seed = Omit<PipelineRow, "dueIso" | "activityIso" | "createdIso" | "activity" | "favicon"> & {
+type Seed = Omit<PipelineRow, "dueIso" | "activityIso" | "createdIso" | "activity" | "favicon" | "phases" | "said" | "launchIso"> & {
   /** days from today */
   due: number;
   /** days since the last activity */
@@ -22,6 +22,11 @@ type Seed = Omit<PipelineRow, "dueIso" | "activityIso" | "createdIso" | "activit
   age: number;
   favicon?: string;
   activity: { initials: string; text: string; ago: number; quote?: string }[];
+  /** each phase as name, state, and days from today it ends (and ended, when it moved) */
+  plan?: [name: string, state: "done" | "now" | "next", ends: number, was?: number][];
+  /** the client has the phase that is on to approve */
+  asked?: boolean;
+  update?: { state: RowHealth["state"]; ago: number; body: string; author: string };
 };
 
 const seeds: Seed[] = [
@@ -38,6 +43,7 @@ const seeds: Seed[] = [
     activity: [{ initials: "NK", text: "Neha Kapoor referred Northfold Labs", ago: 1 }],
   },
   {
+    urgency: "low",
     id: "kiran-rao", clientId: "kiran-rao", name: "Kiran Rao", summary: "Portfolio site, no website yet",
     step: "request", ball: "us", source: { label: "Call" }, valuePaise: null, ownerId: "aryan",
     due: 2, quiet: 2, age: 2, contact: { name: "Kiran Rao" },
@@ -63,6 +69,7 @@ const seeds: Seed[] = [
     ],
   },
   {
+    urgency: "high",
     id: "moneybee", clientId: "moneybee", name: "Moneybee", summary: "Split phase 2 into two releases",
     step: "revision", ball: "us", flag: { tone: "attention", label: "Needs us" }, source: { label: "Referral", referrer: "Sana Qureshi" },
     valuePaise: 84_000_000, ownerId: "aryan", due: 3, quiet: 1, age: 30, favicon: "moneybee", contact: { name: "Vikram Shah", role: "CTO" },
@@ -70,18 +77,21 @@ const seeds: Seed[] = [
     activity: [{ initials: "VS", text: "Vikram asked to split phase 2 into two releases", ago: 1 }],
   },
   {
+    urgency: "urgent", plan: [["Discovery", "done", -39], ["Build", "now", -2, -6], ["Launch", "next", 16, 12]], asked: true, update: { state: "late", ago: 2, body: "The doctor pages are two days over, so the texts to patients start later than we said. Launch day hasn't moved.", author: "Aryan" },
     id: "lumen-clinics", clientId: "lumen-clinics", name: "Lumen Clinics", summary: "Launch · invoice INV-25-26/014 overdue",
     step: "active", health: "late", ball: "client", flag: { tone: "bad", label: "Invoice overdue" }, source: { label: "Referral", referrer: "Priya Shetty" },
     valuePaise: 58_000_000, ownerId: "aryan", due: -2, quiet: 2, age: 90, favicon: "lumen-clinics", contact: { name: "Dr. Priya Shetty", role: "Director" },
     activity: [{ initials: "AK", text: "Aryan chased invoice INV-25-26/014", ago: 2 }],
   },
   {
+    urgency: "high", plan: [["Design", "now", 9], ["Build", "next", 44]], update: { state: "atrisk", ago: 1, body: "Design stops on Wednesday if the brand files don't arrive.", author: "Hitendra" },
     id: "relay", clientId: "relay", name: "Relay", summary: "Design · brand files from client",
     step: "active", health: "atrisk", ball: "client", flag: { tone: "attention", label: "Waiting on client" }, source: { label: "Contact form" },
     valuePaise: 72_000_000, ownerId: "hitendra", due: 2, quiet: 4, age: 45, favicon: "relay", contact: { name: "Tara Bose", role: "Brand lead" },
     activity: [{ initials: "HK", text: "Hitendra asked for the brand files", ago: 4 }],
   },
   {
+    plan: [["Design", "done", -21], ["Build", "now", 14], ["Launch", "next", 30]], update: { state: "ontrack", ago: 3, body: "Storm alerts work end to end on the test phones.", author: "Mayank" },
     id: "rainpulse", clientId: "rainpulse", name: "Rainpulse", summary: "Build · next milestone",
     step: "active", ball: "us", source: { label: "Contact form" }, valuePaise: 96_000_000, ownerId: "mayank",
     due: 14, quiet: 0, age: 60, favicon: "rainpulse", contact: { name: "Imran Khan", role: "Founder" },
@@ -96,8 +106,13 @@ const seeds: Seed[] = [
 ];
 
 export function pipelineFixture(todayIso: string): PipelineData {
-  const rows: PipelineRow[] = seeds.map(({ due, quiet, age, favicon, activity, proposal, ...r }) => ({
+  const rows: PipelineRow[] = seeds.map(({ due, quiet, age, favicon, activity, proposal, plan, asked, update, ...r }) => ({
     ...r,
+    ...(plan && {
+      phases: plan.map(([name, state, ends, was], i) => ({ id: name.toLowerCase(), name, state, startIso: i ? addDays(todayIso, (plan[i - 1]?.[2] ?? 0) + 1) : null, endIso: addDays(todayIso, ends), wasIso: was === undefined ? undefined : addDays(todayIso, was), approvedIso: state === "done" ? addDays(todayIso, ends) : undefined, asked: state === "now" && asked })),
+      launchIso: addDays(todayIso, plan.at(-1)?.[2] ?? 0),
+    }),
+    ...(update && { said: { state: update.state, sinceIso: addDays(todayIso, -update.ago), body: update.body, author: update.author } }),
     dueIso: addDays(todayIso, due),
     activityIso: addDays(todayIso, -quiet),
     createdIso: addDays(todayIso, -age),

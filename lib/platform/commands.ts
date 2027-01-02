@@ -31,7 +31,7 @@ export type Command = {
 export type StaticCommand = Command & { run: Exclude<CommandRun, { kind: "page" }> };
 
 /** How many of each global group show before anything is typed. */
-export const emptyLimits: Record<string, number> = { "Go to": 2, Clients: 3, Invoices: 0, Account: 0 };
+export const emptyLimits: Record<string, number> = { "Go to": 2, Projects: 3, Invoices: 0, Work: 0, Account: 0 };
 
 const words = (s: string) => s.toLowerCase().split(/\s+/).filter(Boolean);
 

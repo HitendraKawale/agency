@@ -45,13 +45,14 @@ function NavLink({ href, label, active = false, rail, hint, count, onNavigate, c
  * `side` is whose sidebar it is. `home` is whether the client has a page of all their projects to go back to, and `more` the
  * pages of theirs that aren't sections. `waiting` is how much is theirs to do.
  */
-export function ProjectNav({ id, side = "crew", home = false, more = [], waiting, rail = false, onNavigate }: { id: string; side?: Side; home?: boolean; more?: { label: string; href: string }[]; waiting?: number; rail?: boolean; onNavigate?: () => void }) {
+export function ProjectNav({ id, side = "crew", home = false, more = [], waiting, rail = false, only, onNavigate }: { /** the sections there is something in; all of them without it */ only?: readonly SectionId[]; id: string; side?: Side; home?: boolean; more?: { label: string; href: string }[]; waiting?: number; rail?: boolean; onNavigate?: () => void }) {
   const section = sectionAt(usePathname());
   const router = useRouter();
+  const shown = sections.filter((s) => !only || only.includes(s.id));
   useKey(sections.map((s) => s.key).join(","), (e) => {
-    const s = sections.find((x) => x.key === e.key);
+    const s = shown.find((x) => x.key === e.key);
     if (s) router.push(sectionHref(id, s.id, side));
-  }, [id, side, router]);
+  }, [id, side, router, only]);
   return (
     <>
       {(side === "crew" || home) && (
@@ -62,7 +63,7 @@ export function ProjectNav({ id, side = "crew", home = false, more = [], waiting
         </ul>
       )}
       <ul>
-        {sections.map((s) => (
+        {shown.map((s) => (
           <NavLink key={s.id} href={sectionHref(id, s.id, side)} label={side === "client" && s.id === "overview" ? "Home" : s.label} active={s.id === section} rail={rail} hint={s.key} count={s.id === "overview" ? waiting : undefined} onNavigate={onNavigate}>
             <Glyph d={paths[s.id]} />
           </NavLink>

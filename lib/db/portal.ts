@@ -28,6 +28,7 @@ import { readProjectWork } from "@/lib/work/load";
 import type { Work } from "@/lib/work/plan";
 import { Db, type Database } from "./db";
 import { stepOf } from "./pipeline";
+import { inCare } from "@/lib/projects/care";
 import { addedTo, addedToShared, personOn } from "@/lib/projects/people";
 import { client, crew, project, request } from "./schema";
 
@@ -101,6 +102,8 @@ export type PortalProject = {
   reached: OpenStep;
   /** the day we paused it because they went quiet: they can still answer, and that opens it again. Null for any other pause */
   quietIso: string | null;
+  /** it is closed, and they can still write to us (lib/projects/care.ts) */
+  cared: boolean;
   /** who has the next move */
   ball: "us" | "client";
   contactName: string;
@@ -180,6 +183,7 @@ export const loadPortalProject = Effect.fn("loadPortalProject")(function* (id: s
       summary: p.summary,
       ...stepOf({ ...p, startedAt: work?.startedIso ? p.startedAt : null }, facts.get(id)),
       quietIso,
+      cared: await inCare(db, p),
       ball: p.ball,
       contactName: row.contactName,
       sharedIso: p.sharedAt ? istDate(p.sharedAt) : null,

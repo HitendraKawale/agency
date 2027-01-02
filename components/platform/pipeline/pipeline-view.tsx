@@ -27,7 +27,7 @@ import { toggleFavorite, useFavorites } from "@/lib/platform/favorites";
 import { firstName } from "@/lib/platform/format";
 import { onInteractive } from "@/lib/platform/keys";
 import { board as boardMotion, table } from "@/lib/platform/motion";
-import { buildGroups, subGroups, views, visibleOrder, type Group, type Layout, type PipelineData, type PipelineRow, type ViewId } from "@/lib/platform/pipeline";
+import { buildGroups, subGroups, urgencyLabel, views, visibleOrder, type Group, type Layout, type PipelineData, type PipelineRow, type ViewId } from "@/lib/platform/pipeline";
 import { PipelineBoard } from "./board";
 import { DisplayOptions } from "./display-options";
 import { LayoutSwitch } from "./layout-switch";
@@ -47,6 +47,8 @@ function said(change: ProjectChange, crew: PipelineData["crew"]): string {
       return change.ownerId ? `Owner set to ${crew.find((c) => c.id === change.ownerId)?.name ?? "someone"}` : "No owner";
     case "ball":
       return change.ball === "us" ? "Needs us" : "Waiting on client";
+    case "urgency":
+      return `${urgencyLabel[change.urgency]} now`;
     case "pause":
       return "Paused";
     case "close":
@@ -72,6 +74,7 @@ function said(change: ProjectChange, crew: PipelineData["crew"]): string {
 function undoOf(row: PipelineRow, change: ProjectChange): ProjectChange | null {
   if (change.kind === "owner") return row.ownerId === change.ownerId ? null : { kind: "owner", ownerId: row.ownerId };
   if (change.kind === "ball") return row.ball === change.ball ? null : { kind: "ball", ball: row.ball };
+  if (change.kind === "urgency") return (row.urgency ?? "normal") === change.urgency ? null : { kind: "urgency", urgency: row.urgency ?? "normal" };
   if (change.kind === "pause" || change.kind === "close") return row.step === "paused" || row.step === "closed" ? null : { kind: "reopen" };
   if (change.kind === "delete") return { kind: "restore" };
   if (change.kind === "hold") return row.held ? null : { kind: "release" };

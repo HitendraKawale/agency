@@ -3,11 +3,13 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/components/platform/button";
+import { StatusGlyph } from "@/components/platform/status-glyph";
 import { useIsPhone, useKey } from "@/components/platform/use-key";
+import { useViewer } from "@/components/platform/viewer";
 import { SwitchTabs } from "@/components/platform/view-tabs";
-import { daysWord } from "@/lib/platform/desk";
+import { ABOUT_CONTRACT, CONTRACT, daysWord } from "@/lib/platform/desk";
 import { agoLabel, daysBetween, firstName, shortDate } from "@/lib/platform/format";
 import { chapters, isMoment, quiet, stretches, type Branch, type Chapter, type Commit } from "@/lib/platform/project";
 import { rangeLabel } from "@/lib/proposals/content";
@@ -15,12 +17,18 @@ import { cn } from "@/lib/utils";
 import { DayRail } from "./day-rail";
 import { Face } from "./face";
 import { laneAt, Lines, tone, useNodes } from "./graph";
+import { Glyph, glyphs } from "./glyph";
 import { Body, None } from "./panel";
 import { Pieces } from "./pieces";
+import { usePapers } from "./papers";
 import { StrandHead, strandHref, useStanding } from "./strand";
 import { useProject } from "./project-provider";
 import { Reactions } from "./reactions";
+import { Words } from "./words";
 import { Write } from "./write";
+
+/** Where a line of the history is, in the whole of it. */
+export const lineHref = (activity: string, c: Pick<Commit, "id">) => `${activity}?at=${encodeURIComponent(c.id)}`;
 
 type Side = "all" | "them" | "us";
 
@@ -31,15 +39,18 @@ type Side = "all" | "them" | "us";
  * sides, from the box at the top.
  */
 export function Activity() {
-  const { side: mine, history: all, branches: every, strands, overview, theirs, alone, to, lead, todayIso, liveIso, abouts, act, live, writes } = useProject();
+  const { side: mine, history: all, branches: every, strands, overview, theirs, alone, to, todayIso, liveIso, abouts, act, live, writes, work, postUpdate } = useProject();
   const keys = keysOf(all);
   const [side, setSide] = useState<Side>("all");
-  const [open, setOpen] = useState<string | null>(null);
+  const [picked, setOpen] = useState<string | null | undefined>();
   const [lit, setLit] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const phone = useIsPhone();
   // ?line= is one piece of work on its own: the same timeline with the rest of it left out
-  const line = useSearchParams().get("line");
+  const params = useSearchParams();
+  const line = params.get("line");
+  // ?at= is one row, come from a line on the Overview: it is open, and in the middle of the screen
+  const at = params.get("at");
   const strand = strands.find((s) => s.id === line) ?? null;
   const history = strand ? strand.commits.map((c): Commit => ({ ...c, branch: "main", opens: undefined, about: c.about === strand.title ? undefined : c.about })) : all;
   const branches = strand ? [] : every;
@@ -48,7 +59,14 @@ export function Activity() {
   const ahead = lines.filter((l) => !l.merged && l.branch.state).map((l) => l.branch);
   const launch = !strand && liveIso && liveIso >= todayIso ? liveIso : null;
   const ids = history.map((c) => c.id);
-  const at = useNodes(box, `${line}-${ids.length}-${ahead.length}-${launch}-${phone}`);
+  const open = picked === undefined ? at : picked;
+  useEffect(() => {
+    if (!at) return;
+    const row = box.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(at)}"]`);
+    row?.scrollIntoView({ block: "center" });
+    row?.focus({ preventScroll: true });
+  }, [at]);
+  const nodes = useNodes(box, `${line}-${ids.length}-${ahead.length}-${launch}-${phone}`);
   const pad = laneAt(Math.max(0, ...lines.map((l) => l.branch.lane)), phone) + (phone ? 20 : 30);
   // a phase that has run over its days keeps what happened since, until the next one starts; the last ends the day it goes live
   const begun = overview.phases.filter((p) => p.state !== "next");
@@ -69,11 +87,14 @@ export function Activity() {
       <div className="grid gap-x-10 xl:grid-cols-[minmax(0,1fr)_64px]">
         <div className="min-w-0">
           {strand && <StrandHead strand={strand} />}
-          {writes && <Write key={line ?? "all"} about={strand?.title} placeholder={strand ? `Write about ${strand.title}` : client ? "Tell us something, or ask" : `Write to ${to}`} abouts={strand ? [] : abouts} note={client && lead ? `${lead.name} answers` : undefined} onSend={(d) => void act({ kind: "say", ...d }, `Sent to ${to}`)} />}
-          <SwitchTabs label="Whose" className={cn("mb-6 flex gap-1.5", writes && "mt-6")} active={side} onChange={setSide} tabs={[{ id: "all", label: "Everyone" }, { id: "them", label: alone ? "You" : overview.shortName }, { id: "us", label: client ? "Blank" : "Us" }]} />
+          {writes && <Write key={line ?? "all"} about={strand?.title} placeholder={strand ? `Write about ${strand.title}` : client ? "Tell us something, or ask" : `Write to ${to}`} abouts={strand ? [] : abouts} onSend={(d) => void act({ kind: "say", ...d }, `Sent to ${to}`)} />}
+          <div className={cn("mb-6 flex items-center justify-between gap-3", writes && "mt-6")}>
+          <SwitchTabs label="Whose" className="flex gap-1.5" active={side} onChange={setSide} tabs={[{ id: "all", label: "Everyone" }, { id: "them", label: alone ? "You" : overview.shortName }, { id: "us", label: client ? "Blank" : "Us" }]} />
+          {work && !strand && <Button onClick={postUpdate}>Post an update</Button>}
+          </div>
           {history.length === 0 && <None>Nothing has happened yet.</None>}
           <div ref={box} className="relative" style={{ "--pad": `${pad}px` } as React.CSSProperties}>
-            <Lines at={at} ids={ids} stretches={lines} phone={phone} lit={strand ? null : lit} live={launch !== null} state={every.find((b) => b.id === strand?.id)?.state} />
+            <Lines at={nodes} ids={ids} stretches={lines} phone={phone} lit={strand ? null : lit} live={launch !== null} state={every.find((b) => b.id === strand?.id)?.state} />
             {(launch || ahead.length > 0) && <Ahead launch={launch} branches={ahead} phone={phone} onLit={setLit} />}
             {parts.map((p, i) => (
               <Part key={p.name ?? "all"} part={p} newer={parts[i - 1]?.commits.at(-1) ?? null}>
@@ -186,6 +207,7 @@ const spring = { duration: 0.42, ease: [0.16, 1, 0.3, 1] as const };
 function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Commit; newer: Commit | null; phone: boolean; dim: boolean; open: boolean; onOpen: () => void; onLit: (id: string | null) => void }) {
   const { side, href, strands, branches: every, feelings, open: unanswered, lead, me, person, yours, todayIso, act, answer, live, looking, writes } = useProject();
   const still = useReducedMotion();
+  const show = useViewer();
   const client = side === "client";
   const who = person(c.who);
   const branch = every.find((b) => b.id === c.branch);
@@ -194,16 +216,20 @@ function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Co
   const moment = isMoment(c);
   const words = c.detail && c.detail !== c.text ? c.detail : null;
   // a moment says everything at once; the rest opens
-  const folds = words !== null && !moment;
+  const docs = usePapers().of(c);
+  /** the paper the line is about; what was sent with it is under it */
+  const paper = c.shows ? docs[0] : undefined;
+  const folds = words !== null && !moment && !paper;
   const gap = newer ? quiet(newer.whenIso, c.whenIso) : 0;
   const days = newer ? daysBetween(c.whenIso, newer.whenIso) : 0;
   const waits = unanswered.find((d) => d.id === (c.says ?? c.id));
   const felt = feelings.get(c.id) ?? [];
   const title = (
     <span className={cn("min-w-0 break-words", moment ? "text-[18px] font-semibold leading-6 tracking-[-0.03em] text-ink max-md:text-[16px]" : "text-[13px] font-medium leading-[18px] text-ink-1")}>
+      {c.health && <span className="mr-2 inline-flex translate-y-0.5"><StatusGlyph state={c.health} /></span>}
       {c.text}
       {/* the line says whose branch it is on; the words are for who can't see the line */}
-      {(c.about ?? branch?.label) && <span className={cn("ml-2.5 text-[13px] font-normal tracking-normal text-faint", !c.about && "sr-only")}>{c.about ?? branch?.label}</span>}
+      {!c.about && branch && <span className="sr-only">{branch.label}</span>}
       {c.inside && !client && <span className="ml-2.5 text-[13px] font-normal tracking-normal text-ink-3">Only us</span>}
     </span>
   );
@@ -212,6 +238,12 @@ function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Co
       <Face person={who} size={moment ? (phone ? 24 : 30) : phone ? 18 : 20} title={yours(c.who) ? "You" : who.name} />
     </span>
   );
+  /** what it is about, which opens that: a line of the contract, or a piece of work */
+  const on = strands.find((s) => s.title === c.about);
+  const toWhat = on ? strandHref(href("activity"), on.id) : c.about?.startsWith(CONTRACT) ? `${href("contract")}?part=${encodeURIComponent(c.about.slice(ABOUT_CONTRACT.length))}` : null;
+  const aboutCls = "shrink-0 text-[13px] leading-[18px] text-faint max-md:-mt-2.5 max-md:basis-full max-md:pb-2.5 md:py-[13px]";
+  // "Launch is on track" has named it
+  const about = c.about && !(c.health && c.text.startsWith(c.about)) && (toWhat ? <Link href={toWhat} className={cn(aboutCls, "underline decoration-transparent underline-offset-4 transition-colors duration-150 hover:text-ink hover:decoration-ink-3")}>{c.about}</Link> : <span className={aboutCls}>{c.about}</span>);
   /** what can be done to it, and what people felt */
   const beside = (
     <span className="flex min-h-11 shrink-0 items-center gap-2 text-[13px] max-md:min-h-8">
@@ -228,7 +260,7 @@ function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Co
           {days >= 7 && `${days} days`}
         </p>
       )}
-      <div data-row tabIndex={-1} onPointerEnter={() => c.branch !== "main" && onLit(c.branch)} onPointerLeave={() => onLit(null)} className={cn("group/line relative rounded-lg pl-(--pad) transition-opacity duration-200", dim && "opacity-35", moment && "pb-3")}>
+      <div data-row={c.id} tabIndex={-1} onPointerEnter={() => c.branch !== "main" && onLit(c.branch)} onPointerLeave={() => onLit(null)} className={cn("group/line relative rounded-lg pl-(--pad) transition-opacity duration-200", dim && "opacity-35", moment && "pb-3")}>
         <Node id={c.id} x={laneAt(branch?.lane ?? 0, phone)}>
           {strand ? (
             <Link href={strandHref(href("activity"), strand.id)} aria-label={`${yours(c.who) ? "You" : who.name}. Open ${strand.title}`} title={`Open ${strand.title}`} className="rounded-full transition-transform duration-200 ease-expo hover:scale-110 motion-reduce:transition-none">
@@ -239,34 +271,42 @@ function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Co
           )}
         </Node>
         <div className="flex min-h-11 items-start gap-x-3">
+          <span className="flex min-w-0 flex-1 flex-wrap items-start gap-x-2.5">
           {folds ? (
-            <button type="button" aria-expanded={open} onClick={onOpen} className={cn("group/open flex min-w-0 flex-1 items-start gap-1.5 text-left", moment ? "py-2.5" : "py-[13px]")}>
+            <button type="button" aria-expanded={open} onClick={onOpen} className={cn("group/open flex min-w-0 items-start gap-1.5 text-left", moment ? "py-2.5" : "py-[13px]")}>
               {title}
               <svg viewBox="0 0 24 24" className={cn("mt-[2px] size-3.5 shrink-0 fill-none stroke-ink-3 stroke-2 transition-[transform,stroke] duration-200 ease-expo group-hover/open:stroke-ink motion-reduce:transition-none", open && "rotate-90")} aria-hidden>
                 <path d="m9 6 6 6-6 6" />
               </svg>
             </button>
+          ) : paper ? (
+            <button type="button" onClick={() => show(docs)} aria-label={`Open ${paper.name}. ${c.text}`} className={cn("group/open flex min-w-0 items-start gap-2 text-left", moment ? "py-2.5" : "py-[13px]")}>
+              {title}
+              <span className={cn("text-faint transition-colors duration-150 group-hover/open:text-ink", moment ? "pt-1" : "pt-px")}>
+                <Glyph d={glyphs.sheet} />
+              </span>
+            </button>
           ) : (
-            <span className={cn("flex min-w-0 flex-1", moment ? "py-2.5" : "py-[13px]")}>{title}</span>
+            <span className={cn("flex min-w-0", moment ? "py-2.5" : "py-[13px]")}>{title}</span>
           )}
+          {about}
+          </span>
           {!phone && beside}
           <time dateTime={c.whenIso} title={`${shortDate(c.whenIso)}${c.time ? `, ${c.time}` : ""}`} className="w-16 shrink-0 py-[13px] text-right text-[13px] leading-[18px] tabular-nums text-faint">
             {c.whenIso === todayIso ? (c.time ?? "Today") : agoLabel(c.whenIso, todayIso)}
           </time>
         </div>
-        {moment && (words || c.picture) && (
+        {(moment || paper) && (words || c.picture) && (
           <div className="-mt-1 max-w-[58ch] pb-1 text-[14px] leading-[21px] text-ink-2">
-            {words && <p className="whitespace-pre-wrap break-words"><Linked text={words} /></p>}
+            {words && <Words text={words} />}
             {/* eslint-disable-next-line @next/next/no-img-element -- a screenshot, shown as it is */}
-            {c.picture && <img src={c.picture.src} alt={c.picture.alt} width={1200} height={720} className="mt-4 h-auto w-full max-w-[560px] rounded-2xl" />}
+            {c.picture && <button type="button" onClick={() => show(docs, docs.findIndex((d) => d.id === `${c.id}-p`))} aria-label={`Look at ${c.picture.alt}`} className="mt-4 block w-full max-w-[560px] cursor-zoom-in overflow-hidden rounded-2xl"><img src={c.picture.src} alt={c.picture.alt} width={1200} height={720} className="h-auto w-full" /></button>}
           </div>
         )}
         <AnimatePresence initial={false}>
           {folds && open && (
             <motion.div initial={{ height: still ? "auto" : 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: still ? "auto" : 0, opacity: 0 }} transition={spring} className="overflow-hidden">
-              <p className="max-w-[60ch] whitespace-pre-wrap break-words pb-4 text-[13px] leading-5 text-ink-2">
-                <Linked text={words} />
-              </p>
+              <Words text={words} className="max-w-[60ch] pb-4 text-[13px] leading-5 text-ink-2" />
             </motion.div>
           )}
         </AnimatePresence>
@@ -282,18 +322,5 @@ function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Co
         )}
       </div>
     </motion.li>
-  );
-}
-
-/** Words with their web addresses made into links. */
-function Linked({ text }: { text: string }) {
-  return text.split(/(https?:\/\/[^\s<>"]+)/).map((part, i) =>
-    i % 2 ? (
-      <a key={i} href={part} target="_blank" rel="noreferrer" className="text-ink underline decoration-ink-4 underline-offset-4 hover:decoration-ink">
-        {part}
-      </a>
-    ) : (
-      part
-    ),
   );
 }

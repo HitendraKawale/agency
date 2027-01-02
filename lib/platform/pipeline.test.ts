@@ -46,10 +46,10 @@ describe("buildGroups", () => {
     const active = buildGroups(data, "all", defaultDisplay).find((g) => g.key === "active");
     assert.deepEqual(active?.rows.map((r) => r.id), ["lumen-clinics", "relay", "rainpulse"]);
   });
-  it("filters to the rows where the next move is ours", () => {
+  it("filters to the rows where the next move is ours, and what is late or at risk whoever it waits for", () => {
     const groups = buildGroups(data, "needs-us", defaultDisplay);
-    assert.ok(groups.flatMap((g) => g.rows).every((r) => r.ball === "us"));
-    assert.equal(totals(groups).active, 96_000_000);
+    assert.ok(groups.flatMap((g) => g.rows).every((r) => r.ball === "us" || r.health !== undefined));
+    assert.ok(groups.some((g) => g.rows.some((r) => r.id === "lumen-clinics")));
   });
   it("shows empty step groups on request, but never Closed while closed projects are hidden", () => {
     const keys = buildGroups(data, "all", { ...defaultDisplay, showEmptyGroups: true }).map((g) => g.key);

@@ -20,8 +20,10 @@ import { drain } from "@/lib/jobs/outbox";
 import { handlers } from "@/lib/jobs/tick";
 import { settle, type Act } from "@/lib/platform/desk";
 import { addDays, istDate } from "@/lib/platform/format";
+import { groupOf } from "@/lib/platform/inbox";
 import { readDesk } from "@/lib/projects/desk-load";
 import { editProject, type Editor } from "@/lib/projects/edit";
+import { loadMyWork } from "@/lib/projects/my-work";
 import { dropUnsent, keepFile, loadFile, mayOpen } from "@/lib/projects/files";
 import { pressClient, pressCrew, undoPress, type Press } from "@/lib/projects/press";
 import type { Content } from "@/lib/proposals/content";
@@ -64,6 +66,7 @@ describe("a project's own pages on Postgres", () => {
     return { ...stored, ...settle({ facts: stored.facts, money, changes: stored.changes, record: null, todayIso: istDate(now) }, stored.deeds) };
   };
   const turns = async (id: string, now: Date) => (await read(id, now, "client")).turns.map((t) => `${t.kind} ${t.kind === "change" ? t.change.title : t.kind === "try" ? t.strand.title : t.kind === "need" ? t.task.title : t.kind === "pay" ? t.invoice.title : ""}`.trim());
+  const turnsOf = async (id: string, now: Date) => (await read(id, now, "client")).turns;
   const opened = async (id: string, now: Date, as: "crew" | "client" = "crew") => (await read(id, now, as)).open.map((o) => o.text);
   const p = async (id: string) => (await db.select().from(project).where(eq(project.id, id)))[0]!;
   const seen = async (id: string, now: Date, endsIso?: string | null) => ({ rev: (await p(id)).rev, lastReply: (await read(id, now)).lastReply, endsIso });
@@ -195,6 +198,72 @@ describe("a project's own pages on Postgres", () => {
     // what is never sent goes after a day
     await dropUnsent(db, ist("10-09", "13:00:00"));
     assert.deepEqual((await db.select({ id: attachment.id }).from(attachment).where(eq(attachment.projectId, id))).map((a) => a.id).sort(), [photo.id, mine.id].sort());
+  });
+
+  test("she says the site is down: whoever leads it is emailed at once, it stays ours until it is mended, and she says if it is", async () => {
+    const who = await signed();
+    const { projectId: id } = who;
+    // a Friday: the weekend doesn't count when nobody can use the site, and does for anything less
+    const friday = ist("10-09");
+    await theirs(who, say("A typo on the home page.", { broken: true }), ist("10-09", "11:00:00"));
+    await theirs(who, say("The site won't open.", { broken: true, blocking: true }), friday);
+    const told = await mailed(ist("10-09", "12:00:01"));
+    assert.deepEqual(told.map((e) => [e.to, e.subject]), [[["aryan@blank.test"], `${(await p(id)).name}: something is broken`], [["aryan@blank.test"], `${(await p(id)).name}: nobody can use the site`]]);
+    assert.match(told[0]!.text, /Monday evening/);
+    assert.match(told[1]!.text, /Saturday evening/);
+    const down = await item(id, ist("10-09", "12:01:00"));
+    assert.deepEqual([down?.line, down && groupOf(down), down?.broken?.blocking, down?.replyByIso], ["The site won't open.", "broken", true, ist("10-10", "19:00:00").toISOString()]);
+    assert.deepEqual((await read(id, friday, "client")).problems.map((x) => [x.title, x.byIso]), [["The site won't open.", "2026-10-10"], ["A typo on the home page.", "2026-10-12"]]);
+
+    // "on it" answers her, and it is still broken
+    await ours(id, say("On it.", { to: (await read(id, friday)).problems[0]!.id }), ist("10-09", "12:10:00"));
+    const still = await item(id, ist("10-09", "12:11:00"));
+    assert.deepEqual([still?.broken?.blocking, still?.replyByIso], [true, null]);
+    await mailed(ist("10-09", "12:10:11"));
+
+    // mended, with what we changed: her email goes once it can't be undone, and it is her turn
+    const [site, typo] = (await read(id, ist("10-09", "12:12:00"))).problems;
+    assert.ok(site && typo);
+    const fixed = await ours(id, { kind: "fixed", problem: site.id, note: "The server had run out of space." }, ist("10-09", "13:00:00"));
+    assert.ok(fixed.undo?.kind === "fixed");
+    await h.run(undoPress({ projectId: id, undo: fixed.undo, by: aryan, now: ist("10-09", "13:00:04") }));
+    assert.deepEqual(await mailed(ist("10-09", "13:00:30")), [], "taken back, so nothing goes");
+    await ours(id, { kind: "fixed", problem: site.id, note: "The server had run out of space." }, ist("10-09", "13:01:00"));
+    const [mail] = await mailed(ist("10-09", "13:01:11"));
+    assert.deepEqual([mail?.to, mail?.subject], [[who.email], "Fixed: The site won't open."]);
+    assert.match(mail?.text ?? "", /run out of space/);
+    const checks = async (now: Date) => (await turnsOf(id, now)).filter((t) => t.kind === "check").map((t) => (t.kind === "check" ? t.problem.title : ""));
+    assert.deepEqual([await checks(ist("10-09", "13:02:00")), await checks(ist("10-16", "13:02:00"))], [["The site won't open."], []], "asked for a week");
+    assert.equal((await item(id, ist("10-09", "13:02:00")))?.line, "A typo on the home page.");
+
+    // it isn't: a new one of hers, about the first, which is closed
+    await theirs(who, say("Still down on my phone.", { again: site.id, blocking: true }), ist("10-09", "14:00:00"));
+    assert.deepEqual([await checks(ist("10-09", "14:01:00")), (await item(id, ist("10-09", "14:01:00")))?.line, (await mailed(ist("10-09", "14:00:01"))).length], [[], "Still down on my phone.", 1]);
+    const [again] = (await read(id, ist("10-09", "14:01:00"))).problems;
+    await ours(id, { kind: "fixed", problem: again!.id }, ist("10-09", "15:00:00"));
+    await ours(id, { kind: "fixed", problem: typo.id }, ist("10-09", "15:00:20"));
+    await mailed(ist("10-09", "15:01:00"));
+    await theirs(who, { kind: "works", problem: again!.id }, ist("10-09", "16:00:00"));
+    assert.deepEqual([await checks(ist("10-09", "16:01:00")), await item(id, ist("10-09", "16:01:00"))], [["A typo on the home page."], undefined]);
+    assert.equal(await failure(pressClient({ projectId: id, email: "someone@else.test", act: { kind: "works", problem: typo.id }, seen: await seen(id, friday), now: ist("10-09", "16:02:00") })), "EditRefused");
+  });
+
+  test("after it is closed she can still say what is broken, when it went live, and not when it never did", async () => {
+    const who = await signed();
+    const { projectId: id } = who;
+    const close = async (now: Date) => h.run(editProject({ projectId: id, rev: (await p(id)).rev, change: { kind: "close" }, by: aryan, now }));
+    await theirs(who, say("An old question"), ist("11-01"));
+    await close(ist("11-20"));
+    await mailed(ist("12-19"));
+    const down = () => pressClient({ ...who, act: say("It's blank.", { broken: true }), seen: { rev: 0, lastReply: null }, now: ist("12-20") });
+    assert.equal(await failure(down()), "EditRefused");
+    await db.update(project).set({ launchedOn: "2026-11-16" }).where(eq(project.id, id));
+    assert.equal(await item(id, ist("12-20", "11:00:00")), undefined, "what was left open when it closed stays closed");
+    await h.run(down());
+    assert.deepEqual([(await item(id, ist("12-20", "12:01:00")))?.line, (await mailed(ist("12-20", "12:00:01"))).length, Boolean((await p(id)).closedAt)], ["It's blank.", 1, true]);
+    const [blank] = (await read(id, ist("12-20", "12:02:00"))).problems;
+    await ours(id, { kind: "fixed", problem: blank!.id }, ist("12-20", "13:00:00"));
+    assert.deepEqual([(await mailed(ist("12-20", "13:00:11")))[0]?.subject, await item(id, ist("12-20", "13:01:00"))], ["Fixed: It's blank.", undefined]);
   });
 
   test("the days each of us has: she sees them and none of the moving about", async () => {
@@ -399,5 +468,107 @@ describe("a project's own pages on Postgres", () => {
     const unpriced = JSON.stringify(await read(id, ist("10-07"), "unpriced"));
     assert.ok(!unpriced.includes("₹"), "no amounts for crew without money");
     assert.deepEqual((await db.select().from(audit).where(and(eq(audit.projectId, id), eq(audit.action, "site address")))).length, 1);
+  });
+
+  test("a resource is ours: a link or a file is kept, named, taken off and put back, and she has a file only once it is sent", async () => {
+    const who = await signed();
+    const { projectId: id } = who;
+    const at = ist("10-06");
+    const kept = async (now = ist("10-06", "13:00:00")) => (await read(id, now)).resources;
+    const link = { kind: "keep" as const, resource: crypto.randomUUID(), label: "Booking flow", url: "https://www.figma.com/design/x/Booking-flow" };
+    const first = await ours(id, link, at);
+    assert.ok(first.undo?.kind === "act" && first.undo.act.kind === "unkeep");
+    assert.equal((await ours(id, link, at, mayank)).undo, null, "it is there already");
+    const [r] = await kept();
+    assert.deepEqual([r?.label, r?.url, r?.who, r?.whenIso], ["Booking flow", link.url, "aryan", "2026-10-06"]);
+    await ours(id, { kind: "keep", resource: r!.id, label: "The designs" }, at);
+    assert.equal((await kept())[0]?.label, "The designs");
+    const off = await ours(id, { kind: "unkeep", resource: r!.id }, at);
+    assert.equal((await kept()).length, 0);
+    assert.ok(off.undo?.kind === "act" && off.undo.act.kind === "keep");
+    await ours(id, off.undo.act, at);
+    assert.deepEqual((await kept()).map((x) => [x.label, x.url]), [["The designs", link.url]]);
+
+    const file = await h.run(keepFile({ projectId: id, from: { kind: "crew", by: mayank }, file: { name: "Prices.png", type: "image/png", bytes: PNG, seconds: null, peaks: null }, now: at }));
+    const loose = await h.run(keepFile({ projectId: id, from: { kind: "crew", by: mayank }, file: { name: "Never sent.png", type: "image/png", bytes: PNG, seconds: null, peaks: null }, now: at }));
+    await ours(id, { kind: "keep", resource: crypto.randomUUID(), label: "Prices", piece: { id: file.id } }, at, mayank);
+    await dropUnsent(db, ist("10-20"));
+    assert.ok(await h.run(loadFile(file.id)), "kept as a resource, it stays");
+    assert.equal(await h.run(loadFile(loose.id)), null);
+
+    const hers = JSON.stringify(await read(id, ist("10-07"), "client"));
+    for (const secret of ["The designs", "figma", "Prices", file.id]) assert.ok(!hers.includes(secret), secret);
+    // aryan sends on what mayank kept
+    await ours(id, say("These are the prices.", { pieces: [{ id: file.id, name: "", kind: "image" }] }), ist("10-07"));
+    assert.equal((await kept(ist("10-07", "13:00:00"))).find((x) => x.label === "Prices")?.sent, true);
+    assert.ok(JSON.stringify(await read(id, ist("10-07", "13:00:00"), "client")).includes(file.id));
+
+    const refusedKeep = (act: Press["act"]) => failure(pressCrew({ projectId: id, act, seen: { rev: 0, lastReply: null }, by: aryan }));
+    const photo = await h.run(keepFile({ projectId: id, from: { kind: "client", email: who.email }, file: { name: "Hers.png", type: "image/png", bytes: PNG, seconds: null, peaks: null }, now: at }));
+    for (const act of [{ url: "javascript:alert(1)" }, { url: "http://example.com" }, {}, { piece: { id: photo.id } }, { piece: { id: crypto.randomUUID() } }]) assert.equal(await refusedKeep({ kind: "keep", resource: "new", label: "No", ...act }), "EditRefused");
+    assert.equal(await failure(pressClient({ ...who, act: link, seen: { rev: 0, lastReply: null } })), "EditRefused", "not hers to keep");
+  });
+
+  test("a line about a paper says which: the version that was sent and signed", async () => {
+    const { projectId: id } = await signed();
+    for (const as of ["crew", "client"] as const) {
+      const shows = (await read(id, ist("10-06"), as)).history.flatMap((c) => (c.shows ? [c.shows] : []));
+      assert.deepEqual(shows, [{ kind: "version", version: 1 }, { kind: "version", version: 1 }], as);
+    }
+  });
+
+  test("work is done when one of us says so, she sees it once it can't be undone, and not who was late", async () => {
+    const who = await signed();
+    const { projectId: id } = who;
+    const planned = await ours(id, { kind: "plan", task: { id: "new", who: "mayank", title: "Lane times", startIso: "2026-10-05", endIso: "2026-10-06" } }, ist("10-05"));
+    assert.ok(planned.undo?.kind === "act" && planned.undo.act.kind === "unplan");
+    const key = planned.undo.act.task;
+    const task = async (now: Date, as: "crew" | "client" = "crew") => (await read(id, now, as)).tasks.find((t) => t.id === key);
+    assert.equal((await task(ist("10-08")))?.doneIso, undefined, "a day that has passed isn't done");
+    const done = await ours(id, { kind: "done", task: key, on: true }, ist("10-08"), mayank);
+    assert.equal((await task(ist("10-08", "12:00:01")))?.doneIso, "2026-10-08");
+    assert.equal((await task(ist("10-08", "12:00:05"), "client"))?.doneIso, undefined, "it can still be undone");
+    assert.equal((await task(ist("10-08", "12:01:00"), "client"))?.doneIso, "2026-10-08");
+    assert.equal((await ours(id, { kind: "done", task: key, on: true }, ist("10-08", "12:02:00"))).undo, null);
+    assert.ok(!JSON.stringify((await read(id, ist("10-09"), "client")).history).includes("finished"));
+    assert.ok(done.undo?.kind === "act" && done.undo.act.kind === "done");
+    await ours(id, done.undo.act, ist("10-08", "13:00:00"));
+    assert.equal((await task(ist("10-09")))?.doneIso, undefined);
+    assert.equal(await failure(pressClient({ ...who, act: { kind: "done", task: key, on: true }, seen: { rev: 0, lastReply: null } })), "EditRefused");
+  });
+
+  test("one of us sees their own unfinished work on every open project, and nothing that hasn't started", async () => {
+    const [one, two] = [await signed(), await signed()];
+    const plan = (id: string, title: string, startIso: string, endIso: string, who = "hitendra") => ours(id, { kind: "plan", task: { id: "new", who, title, startIso, endIso } }, ist("10-05"));
+    await plan(one.projectId, "Later", "2026-10-09", "2026-10-09");
+    await plan(one.projectId, "Today", "2026-10-07", "2026-10-08");
+    await plan(two.projectId, "Late", "2026-10-05", "2026-10-06");
+    await plan(two.projectId, "Mayank's", "2026-10-05", "2026-10-06", "mayank");
+    const mine = async () => (await h.run(loadMyWork("hitendra", ist("10-08")))).map((w) => [w.title, w.projectId]);
+    assert.deepEqual(await mine(), [["Late", two.projectId], ["Today", one.projectId]]);
+    const late = (await h.run(loadMyWork("hitendra", ist("10-08"))))[0]!;
+    await ours(two.projectId, { kind: "done", task: late.id, on: true }, ist("10-08"));
+    assert.deepEqual(await mine(), [["Today", one.projectId]]);
+    await h.run(editProject({ projectId: one.projectId, rev: (await p(one.projectId)).rev, change: { kind: "pause" }, by: aryan, now: ist("10-08") }));
+    assert.deepEqual(await mine(), [], "paused, it waits");
+  });
+
+  test("an update is news on both sides: what moved, or what it says first, and it can be taken back", async () => {
+    const who = await signed();
+    const { projectId: id } = who;
+    const post = (body: string, more: object, now: Date) => ours(id, { kind: "update", phaseId: "design", phase: "Design", health: "ontrack", body, movedTo: null, ...more }, now);
+    await post("**Every screen** is drawn.\nNext is the timetable.", {}, ist("10-07"));
+    const line = async (now: Date, as: "crew" | "client" = "client") => (await read(id, now, as)).history.find((c) => c.health);
+    const first = await line(ist("10-07", "12:01:00"));
+    assert.deepEqual([first?.text, first?.health, first?.moment], ["Every screen is drawn.", "ontrack", true]);
+    assert.match(first?.detail ?? "", /Next is the timetable/);
+    const late = await post("The pool's plans came late.", { health: "late", movedTo: "2026-10-20" }, ist("10-08"));
+    assert.deepEqual((await read(id, ist("10-08", "12:00:05"), "client")).update?.health, "ontrack", "she doesn't have it while it can be undone");
+    const now = await read(id, ist("10-08", "12:01:00"), "client");
+    assert.deepEqual([now.update?.health, now.update?.movedTo, now.update?.who, now.history[0]?.text], ["late", "2026-10-20", "aryan", "Design now ends 20 Oct"]);
+    assert.ok(late.undo?.kind === "work");
+    await h.run(undoPress({ projectId: id, undo: late.undo, by: aryan, now: ist("10-08", "12:00:06") }));
+    assert.equal((await read(id, ist("10-08", "12:02:00"), "client")).update?.health, "ontrack");
+    assert.equal(await failure(pressClient({ ...who, act: { kind: "update", phaseId: "design", phase: "Design", health: "ontrack", body: "Hers", movedTo: null }, seen: { rev: 0, lastReply: null } })), "EditRefused");
   });
 });

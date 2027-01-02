@@ -1,6 +1,8 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { startTransition, useEffect, useMemo, useOptimistic, useReducer, useRef, useState, useTransition, type ReactNode } from "react";
 import { noteAction, openedAction, replyAction, retryReplyAction, spamAction, undoReplyAction } from "@/app/(platform)/admin/inbox/actions";
 import { editProjectAction } from "@/app/(platform)/admin/pipeline/actions";
@@ -18,16 +20,20 @@ import { useRefresh } from "@/components/platform/use-refresh";
 import { Cursor, useSwap } from "@/components/platform/cursor";
 import { useRowMotion } from "@/components/platform/pipeline/use-list-motion";
 import { LinkTabs, SwitchTabs } from "@/components/platform/view-tabs";
+import { FixForm } from "@/components/platform/fix-form";
+import { pressAction, undoPressAction } from "@/app/(platform)/admin/projects/[id]/press";
 import { Composer, EventLine, Message, UpdatePost } from "@/components/platform/thread";
 import { Icon } from "@/components/platform/icon";
 import { Pieces } from "@/components/platform/projects/pieces";
 import { toast } from "@/components/platform/toast";
+import { useMyWork, WorkGroup } from "./my-work";
 import { fixReply } from "@/lib/changes/change";
 import type { Command, CommandLead } from "@/lib/platform/commands";
 import { onInteractive } from "@/lib/platform/keys";
 import { table } from "@/lib/platform/motion";
 import { acknowledge } from "@/lib/platform/fake-server";
-import { firstName } from "@/lib/platform/format";
+import { firstName, istDate } from "@/lib/platform/format";
+import { cn } from "@/lib/utils";
 import {
   applyToInbox,
   buildInbox,
@@ -39,6 +45,8 @@ import {
   type InboxData,
   type InboxItem,
   type InboxView as View,
+  isPressing,
+  type MyWork,
   type Person,
   type ThreadEntry,
 } from "@/lib/platform/inbox";
@@ -63,7 +71,7 @@ const READING_MS = 1500;
  * toast; a reply can be undone until its email goes. The fixtures keep theirs on this page only, and a pretend
  * server (lib/platform/fake-server.ts) confirms them.
  */
-export function InboxView({ data: served, view, me, initialItem }: { data: InboxData; view: View; me: string; /** from ?item=, the item whose thread is open on arrival */ initialItem?: string }) {
+export function InboxView({ data: served, work: servedWork, view, me, initialItem }: { data: InboxData; /** my own unfinished work, listed in Mine */ work: MyWork[]; view: View; me: string; /** from ?item=, the item whose thread is open on arrival */ initialItem?: string }) {
   const mayReply = useMay("clients");
   const mayTake = useMay("projects");
   const mayPrice = useMay("money");
@@ -86,6 +94,9 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   const composer = useRef<HTMLTextAreaElement>(null);
   const body = useRef<HTMLDivElement>(null);
 
+  const { work, finish } = useMyWork(servedWork, served.live, view === "mine");
+  const router = useRouter();
+
   const meCrew = crew.find((c) => c.id === me);
   const author: Person = { name: meCrew?.name ?? "Crew", initials: meCrew?.initials ?? "" };
 
@@ -93,7 +104,13 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   const firstVisible = buildInbox(items, view, me)[0]?.items[0]?.id ?? null;
   const groups = useMemo(() => buildInbox(items, view, me, focusId ?? undefined), [items, view, me, focusId]);
   const order = useMemo(() => groups.flatMap((g) => g.items), [groups]);
-  const focused = order.find((i) => i.id === focusId) ?? order.find((i) => i.id === firstVisible);
+  // a piece of my work has no thread: under the cursor it opens its project, and X finishes it
+  const onWork = work.find((w) => w.id === focusId) ?? (firstVisible === null ? work[0] : undefined);
+  const focused = onWork ? undefined : (order.find((i) => i.id === focusId) ?? order.find((i) => i.id === firstVisible));
+  // my work stands after who waits for a reply, and before what nobody has
+  const before = groups.filter((g) => g.id === "broken" || g.id === "reply");
+  const rowIds = [...before.flatMap((g) => g.items.map((i) => i.id)), ...work.map((w) => w.id), ...groups.filter((g) => !before.includes(g)).flatMap((g) => g.items.map((i) => i.id))];
+  const cursorId = onWork?.id ?? focused?.id;
   const thread = focused ? data.threads.find((t) => t.id === focused.threadId) : undefined;
   const focusedEntry = thread?.entries.find((e) => e.id === focused?.messageId);
   const signed = thread?.signed;
@@ -111,10 +128,9 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   };
 
   const move = (delta: 1 | -1) => {
-    if (!focused) return;
-    const at = order.findIndex((i) => i.id === focused.id);
-    const next = order[Math.min(order.length - 1, Math.max(0, at + delta))];
-    if (next) setFocusId(next.id);
+    if (cursorId === undefined) return;
+    const next = rowIds[Math.min(rowIds.length - 1, Math.max(0, rowIds.indexOf(cursorId) + delta))];
+    if (next) setFocusId(next);
     setMode(mayReply ? "reply" : "note");
   };
 
@@ -125,7 +141,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   useRowMotion(scroller, order, view);
 
   // keep the cursor's row in view, and show the newest entry of the thread it opens
-  const focusedId = focused?.id;
+  const focusedId = cursorId;
   useEffect(() => {
     if (focusedId) scroller.current?.querySelector(`[data-row-id="${CSS.escape(focusedId)}"]`)?.scrollIntoView({ block: "nearest" });
   }, [focusedId]);
@@ -225,6 +241,32 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
     });
   };
 
+  // X on what is broken: the form with what we changed, about the message that was under the cursor when it opened
+  const [fixing, setFixing] = useState<{ open: boolean; item: InboxItem; title: string; them: string } | null>(null);
+  const canMend = mayReply && Boolean(focused?.broken && focused.stored) && !focused?.answered;
+  const mend = () => {
+    if (!canMend || !focused) return;
+    bump("X");
+    setFocusId(focused.id);
+    setFixing({ open: true, item: focused, title: focusedEntry?.kind === "message" && focusedEntry.body ? focusedEntry.body : focused.line, them: firstName(focused.sender?.name ?? focused.title) });
+  };
+  const sayFixed = async (item: InboxItem, them: string, note: string): Promise<Saved> => {
+    const { stored, broken } = item;
+    if (!stored || !broken) return { ok: false, message: "Didn't save. Try again." };
+    const result = await pressAction({ projectId: stored.projectId, act: { kind: "fixed", problem: `m${broken.messageId}`, ...(note && { note }) }, seen: { rev: stored.rev, lastReply: stored.lastMessageId } });
+    if (!result.ok) return result;
+    const { undo: back } = result;
+    toast(`Telling ${them} it's fixed`, {
+      ms: 10_000,
+      undo: () =>
+        startSaving(async () => {
+          const r = await undoPressAction({ projectId: stored.projectId, undo: back }).catch(() => ({ ok: false as const, message: "Didn't undo. Try again." }));
+          if (!r.ok) toast(r.message);
+        }),
+    });
+    return { ok: true };
+  };
+
   const applyBasis = (kind: Basis, line: string) => {
     if (!focused || !focusedEntry) return;
     setBasisMenu(null);
@@ -278,22 +320,24 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
     });
 
   const on = basisMenu === null;
-  useInboxKey("j, down", () => move(1), [order, focused], on);
-  useInboxKey("k, up", () => move(-1), [order, focused], on);
+  useInboxKey("j, down", () => move(1), [order, cursorId, work], on);
+  useInboxKey("k, up", () => move(-1), [order, cursorId, work], on);
   useInboxKey("r", () => write("reply"), [focused, canWrite], on && mayReply);
   useInboxKey("n", () => write("note"), [focused, canWrite], on);
   useInboxKey("p", () => openBasis("price"), [canPrice], on);
   useInboxKey("f", () => openBasis("fix"), [canFix], on);
+  useInboxKey("x", () => (onWork ? mayTake && finish(onWork) : mend()), [focused, canMend, onWork], on);
   useInboxKey("i", take, [focused], on);
   useKey(
     "space, enter",
     (e) => {
       if (onInteractive()) return;
       e.preventDefault();
-      if (threadOpen) close();
+      if (onWork) router.push(workHref(onWork));
+      else if (threadOpen) close();
       else if (thread) setThreadOpen(true);
     },
-    [threadOpen, thread],
+    [threadOpen, thread, onWork],
     on,
   );
   useKey("escape", close, [], on && threadOpen);
@@ -305,15 +349,17 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
   const isSpam = focused?.spam ?? false;
   const unclaimed = mayTake && focused?.ownerId === null;
   const spammable = mayReply && focused ? canSpam(focused) : false;
-  const pageCommands = useMemo(() => (title === null ? null : itemCommands(title, senderName, isSpam, unclaimed, spammable, mayReply, canPrice, canFix)), [title, senderName, isSpam, unclaimed, spammable, mayReply, canPrice, canFix]);
+  const pageCommands = useMemo(() => (title === null ? null : itemCommands(title, senderName, isSpam, unclaimed, spammable, mayReply, canPrice, canFix, canMend)), [title, senderName, isSpam, unclaimed, spammable, mayReply, canPrice, canFix, canMend]);
   useRegisterPageCommands(pageCommands, (id) => {
     if (id === "reply" || id === "note") write(id);
     else if (id === "price" || id === "fix") openBasis(id);
+    else if (id === "mend") mend();
     else if (id === "take") take();
     else if (id === "spam" && focused) setSpam(focused, !focused.spam);
   });
 
   const owner = focused?.ownerId ? crew.find((c) => c.id === focused.ownerId) : undefined;
+  const late = Boolean(focused?.replyByIso && !focused.answered && focused.replyByIso < data.nowIso);
   const replyIn = focused?.replyByIso && !focused.answered ? duration(Date.parse(focused.replyByIso) - Date.parse(data.nowIso)) : null;
 
   return (
@@ -331,17 +377,17 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
           />
         </header>
         <div className="pf-scroll" ref={scroller} role="listbox" aria-label="Inbox items">
-          <Cursor at={focused ? `[data-row-id="${focused.id}"]` : null} shape={view} />
-          {groups.length === 0 ? (
+          <Cursor at={cursorId !== undefined ? `[data-row-id="${cursorId}"]` : null} shape={view} />
+          {groups.length === 0 && work.length === 0 ? (
             <div className="pf-notice">
               {view === "spam" ? (
                 <StateNotice lead={<Icon name="inbox" />} title="No spam" body="Requests you mark as spam are kept here, and can be put back." />
               ) : (
-                <StateNotice lead={<Icon name="inbox" />} title="Nothing to answer" body="Requests from the contact form and questions about proposals stay here until one of us replies." />
+                <StateNotice lead={<Icon name="inbox" />} title={view === "mine" ? "Nothing needs you today" : "Nothing to answer"} body="Requests, what clients write, and your own work that has started show here until they are done." />
               )}
             </div>
           ) : (
-            groups.map((g) => (
+            [...before, ...(work.length ? [null] : []), ...groups.filter((g) => !before.includes(g))].map((g) => g === null ? <WorkGroup key="work" work={work} focusedId={onWork?.id} may={mayTake} todayIso={istDate(new Date(data.nowIso))} onFinish={finish} /> : (
               <div key={g.id} data-group-key={g.id} role="group" aria-label={g.label}>
                 <div className="gh" data-pf="GroupHeader">
                   <span className="ghg">
@@ -355,6 +401,8 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
                   <InboxRow
                     key={i.id}
                     item={i}
+                    project={data.threads.find((t) => t.id === i.threadId)?.title ?? i.title}
+                    pressing={isPressing(i, data.nowIso)}
                     focused={i.id === focused?.id}
                     owner={view === "everyone" && i.ownerId !== me ? crew.find((c) => c.id === i.ownerId) : undefined}
                     meta={rowMeta(i, data.nowIso)}
@@ -378,7 +426,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
             <span className="pf-back">
               <IconButton icon="close" label="Back to the inbox" onClick={close} />
             </span>
-            <span className="t">{thread.title}</span>
+            {thread.pipelineId ? <Link href={`/admin/projects/${thread.pipelineId}`} className="t underline decoration-transparent underline-offset-4 transition-colors duration-150 hover:decoration-ink-3">{thread.title}</Link> : <span className="t">{thread.title}</span>}
             <span className="l">{thread.label}</span>
             <span className="pf-grow" />
             {focused.spam ? (
@@ -391,7 +439,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
               <span className="k">
                 {owner && <Avatar initials={owner.initials} />}
                 {focused.ownerId === me ? "Yours" : focused.ownerId === null ? "Nobody has it" : `${owner?.name ?? "Crew"}'s`}
-                {replyIn && ` · reply in ${replyIn}`}
+                {late ? " · late" : replyIn && ` · reply in ${replyIn}`}
                 {focused.answered && " · answered"}
               </span>
             )}
@@ -438,6 +486,12 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
                 <div key={e.id} className="pf-focus-msg">
                   <Entry entry={e} nowIso={data.nowIso} action={e.state === "priced" && focused.stored && changeLink(focused.stored.projectId)} />
                   <div className="pf-keys">
+                    {canMend && (
+                      <button type="button" className="k" onClick={mend}>
+                        <Kbd k="X" flash={flash.X} />
+                        Mark it fixed
+                      </button>
+                    )}
                     {canPrice &&
                       (focused.stored ? (
                         <button type="button" className="k" onClick={() => openBasis("price")}>
@@ -462,11 +516,6 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
                 </div>
               );
             })}
-            {thread.pipelineId && (
-              <p>
-                <ButtonLink href={`/admin/pipeline?peek=${thread.pipelineId}`}>Open in Pipeline</ButtonLink>
-              </p>
-            )}
             </div>
           </div>
 
@@ -496,6 +545,7 @@ export function InboxView({ data: served, view, me, initialItem }: { data: Inbox
         </section>
         )}
       </SidePanel>
+      {fixing && <FixForm key={fixing.item.broken?.messageId} about={fixing} open={fixing.open} onOpenChange={(open) => setFixing((f) => f && { ...f, open })} onFix={(note) => sayFixed(fixing.item, fixing.them, note)} />}
       {pricing && (
         <ChangeForm
           key={pricing.key}
@@ -527,11 +577,12 @@ const changeLink = (projectId: string) => (
 /** Only a request can be spam: not a project we added by hand, nor a client writing from /c. */
 const canSpam = (item: InboxItem) => item.spam || !item.stored || (item.stored.requestId !== null && item.kind === "request");
 
-function itemCommands(group: string, sender: string, spam: boolean, unclaimed: boolean, spammable: boolean, mayReply: boolean, canPrice: boolean, canFix: boolean): PageCommands {
+function itemCommands(group: string, sender: string, spam: boolean, unclaimed: boolean, spammable: boolean, mayReply: boolean, canPrice: boolean, canFix: boolean, canMend: boolean): PageCommands {
   const command = (id: string, label: string, lead: CommandLead, keys?: string[]): Command => ({ id: `page-${id}`, group, label, lead, keys, run: { kind: "page", id } });
   if (spam && !mayReply) return { group, hides: [], commands: [] };
   if (spam) return { group, hides: [], commands: [command("spam", "Not spam", { kind: "icon", name: "inbox" })] };
   const commands = [...(mayReply ? [command("reply", `Reply to ${firstName(sender)}`, { kind: "icon", name: "mail" }, ["R"])] : []), command("note", "Crew note", { kind: "icon", name: "file" }, ["N"])];
+  if (canMend) commands.push(command("mend", "Mark it fixed", { kind: "icon", name: "check" }, ["X"]));
   if (canPrice) commands.push(command("price", "Price this", { kind: "icon", name: "decision" }, ["P"]));
   if (canFix) commands.push(command("fix", "Fix, no charge", { kind: "icon", name: "check" }, ["F"]));
   if (unclaimed) commands.push(command("take", "Take it", { kind: "icon", name: "user" }, ["I"]));
@@ -552,16 +603,19 @@ function useInboxKey(combo: string, fn: () => void, deps: unknown[], enabled: bo
   );
 }
 
-function InboxRow({ item, focused, owner, meta, onPick }: { item: InboxItem; focused: boolean; owner: Crew | undefined; meta: string; onPick: () => void }) {
+const workHref = (w: MyWork) => `/admin/projects/${w.projectId}/calendar?view=list`;
+
+function InboxRow({ item, project, pressing, focused, owner, meta, onPick }: { item: InboxItem; /** whose project it is about */ project: string; /** late, or nearly */ pressing: boolean; focused: boolean; owner: Crew | undefined; meta: string; onPick: () => void }) {
   return (
     <div className="lr" data-pf="ListRow" data-row-id={item.id} data-state="rest" data-focused={focused ? "true" : "false"} role="option" aria-selected={focused} onClick={onPick}>
       <span className="lrs" />
-      <span className="lrl">{item.sender ? <Avatar initials={item.sender.initials} /> : item.glyph && <StatusGlyph state={item.glyph} />}</span>
-      <span className="lrt">{item.title}</span>
-      <span className="lrsub">{item.line}</span>
+      <span className="lrl">{item.broken ? <StatusGlyph state={item.broken.blocking ? "failed" : "atrisk"} /> : item.sender ? <Avatar initials={item.sender.initials} /> : item.glyph && <StatusGlyph state={item.glyph} />}</span>
+      {/* who, and which project: neither says it alone */}
+      <span className="lrt">{item.kind === "event" || !item.sender || item.sender.name === project ? item.title : `${firstName(item.sender.name)}, ${project}`}</span>
+      <span className="lrsub">{item.broken?.blocking ? `Can't use the site. ${item.line}` : item.line}</span>
       <span className="lrsp" />
       <span className="lrr">{owner && <Avatar initials={owner.initials} title={owner.name} />}</span>
-      <span className="lrm">{meta}</span>
+      <span className={cn("lrm", pressing && "text-state-attention!")}>{meta}</span>
     </div>
   );
 }

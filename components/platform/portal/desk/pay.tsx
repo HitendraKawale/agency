@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button, ButtonLink } from "@/components/platform/button";
+import { Button } from "@/components/platform/button";
 import { None, Panel } from "@/components/platform/projects/panel";
+import { usePapers } from "@/components/platform/projects/papers";
 import { useProject } from "@/components/platform/projects/project-provider";
+import { useViewer } from "@/components/platform/viewer";
 import type { InvoiceRecord } from "@/lib/invoices/record";
-import { slugOf } from "@/lib/invoices/number";
 import type { ClientSide } from "@/lib/platform/client";
 import { formatRupees } from "@/lib/platform/format";
 
@@ -28,7 +29,9 @@ function Copy({ label, value, copy = value }: { label: string; value: string; co
 
 /** How to pay an invoice, and the way to say it is done. Saying so doesn't make it paid: we look, and record it. */
 export function Pay({ invoice: i }: { invoice: InvoiceRecord }) {
-  const { row, lead, act } = useProject();
+  const { lead, act } = useProject();
+  const show = useViewer();
+  const doc = usePapers().invoice(i);
   const [telling, setTelling] = useState(false);
   const [reference, setReference] = useState("");
   const { payTo } = i.facts;
@@ -56,11 +59,7 @@ export function Pay({ invoice: i }: { invoice: InvoiceRecord }) {
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
           <Button size="md" tone="primary" onClick={() => setTelling(true)}>I&apos;ve paid it</Button>
-          {i.number && (
-            <ButtonLink size="md" href={`/c/${row.id}/invoices/${slugOf(i.number)}`} target="_blank" prefetch={false}>
-              See the invoice
-            </ButtonLink>
-          )}
+          {doc && <Button size="md" onClick={() => show([doc])}>See the invoice</Button>}
         </div>
       )}
       <p className="mt-3 text-pretty text-[13px] leading-[18px] text-faint">If you hold back TDS, pay the rest and send us the certificate.</p>

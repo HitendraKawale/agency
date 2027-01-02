@@ -9,6 +9,7 @@
   position: relative;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  container-type: inline-size;
 }
 .bdg-plot svg {
   display: block;
@@ -28,7 +29,8 @@
   display: flex;
   justify-content: center;
   pointer-events: none;
-  font-size: 26px;
+  /* the hole is two thirds of the ring, and the figure stays inside it */
+  font-size: clamp(16px, 9.6cqi, 26px);
   font-weight: 600;
   letter-spacing: -0.035em;
   color: var(--color-ink);

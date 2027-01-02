@@ -12,5 +12,14 @@ export function answerBy(at: Date): string {
   return day;
 }
 
+/**
+ * The day a client who says something is broken hears back by. When nobody can use the site it is the next day, weekends
+ * too; anything else is the next working day, as for a request.
+ */
+export const hearBy = (at: Date, blocking: boolean): string => (blocking ? addDays(istDate(at), 1) : answerBy(at));
+
+/** The moment "evening" ends, which is when one we haven't answered is late. */
+export const eveningEnds = (iso: string): Date => new Date(`${iso}T19:00:00+05:30`);
+
 /** "Thursday evening". The day is never more than three days off, so its name is enough. */
 export const eveningOf = (iso: string): string => `${new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" })} evening`;

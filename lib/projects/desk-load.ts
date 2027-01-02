@@ -10,11 +10,12 @@ import { endMove } from "@/lib/changes/change";
 import { readProjectChanges } from "@/lib/changes/load";
 import { withoutTypedAmounts } from "@/lib/crew/access";
 import { Db, type Database } from "@/lib/db/db";
-import { activity, attachment, audit, client, crew, message, needReceived, paymentClaim, person, phaseProgress, project, projectCrew, projectPerson, proposalVersion, reaction, request, task } from "@/lib/db/schema";
+import { acceptance, activity, attachment, audit, client, crew, message, needReceived, paymentClaim, person, phaseProgress, project, projectCrew, projectLink, projectPerson, proposalVersion, reaction, request, task } from "@/lib/db/schema";
 import { photoPath } from "@/lib/people/photo";
-import { aboutLine, CONTRACT, sentLine, type Deed, type DeskBase, type Feeling } from "@/lib/platform/desk";
+import { aboutLine, CONTRACT, newsOf, sentLine, type Deed, type DeskBase, type Feeling } from "@/lib/platform/desk";
 import { addDays, istDate } from "@/lib/platform/format";
 import { portraitOf } from "@/lib/platform/portraits";
+import { unmarked } from "@/lib/platform/words";
 import type { Branch, Commit, Person, ProjectFacts, Task } from "@/lib/platform/project";
 import { initials } from "@/lib/requests/save";
 import { readProjectWork } from "@/lib/work/load";
@@ -61,10 +62,11 @@ export type StoredDesk = {
 };
 
 const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
-const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
+const firstLine = (text: string) => unmarked(text.trim().split("\n")[0] ?? "");
 export const phaseStrand = (phaseId: string) => `phase:${phaseId}`;
 export const changeStrand = (changeId: number) => `change:${changeId}`;
 export const taskKey = (taskId: number) => `task:${taskId}`;
+export const resourceKey = (linkId: number) => `link:${linkId}`;
 export const messageKey = (messageId: number) => `m${messageId}`;
 
 /** The day it goes live once its last phase has ended, `ends` being where each does. */
@@ -83,14 +85,14 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
   if (!row) return null;
   const { p, c } = row;
 
-  const [work, allChanges, said, lines, acts, progress, versions, tasks, team, crewRows, added, claims, sent, felt, gave, asks] = await Promise.all([
+  const [work, allChanges, said, lines, acts, progress, versions, tasks, team, crewRows, added, claims, sent, felt, gave, asks, signatures, links] = await Promise.all([
     readProjectWork(db, id, settled),
     readProjectChanges(db, id, settled),
     db.select().from(message).where(eq(message.projectId, id)).orderBy(asc(message.id)),
     db.select().from(activity).where(eq(activity.projectId, id)).orderBy(asc(activity.id)),
     db.select({ at: audit.at, action: audit.action, after: audit.after }).from(audit).where(eq(audit.projectId, id)),
     db.select().from(phaseProgress).where(eq(phaseProgress.projectId, id)),
-    db.select({ at: proposalVersion.sentAt }).from(proposalVersion).where(eq(proposalVersion.projectId, id)).orderBy(desc(proposalVersion.version)).limit(1),
+    db.select({ id: proposalVersion.id, version: proposalVersion.version, at: proposalVersion.sentAt }).from(proposalVersion).where(eq(proposalVersion.projectId, id)).orderBy(desc(proposalVersion.version)),
     db.select().from(task).where(eq(task.projectId, id)).orderBy(asc(task.startOn), asc(task.id)),
     db.select({ id: projectCrew.crewId }).from(projectCrew).innerJoin(crew, and(eq(crew.id, projectCrew.crewId), isNull(crew.removedAt))).where(eq(projectCrew.projectId, id)).orderBy(asc(projectCrew.at), asc(projectCrew.crewId)),
     db.select({ id: crew.id, name: crew.name, initials: crew.initials, removedAt: crew.removedAt }).from(crew).orderBy(asc(crew.name)),
@@ -105,6 +107,16 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
     db.select().from(reaction).where(eq(reaction.projectId, id)).orderBy(asc(reaction.at)),
     db.select().from(needReceived).where(eq(needReceived.projectId, id)),
     db.select({ name: request.name, at: request.at }).from(request).where(eq(request.projectId, id)),
+    db.select({ versionId: acceptance.versionId, at: acceptance.at }).from(acceptance).where(eq(acceptance.projectId, id)),
+    // the crew's alone, so a client's page never reads them
+    viewer.kind === "client"
+      ? []
+      : db
+          .select({ id: projectLink.id, label: projectLink.label, url: projectLink.url, by: projectLink.createdBy, at: projectLink.at, file: { id: attachment.id, name: attachment.name, kind: attachment.kind, seconds: attachment.seconds, peaks: attachment.peaks }, messageId: attachment.messageId })
+          .from(projectLink)
+          .leftJoin(attachment, eq(attachment.id, projectLink.attachmentId))
+          .where(and(eq(projectLink.projectId, id), isNull(projectLink.removedAt)))
+          .orderBy(desc(projectLink.at), desc(projectLink.id)),
   ]);
 
   /* ---- Who ---- */
@@ -189,7 +201,7 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
     const pieces = withMessage(m.id);
     const body = words(m.body).trim();
     const text = firstLine(body) || sentLine(pieces);
-    mark(m.at, by?.initials ?? null, { says: messageKey(m.id), text, detail: body !== text && body ? body : text.length > 70 ? text : undefined, pieces, who: by?.id, theirs: !m.crewId, ...(about && { about: words(about), branch: strandOf(about) }) });
+    mark(m.at, by?.initials ?? null, { says: messageKey(m.id), text, detail: unmarked(body) !== text && body ? body : text.length > 70 ? text : undefined, pieces, who: by?.id, theirs: !m.crewId, ...(about && { about: words(about), branch: strandOf(about) }) });
   }
   for (const x of progress) {
     const phase = begun.find((b) => b.id === x.phaseId);
@@ -200,7 +212,8 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
   }
   for (const u of work?.updates ?? []) {
     const phase = begun.find((x) => x.id === u.phaseId);
-    if (phase) mark(u.atIso, u.initials, { about: phase.name, branch: phaseStrand(phase.id) });
+    const { text, detail } = newsOf({ ...u, body: words(u.body) });
+    if (phase) mark(u.atIso, u.initials, { about: phase.name, branch: phaseStrand(phase.id), moment: true, health: u.health, text, detail });
   }
   for (const x of shown) {
     mark(x.sentAtIso, null, { opens: [changeStrand(x.id)] });
@@ -210,7 +223,19 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
   }
   for (const n of gave) if (!n.crewId) mark(n.at, null, { pieces: withNeed(n.needId), theirs: true });
   for (const r of asks) mark(r.at, initials(r.name), { theirs: true, who: clientNamed(r.name).id });
-  for (const a of acts) if (a.action === "payment") mark(a.at, null, { moment: true });
+  /** the paper a line is about, when it is still one of the project's */
+  const versionOf = (versionId: unknown): Mark => {
+    const v = versions.find((x) => x.id === versionId);
+    return v ? { shows: { kind: "version", version: v.version } } : {};
+  };
+  const invoiceOf = (invoiceId: unknown): Mark => (typeof invoiceId === "number" ? { shows: { kind: "invoice", id: invoiceId } } : {});
+  for (const a of acts) {
+    if (a.action === "payment") mark(a.at, null, { moment: true, ...invoiceOf(a.after.invoiceId) });
+    else if (a.action === "issue invoice") mark(a.at, null, invoiceOf(a.after.invoiceId));
+    else if (a.action === "send proposal") mark(a.at, null, versionOf(a.after.versionId));
+  }
+  for (const s of signatures) mark(s.at, null, { moment: true, ...versionOf(s.versionId) });
+  for (const k of claims) mark(k.at, null, invoiceOf(k.invoiceId));
 
   const actsAt = Map.groupBy(acts, (a) => a.at.getTime());
   const visible = new Set<unknown>(shown.map((x) => x.id));
@@ -255,7 +280,7 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
   /* ---- The days ---- */
 
   const needs = (work?.needs ?? []).map((n): Task => ({ id: n.id, who: contact.id, title: n.label, startIso: n.dateIso ?? todayIso, endIso: n.dateIso ?? todayIso, kind: "ask", give: "files", ...(!n.dateIso && { undated: true }) }));
-  const planned = tasks.filter((t) => (!t.removedAt || early(t.removedAt)) && !early(t.createdAt)).map((t): Task => ({ id: taskKey(t.id), who: t.crewId, title: words(t.title), startIso: t.startOn, endIso: t.endOn, kind: "work" }));
+  const planned = tasks.filter((t) => (!t.removedAt || early(t.removedAt)) && !early(t.createdAt)).map((t): Task => ({ id: taskKey(t.id), who: t.crewId, title: words(t.title), startIso: t.startOn, endIso: t.endOn, kind: "work", ...(t.doneAt && !early(t.doneAt) && { doneIso: istDate(t.doneAt) }) }));
   const phases = work?.phases ?? [];
   const liveIso = p.launchedOn ?? liveAfter(phases.map((x) => x.endIso));
 
@@ -279,7 +304,7 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
 
   const when = (at: Date) => ({ iso: istDate(at), time: clock.format(at), told: true });
   const visibleSaid = said.filter((m) => !m.crewId || !early(m.at));
-  const elsewhere = answersElsewhere({ whole: [...versions, ...acts.filter(handed)].flatMap((x) => (early(x.at) ? [] : [x.at])), changes: allChanges, work, approvedAt: new Map(progress.flatMap((x) => (x.approvedAt ? [[x.phaseId, x.approvedAt] as const] : []))) });
+  const elsewhere = answersElsewhere({ whole: [...versions.slice(0, 1), ...acts.filter(handed)].flatMap((x) => (early(x.at) ? [] : [x.at])), changes: allChanges, work, approvedAt: new Map(progress.flatMap((x) => (x.approvedAt ? [[x.phaseId, x.approvedAt] as const] : []))) });
   // while the move is theirs nothing is open, as it is in the Inbox
   const open = new Set(p.ball === "client" && !early(p.waitingSince) ? [] : unansweredIn(visibleSaid, elsewhere).map((m) => m.id));
 
@@ -287,10 +312,12 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
   const deeds: Dated[] = visibleSaid.map((m) => {
     const by = m.crewId ?? clientNamed(m.clientName ?? c.contactName).id;
     const about = aboutOf(m);
-    return { at: m.at.getTime(), deed: { id: messageKey(m.id), by: m.crewId ? "crew" : "client", who: by, ...when(m.at), answered: !open.has(m.id), kind: "say", text: words(m.body), about: about && words(about), pieces: withMessage(m.id), ...(m.broken && { broken: true }) } };
+    return { at: m.at.getTime(), deed: { id: messageKey(m.id), by: m.crewId ? "crew" : "client", who: by, ...when(m.at), answered: !open.has(m.id), kind: "say", text: words(m.body), about: about && words(about), pieces: withMessage(m.id), ...(m.broken && { broken: true, ...(m.blocking && { blocking: true }) }) } };
   });
   const push = (at: Date, deed: Bare<Deed>) => deeds.push({ at: at.getTime(), deed: { ...deed, ...when(at) } });
-  for (const m of said) if (m.fixedAt && !early(m.fixedAt)) push(m.fixedAt, { id: `fixed-${m.id}`, by: "crew", who: m.fixedBy ?? "blank", kind: "fixed", problem: messageKey(m.id) });
+  for (const m of said) if (m.fixedAt && !early(m.fixedAt)) push(m.fixedAt, { id: `fixed-${m.id}`, by: "crew", who: m.fixedBy ?? "blank", kind: "fixed", problem: messageKey(m.id), ...(m.fixNote && { note: words(m.fixNote) }) });
+  // saying it is still broken is a message of its own, and closes this one too
+  for (const m of said) if (m.checkedAt) push(m.checkedAt, { id: `works-${m.id}`, by: "client", who: contact.id, kind: "works", problem: messageKey(m.id) });
   for (const n of work?.needs ?? []) {
     const at = gave.find((g) => g.needId === n.id)?.at;
     if (n.state !== "open") push(at ?? now, { id: `need-${n.id}`, by: "client", who: contact.id, kind: "need", task: n.id, pieces: withNeed(n.id) });
@@ -314,6 +341,7 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
   const named = new Set([...on, ...history.flatMap((h) => [h.who, ...(h.felt ?? []).flatMap((f) => f.who)]), ...planned.map((t) => t.who), ...deeds.map((d) => d.deed.who)]);
   const people = [...ours, ...others, ...theirs].filter((x) => x === contact || x === me || viewer.kind === "crew" || named.has(x.id));
   const stopped = Boolean(p.closedAt ?? p.pausedAt);
+  const newest = work?.updates[0];
   return {
     facts: {
       people,
@@ -328,6 +356,9 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
       history,
       tasks: [...planned, ...needs],
       site: { address: p.siteUrl ?? "", stage: p.launchedOn && p.launchedOn <= todayIso ? "Live" : "Not live yet", days: [], sources: [], problems: [] },
+      ...(work?.startedIso && { work: { startedIso: work.startedIso, phases: work.phases.map(({ id, name, state, startIso, endIso }) => ({ id, name, state, startIso, endIso })) } }),
+      ...(newest && { update: { health: newest.health, phase: newest.phase, body: words(newest.body), movedTo: newest.movedTo, who: author(newest.initials), iso: newest.dayIso } }),
+      ...(viewer.kind === "crew" && { resources: links.map((l) => ({ id: resourceKey(l.id), label: words(l.label), ...(l.url && { url: l.url }), ...(l.file && { piece: pieceOf(l.file) }), ...(l.messageId !== null && { sent: true }), who: l.by, whenIso: istDate(l.at) })) }),
     },
     changes,
     deeds: deeds.sort((a, b) => a.at - b.at).map((d) => d.deed),

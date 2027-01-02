@@ -11,6 +11,8 @@ const names = new Map(Object.entries({
   icon: "Fetch a project's icon",
   added: "Tell someone they were added to a project",
   reply: "Send a reply",
+  broken: "Tell us something is broken",
+  fixed: "Tell a client it's fixed",
   proposal: "Send a proposal",
   invoice: "Send an invoice",
   receipt: "Send a receipt",

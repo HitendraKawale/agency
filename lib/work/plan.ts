@@ -110,10 +110,13 @@ export function healthOf(w: Work, todayIso: string): Health | "stale" | null {
 }
 
 /** What the Pipeline's row says about work that has started. */
-export function workOnRow(w: Work | undefined, todayIso: string): Pick<PipelineRow, "health" | "flag" | "phase"> {
+export function workOnRow(w: Work | undefined, todayIso: string): Pick<PipelineRow, "health" | "flag" | "phase" | "phases" | "said"> {
   if (!w?.startedIso) return {};
   const health = healthOf(w, todayIso);
+  const [latest] = w.updates;
   return {
+    phases: w.phases.map((p) => ({ id: p.id, name: p.name, state: p.state, startIso: p.startIso, endIso: p.endIso, wasIso: p.agreedEndIso && p.agreedEndIso !== p.endIso ? p.agreedEndIso : undefined, approvedIso: p.approved?.dayIso, asked: p.state === "now" && p.askedAtIso !== null })),
+    said: health ? { state: health, sinceIso: latest?.dayIso ?? w.startedIso, body: latest?.body, author: latest?.author } : undefined,
     phase: phaseLine(w) ?? undefined,
     health: health === "atrisk" || health === "late" ? health : undefined,
     flag: health === "stale" ? { tone: "attention", label: `No update in ${STALE_DAYS} days` } : undefined,
@@ -181,7 +184,7 @@ export const updateTitle = (u: Pick<WorkUpdate, "phase" | "health" | "movedTo">)
 /** What a client's message says it is about when they were asked to approve a phase and something isn't right. */
 export const notRight = (phase: string): string => `${phase}, not approved`;
 /** Why an update can't be posted as it is, or null. The composer and the server both ask. */
-export function updateProblem(w: Work, u: { phaseId: string; health: Health; body: string; movedTo: string | null }, todayIso: string): string | null {
+export function updateProblem(w: Pick<Work, "startedIso"> & { phases: readonly Pick<WorkPhase, "id" | "name" | "state" | "startIso" | "endIso">[] }, u: { phaseId: string; health: Health; body: string; movedTo: string | null }, todayIso: string): string | null {
   const phase = w.phases.find((p) => p.id === u.phaseId);
   if (!w.startedIso) return "Work hasn't started.";
   if (!phase) return "Pick a phase.";
