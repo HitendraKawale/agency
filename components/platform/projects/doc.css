@@ -139,8 +139,7 @@
   border-radius: 14px;
 }
 .pf-doc img.ProseMirror-selectednode {
-  outline: 2px solid var(--color-ink);
-  outline-offset: 3px;
+  opacity: 0.6;
 }
 /* two rules cost less to read than a line: a gap */
 .pf-doc hr {

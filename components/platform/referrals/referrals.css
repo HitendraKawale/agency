@@ -161,8 +161,7 @@
   text-align: right;
 }
 .pf-cut:focus-within {
-  outline: 2px solid var(--color-ink);
-  outline-offset: 1px;
+  background: var(--color-raised-hover);
 }
 .pf-cut input:focus {
   outline: none;
