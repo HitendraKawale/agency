@@ -43,8 +43,7 @@ export async function POST(request: Request) {
     if (admission.kind === "limited") return text("too many requests", 429);
 
     const saved = yield* saveRequest(body.visit, body, { origin: h.get("origin") ?? "", country: h.get("x-vercel-ip-country") ?? "", lines: admission.lines }, { referrerId, acknowledge: true });
-    // it is saved whatever happens now: without the secret that signs links there is only no link
-    return Response.json({ answerBy: saved.answerBy, follow: process.env.BETTER_AUTH_SECRET ? followPath(saved.id) : null });
+    return Response.json({ answerBy: saved.answerBy, follow: followPath(saved.id) });
   }).pipe(Effect.catchTag("DbError", (e) => Effect.logError("contact: not saved", e.cause).pipe(Effect.as(text("not saved", 503)))));
 
   return run(program);

@@ -46,13 +46,14 @@ export const runReceived = Effect.fn("received")(function* (job: Job) {
   if (!signer) return yield* new JobFailed({ message: "nobody in the crew has an address for the answer to go to", retryable: false });
 
   const base = authOrigins().baseURL;
+  const page = followPath(r.id);
   const first = asName(firstName(r.name), 24);
   yield* sendLetter({
     from: "Blank",
     replyTo: signer.replyTo,
     to: r.email,
     subject: receivedSubject(first),
-    body: Received({ base, first, company: asName(r.company, 40), email: r.email, sent: `${shortDate(istDate(r.at))}, ${clock(r.at)}`, answerByIso: r.answerBy, url: `${base}${followPath(r.id)}` }),
+    body: Received({ base, first, company: asName(r.company, 40), email: r.email, sent: `${shortDate(istDate(r.at))}, ${clock(r.at)}`, answerByIso: r.answerBy, url: page && `${base}${page}` }),
     key: job.key,
   });
 });

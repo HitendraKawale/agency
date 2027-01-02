@@ -75,6 +75,8 @@ describe("whoever sends a request knows where it is", () => {
   test("a question shows once it can't be undone, and the answer reaches the Inbox with a new day to answer by", async () => {
     await h.run(replyToClient({ projectId: meera.projectId, body: "Is your stock in Tally?", after: null, by: aryan, now: at(300) }));
     assert.equal((await page(at(305)))?.state, "reading", "still within the 10 seconds of Undo");
+    await send(at(311));
+    assert.ok(h.sent.at(-1)?.text.includes(`Open your request https://blank.test/request/${followToken(meera.id)}`), "the question can be answered from the page too");
     const asked = await page(at(311));
     assert.deepEqual([asked?.state, asked?.said.map((m) => m.body)], ["wrote", ["Is your stock in Tally?"]]);
 

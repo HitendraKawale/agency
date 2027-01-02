@@ -153,7 +153,7 @@ export function FollowPage({ token, followed: f, todayIso, max }: { token: strin
   useRefresh(!over);
   const line = headline(f);
   return (
-    <main className="min-h-svh bg-noir font-sans text-ink">
+    <main className="min-h-svh w-full bg-noir font-sans text-ink">
       <div className="page pt-[22px] pb-20 max-[760px]:pt-4">
         <h1 className="s-title">Your request</h1>
         <div className="mt-[min(150px,16svh)] flex items-start justify-between gap-16 max-[1100px]:gap-10 max-[760px]:mt-16 max-[760px]:block">

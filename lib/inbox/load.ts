@@ -196,7 +196,7 @@ export const loadInbox = Effect.fn("loadInbox")(function* (now: Date) {
           // a withdrawn price or a no leaves the message free to be priced again
           const c = changes.find((x) => x.messageId === m.id && x.state !== "withdrawn" && x.state !== "declined");
           const verdict = c && { state: "priced" as const, verdict: `Change, ${c.title}. ${changeLine(c, who)}` };
-          entries.push({ ...from, author: { name: m.clientName ?? "", initials: initials(m.clientName ?? "") }, crew: false, state: "sent", ...verdict, anchor: m.kind === "changes" ? `Asks for changes${m.anchor ? `, ${m.anchor}` : ""}` : m.kind === "request" ? "From the contact form" : (m.anchor ?? undefined) });
+          entries.push({ ...from, author: { name: m.clientName ?? "", initials: initials(m.clientName ?? "") }, crew: false, state: "sent", ...verdict, anchor: m.kind === "changes" ? `Asks for changes${m.anchor ? `, ${m.anchor}` : ""}` : m.kind === "request" ? (m.anchor ?? "From the contact form") : (m.anchor ?? undefined) });
         }
       }
       for (const v of sent) {

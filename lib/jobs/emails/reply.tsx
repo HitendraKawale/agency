@@ -19,14 +19,16 @@ export type ReplyProps = {
   activityUrl?: string;
   /** their project in /c, when it answers nothing they wrote */
   projectUrl?: string;
+  /** the request's own page, where they can answer without signing in (lib/requests/follow.ts), until there is more to open */
+  requestUrl?: string;
 };
 
 const day = (at: Date) => at.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "Asia/Kolkata" });
 
 export const SUBJECT = "Your project request";
 
-export default function Reply({ base, body, files, about, sign, wrote, proposalUrl, activityUrl, projectUrl }: ReplyProps) {
-  const open = activityUrl ? { label: "Open the conversation", url: activityUrl } : proposalUrl ? { label: "Open your proposal", url: proposalUrl } : projectUrl ? { label: "Open the project", url: projectUrl } : null;
+export default function Reply({ base, body, files, about, sign, wrote, proposalUrl, activityUrl, projectUrl, requestUrl }: ReplyProps) {
+  const open = activityUrl ? { label: "Open the conversation", url: activityUrl } : proposalUrl ? { label: "Open your proposal", url: proposalUrl } : projectUrl ? { label: "Open the project", url: projectUrl } : requestUrl ? { label: "Open your request", url: requestUrl } : null;
   return (
     <Letter base={base} preview={body.slice(0, 140) || (files ?? "")} about={about} signature={sign}>
       {body && <Typed body={body} first={0} />}

@@ -102,7 +102,7 @@ export const addToRequest = Effect.fn("addToRequest")(function* (input: { token:
     if ((adds?.n ?? 0) >= MAX_ADDS) return refused("That's a lot for one page. Reply to our email with the rest.");
 
     const silent = await isSilent(tx, p);
-    const [m] = await tx.insert(message).values({ projectId: p.id, clientName: r.name, kind: "request", anchor: null, body, at: now }).returning({ id: message.id });
+    const [m] = await tx.insert(message).values({ projectId: p.id, clientName: r.name, kind: "request", anchor: "From their request page", body, at: now }).returning({ id: message.id });
     if (!m) throw new Error("the message insert returned nothing");
     await tx.update(project).set(moveTo("us", now)).where(eq(project.id, p.id));
     const answers = before.at(-1)?.crewId != null;

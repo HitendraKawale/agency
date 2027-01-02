@@ -10,6 +10,7 @@ import { Db } from "@/lib/db/db";
 import { attachment, client, crew, message, project, proposal, request } from "@/lib/db/schema";
 import { sentLine } from "@/lib/platform/desk";
 import { pieceOf } from "@/lib/projects/files";
+import { followPath } from "@/lib/requests/link";
 import { answersTo } from "./reply-to";
 import { REPLY_TO_ME, signOf } from "./sign";
 import Reply, { SUBJECT } from "./emails/reply";
@@ -52,10 +53,11 @@ export const runReply = Effect.fn("reply")(function* (job: Job) {
   const { asked, alone, files, r, number } = row;
   const wrote = asked?.body ? { details: asked.body, at: asked.at } : !asked && !alone && r ? { details: r.details, at: r.at } : null;
   const home = `${row.base}/c/${row.projectId}`;
+  const page = r && followPath(r.id);
   const aboutWork = asked?.kind === "message";
   // a request they added to this project from the returning-client link reads as a request: no link into /c, which they may not have
   const fromForm = asked?.kind === "request";
-  const links = alone ? { proposalUrl: null, ...(row.sharedAt && { projectUrl: home }) } : aboutWork ? { proposalUrl: null, activityUrl: `${home}/activity` } : { proposalUrl: asked && !fromForm ? `${home}/proposal` : null };
+  const links = alone ? { proposalUrl: null, ...(row.sharedAt && { projectUrl: home }) } : aboutWork ? { proposalUrl: null, activityUrl: `${home}/activity` } : { proposalUrl: asked && !fromForm ? `${home}/proposal` : null, ...(page && (!asked || fromForm) && { requestUrl: `${row.base}${page}` }) };
   const subject = alone ? `About ${row.anchor ?? "your project"}` : aboutWork ? `Your message about ${asked.anchor ?? "the project"}` : asked && !fromForm && number ? `Your ${asked.kind === "changes" ? "changes to" : "question about"} proposal ${number}` : SUBJECT;
   yield* sendLetter({ from: row.name, replyTo: row.replyTo, to, projectId: row.projectId, subject, body: Reply({ base: row.base, body: row.body, files: files.length ? sentLine(files) : null, about: row.clientName, sign: row.sign, wrote, ...links }), key: job.key });
 });

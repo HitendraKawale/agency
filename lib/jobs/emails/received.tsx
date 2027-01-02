@@ -6,7 +6,7 @@ import { shortDate } from "@/lib/platform/format";
 import { blankSign } from "../sign";
 import { Action, artOf, Card, Letter, Say } from "./parts";
 
-export type ReceivedProps = { base: string; first: string | null; company: string | null; email: string; /** "2 Dec, 09:12" */ sent: string; answerByIso: string; url: string };
+export type ReceivedProps = { base: string; first: string | null; company: string | null; email: string; /** "2 Dec, 09:12" */ sent: string; answerByIso: string; url: string | null };
 
 const named = (line: string, first: string | null) => (first ? `${line}, ${first}` : line);
 export const receivedSubject = (first: string | null) => named("We've got your request", first);
@@ -24,7 +24,7 @@ export default function Received({ base, first, company, email, sent, answerByIs
       signature={blankSign(base, "Reply and it reaches us.")}
     >
       <Card base={base} name="Your request" sub={company ?? "blankinterfaces.com"} fields={[["Sent", sent], ["You hear by", `${evening.slice(0, 3)} ${shortDate(answerByIso)}`]]} icon={null} art={artOf(base, 0.8, 0.2)} />
-      <Action label="Follow your request" url={url} />
+      {url && <Action label="Follow your request" url={url} />}
       <Say gap={36}>Forgot something, or have a file to show us? Reply to this email and it goes with your request.</Say>
     </Letter>
   );

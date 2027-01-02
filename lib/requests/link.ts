@@ -56,4 +56,5 @@ export function readFollowToken(token: string): number | null {
   return Number(said[2]);
 }
 
-export const followPath = (requestId: number) => `/request/${followToken(requestId)}`;
+/** The path of a request's own page, or null without the secret that signs it: what it goes in is sent without the link. */
+export const followPath = (requestId: number): string | null => (process.env.BETTER_AUTH_SECRET ? `/request/${followToken(requestId)}` : null);
