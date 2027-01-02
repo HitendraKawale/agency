@@ -15,6 +15,7 @@ import { toast } from "@/components/platform/toast";
 import { MAX_FILES } from "@/lib/projects/file-limits";
 import { Pieces, usePieces } from "./pieces";
 import { Hearing, useRecorder } from "./voice";
+import { Words } from "./words";
 
 export type Draft = { text: string; about: string | null; pieces: Piece[]; /** they say something is broken, and whether people can still use the site */ broken?: boolean; blocking?: boolean };
 
@@ -198,7 +199,7 @@ function About({ value, all, onPick }: { value: string | null; all: readonly str
   );
 }
 
-export type Ask = { title: string; about?: string | null; placeholder: string; broken?: boolean; /** what we said was mended and isn't */ again?: string; /** the message it answers */ to?: string; /** the strand it sends back to us */ back?: string; /** what was pressed to open it */ from?: Element | null; /** opened again with what was written, after it didn't go */ reopened?: number };
+export type Ask = { title: string; /** what it is about, in full, over the box */ quote?: string; about?: string | null; placeholder: string; broken?: boolean; /** what we said was mended and isn't */ again?: string; /** the message it answers */ to?: string; /** the strand it sends back to us */ back?: string; /** what was pressed to open it, and the part of the page it is about */ from?: Element | null; part?: Element | null; /** opened again with what was written, after it didn't go */ reopened?: number };
 
 /** The same box over the page: in the middle of a wide screen, at the bottom of a phone where the thumb is. */
 export function WriteSheet({ ask, onClose, abouts, note, by, onSend }: { /** when they hear back about something broken; null when this side can't say that, or there is no site yet */ by: ((blocking: boolean) => string) | null; ask: Ask | null; onClose: () => void; abouts: readonly string[]; note: ReactNode; onSend: (d: Draft, ask: Ask) => void }) {
@@ -212,7 +213,10 @@ export function WriteSheet({ ask, onClose, abouts, note, by, onSend }: { /** whe
   // what opened it may be gone once it is answered: then the keyboard goes to what is next
   const after = () => {
     const was = shown?.from;
-    return !sent.current && was instanceof HTMLElement && was.isConnected ? was : (document.querySelector<HTMLElement>("[data-after=turn]") ?? document.querySelector<HTMLElement>("[data-after]"));
+    // asking takes the button away, and what was asked stands in its place
+    const there = sent.current ? shown?.part?.querySelector<HTMLElement>("button") : null;
+    if (there) return there;
+    return was instanceof HTMLElement && was.isConnected && !sent.current ? was : (document.querySelector<HTMLElement>("[data-after=turn]") ?? document.querySelector<HTMLElement>("[data-after]"));
   };
   return (
     <Dialog.Root open={ask !== null} onOpenChange={(o) => !o && onClose()}>
@@ -224,6 +228,7 @@ export function WriteSheet({ ask, onClose, abouts, note, by, onSend }: { /** whe
               <Dialog.Title className="text-[17px] font-semibold leading-6 tracking-[-0.025em] text-ink">{shown?.title}</Dialog.Title>
               <IconButton icon="close" label="Close" onClick={onClose} />
             </div>
+            {shown?.quote && <div className="-mt-1.5 mb-3 max-h-24 overflow-y-auto px-3 text-[13px] leading-[18px] text-faint"><Words text={shown.quote} /></div>}
             {/* one of its own, so what is opened from the sheet doesn't close it */}
             <Viewer>
             {shown && <Write key={`${shown.title}-${shown.reopened ?? 0}`} keep={nameOf(shown)} bare focus about={shown.about ?? null} abouts={shown.about === undefined ? abouts : []} placeholder={shown.placeholder} note={note} report={by && (shown.broken || (shown.about === undefined && !shown.to)) ? { on: shown.broken ?? false, by } : undefined} onSend={(d) => {

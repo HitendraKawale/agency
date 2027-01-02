@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
 import { useMay } from "@/components/platform/access";
 import { Button, ButtonLink } from "@/components/platform/button";
 import { PdfMenu } from "@/components/platform/pdf-menu";
@@ -8,22 +9,28 @@ import { priceWord } from "@/components/platform/proposal/read";
 import { Signature } from "@/components/platform/proposal/signature";
 import { StatusGlyph } from "@/components/platform/status-glyph";
 import { daysBetween, firstName, formatRupees, istDate, shortDate } from "@/lib/platform/format";
-import { notIncludedItems, paymentLabel, phaseTotal, rangeLabel, total } from "@/lib/proposals/content";
-import { aboutLine, CONTRACT, daysOf, daysWord } from "@/lib/platform/desk";
+import { notIncludedItems, paymentAmounts, paymentLabel, phaseTotal, rangeLabel, total } from "@/lib/proposals/content";
+import { aboutLine, CONTRACT, daysOf, daysWord, talkOn, titlesOf } from "@/lib/platform/desk";
 import type { ProposalRecord } from "@/lib/proposals/load";
 import { cn } from "@/lib/utils";
+import { Asked } from "./asked";
 import { Body, None, Panel } from "./panel";
 import { SignHere } from "./sign-here";
 import { useProject } from "./project-provider";
 
 /** What was agreed: the words, who signed them, and every version that led there. The versions on the right pick what is read. */
 export function Contract() {
-  const { side, row, record, changes, lead, write, live, writes } = useProject();
+  const { side, row, record, changes, lead, write, live, writes, said } = useProject();
+  // ?part= is the line a message was about: it is brought into view
+  const part = useSearchParams().get("part");
   const client = side === "client";
   const priced = useMay("money");
   const signed = record?.signed ?? null;
   const [at, setAt] = useState(signed?.version ?? record?.versions.at(-1)?.version ?? 0);
   const shown = record?.versions.find((v) => v.version === at);
+  useEffect(() => {
+    if (part) document.querySelector(`[data-part="${CSS.escape(part)}"]`)?.scrollIntoView({ block: "center" });
+  }, [part]);
   const pdf = client || live ? `/c/${row.id}/proposal/pdf` : `/admin/projects/${row.id}/contract/pdf`;
   const builder = `/admin/clients/${row.id}?tab=proposal`;
   if (!priced) return <Body><None>Prices aren&apos;t open to you.</None></Body>;
@@ -40,11 +47,22 @@ export function Contract() {
   const agreed = signed?.version === shown.version;
   const extras = changes;
   const terms = [
-    ["Payments", c.payments.map(paymentLabel).join(", ")],
+    ["Payments", c.payments.length ? <ul key="p">{c.payments.map((p, i) => <li key={p.id}><span className="tabular-nums text-ink-1">{formatRupees(paymentAmounts(c)[i]!)}</span>, {paymentLabel(p)}</li>)}</ul> : null],
     ["Changes to the design", c.revisions],
     ["After launch", c.afterLaunch],
     ["Not included", notIncludedItems(c).map((s, i) => (i ? s[0]!.toLowerCase() + s.slice(1) : s).replace(/\.$/, "")).join(", ")],
-  ].filter(([, words]) => words);
+  ] as const;
+  // only the newest one is still being talked about
+  const asks = client && writes && shown === record.versions.at(-1);
+  const ask = (title: string, quote?: string) => write({ title, quote, about: aboutLine(title), placeholder: "What would you like to know, or change?" });
+  const talk = (titles: readonly string[]) => talkOn(said, titles.map(aboutLine));
+  /** it is always in sight, and as big as a thumb on a phone */
+  const askButton = (title: string, quote?: string) =>
+    asks && talk([title]).length === 0 && (
+      <button type="button" aria-label={`Ask about ${title}`} onClick={() => ask(title, quote)} className="-my-1.5 -mr-2 flex min-h-8 items-center rounded-md px-2 text-[13px] font-normal text-faint transition-colors duration-150 hover:bg-raised hover:text-ink hover:duration-0 max-md:-my-3 max-md:min-h-11 max-md:min-w-11 max-md:justify-center">
+        Ask
+      </button>
+    );
   return (
     <Body>
       <div className="grid items-start gap-2.5 lg:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
@@ -62,22 +80,27 @@ export function Contract() {
                 <span className="ml-auto text-[13px] tabular-nums tracking-normal">{formatRupees(phaseTotal(p))}</span>
               </h3>
               <ul className="mt-3 grid gap-3">
-                {p.lines.map((l) => (
-                  <li key={l.id} className="group/ask flex justify-between gap-6 text-[13px]">
-                    <span>
-                      <span className="block text-ink-1">{l.title}</span>
-                      {l.note && <span className="block leading-5 text-faint">{l.note}</span>}
-                    </span>
-                    <span className="flex shrink-0 items-start gap-4">
-                      {client && writes && (
-                        <button type="button" aria-label={`Ask about ${l.title}`} onClick={() => write({ title: l.title, about: aboutLine(l.title), placeholder: "What would you like to know, or change?" })} className="text-faint underline decoration-ink-4 underline-offset-4 transition-opacity duration-150 hover:text-ink focus-visible:opacity-100 md:opacity-0 md:group-hover/ask:opacity-100">
-                          Ask
-                        </button>
-                      )}
-                      <span className="tabular-nums text-faint">{priceWord(l.pricePaise)}</span>
-                    </span>
-                  </li>
-                ))}
+                {p.lines.map((l) => {
+                  const titles = titlesOf(record, l.id, l.title);
+                  const quote = [l.note, priceWord(l.pricePaise)].filter(Boolean).join("\n");
+                  const asked = talk(titles);
+                  return (
+                    <li key={l.id} data-part={l.title} className="text-[13px]">
+                      <div className="flex justify-between gap-4">
+                        <span>
+                          <span className="block text-ink-1">{l.title}</span>
+                          {l.note && <span className="block leading-5 text-faint">{l.note}</span>}
+                        </span>
+                        <span className="flex shrink-0 items-start gap-2">
+                          {asked.length === 0 && <span className={p.lines.length > 1 ? "mr-2" : undefined}>{askButton(l.title, quote)}</span>}
+                          {/* a phase of one line has said it */}
+                          {p.lines.length > 1 && <span className="tabular-nums text-faint">{priceWord(l.pricePaise)}</span>}
+                        </span>
+                      </div>
+                      <Asked talk={asked} settled={signed !== null} onMore={asks ? () => ask(l.title, quote) : undefined} />
+                    </li>
+                  );
+                })}
               </ul>
             </section>
           ))}
@@ -85,10 +108,16 @@ export function Contract() {
             Total <span className="tabular-nums">{formatRupees(total(c))}</span>
           </p>
           <dl className="mt-9 grid gap-x-8 gap-y-6 text-[13px] sm:grid-cols-2">
-            {terms.map(([name, words]) => (
-              <div key={name}>
-                <dt className="font-medium text-ink">{name}</dt>
-                <dd className="mt-1 text-pretty leading-5 text-ink-2">{words}</dd>
+            {terms.filter(([, words]) => words).map(([name, words]) => (
+              <div key={name} data-part={name}>
+                <dt className="flex items-center justify-between gap-4 font-medium text-ink">
+                  {name}
+                  {askButton(name, typeof words === "string" ? words : undefined)}
+                </dt>
+                <dd className="mt-1 text-pretty leading-5 text-ink-2">
+                  {words}
+                  <Asked talk={talk([name])} settled={signed !== null} onMore={asks ? () => ask(name) : undefined} />
+                </dd>
               </div>
             ))}
           </dl>
@@ -143,7 +172,7 @@ export function Contract() {
 
 /** The signature itself, or how long they still have to sign. */
 function Signed({ record, builder }: { record: ProposalRecord; builder: string }) {
-  const { side, row, todayIso, open, lead, act, write, live, company, person, me, untilIso, facts } = useProject();
+  const { side, row, todayIso, said, act, write, live, company, person, me, untilIso, facts } = useProject();
   const { signed } = record;
   if (signed)
     return (
@@ -161,13 +190,15 @@ function Signed({ record, builder }: { record: ProposalRecord; builder: string }
   // one with a monthly price to choose is signed on a page of its own
   const choose = live && latest.content.monthly !== null;
   const left = daysBetween(todayIso, until);
-  const asked = open.some((o) => o.about?.startsWith(CONTRACT));
+  // about the whole of it, and not one line
+  const talk = talkOn(said, [CONTRACT]);
+  const differ = () => write({ title: "What should be different?", about: CONTRACT, placeholder: "Something to add, take out or change" });
   if (side === "client" && !facts.stopped && left >= 0)
     return (
-      <section className="grid gap-3 rounded-2xl bg-overlay p-4 text-[13px]" aria-label="Signature">
+      <section data-part={CONTRACT} className="grid gap-3 rounded-2xl bg-overlay p-4 text-[13px]" aria-label="Signature">
         <div>
           <h3 className="text-[15px] font-semibold tracking-[-0.02em] text-ink">Sign version {latest.version}</h3>
-          <p className="text-faint">{asked ? `${lead?.name ?? "We"} ${lead ? "has" : "have"} what you asked. You can wait for the answer.` : `Open until ${shortDate(until)}, ${left} ${left === 1 ? "day" : "days"} left`}</p>
+          <p className="text-faint">{`Open until ${shortDate(until)}, ${left} ${left === 1 ? "day" : "days"} left`}</p>
         </div>
         {choose ? (
           <span>
@@ -176,17 +207,22 @@ function Signed({ record, builder }: { record: ProposalRecord; builder: string }
         ) : (
           <SignHere name={person(me).name} company={company} onSign={(s) => void act({ kind: "sign", version: latest.version, ...s }, "Signed. Welcome to Blank.")} />
         )}
-        <p className="flex items-center justify-between gap-4 text-faint">
-          Not quite right?
-          <Button onClick={() => write({ title: "What should be different?", about: CONTRACT, placeholder: "Something to add, take out or change" })}>Ask to change it</Button>
-        </p>
+        {talk.length > 0 ? (
+          <Asked talk={talk} settled={false} onMore={differ} />
+        ) : (
+          <p className="flex items-center justify-between gap-4 text-faint">
+            Not quite right?
+            <Button onClick={differ}>Ask to change it</Button>
+          </p>
+        )}
       </section>
     );
   return (
     <section className="flex min-h-[172px] flex-col rounded-2xl bg-overlay p-4 text-[13px]" aria-label="Signature">
       <p className="font-medium text-ink">{side === "client" ? "Not signed" : `Waiting for ${firstName(row.contact.name)} to sign`}</p>
       <p className="text-faint">{left >= 0 ? `Open until ${shortDate(until)}` : `It ended on ${shortDate(until)}`}</p>
-      <p className="mt-auto flex items-end justify-between gap-4">
+      <Asked talk={talk} settled={false} />
+      <p className="mt-auto flex items-end pt-4 justify-between gap-4">
         <span className="flex items-baseline gap-2 text-ink">
           <span className="text-[34px] font-semibold leading-none tracking-[-0.045em]">{Math.max(0, left)}</span>
           <span className="text-[15px] font-semibold tracking-[-0.02em]">{left === 1 ? "day left" : "days left"}</span>

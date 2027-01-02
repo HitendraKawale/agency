@@ -15,6 +15,7 @@ import { photoPath } from "@/lib/people/photo";
 import { aboutLine, CONTRACT, sentLine, type Deed, type DeskBase, type Feeling } from "@/lib/platform/desk";
 import { addDays, istDate } from "@/lib/platform/format";
 import { portraitOf } from "@/lib/platform/portraits";
+import { unmarked } from "@/lib/platform/words";
 import type { Branch, Commit, Person, ProjectFacts, Task } from "@/lib/platform/project";
 import { initials } from "@/lib/requests/save";
 import { readProjectWork } from "@/lib/work/load";
@@ -61,7 +62,7 @@ export type StoredDesk = {
 };
 
 const clock = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Kolkata" });
-const firstLine = (text: string) => text.trim().split("\n")[0] ?? "";
+const firstLine = (text: string) => unmarked(text.trim().split("\n")[0] ?? "");
 export const phaseStrand = (phaseId: string) => `phase:${phaseId}`;
 export const changeStrand = (changeId: number) => `change:${changeId}`;
 export const taskKey = (taskId: number) => `task:${taskId}`;
@@ -200,7 +201,7 @@ export async function readDesk(db: Reader, id: string, viewer: Viewer, now: Date
     const pieces = withMessage(m.id);
     const body = words(m.body).trim();
     const text = firstLine(body) || sentLine(pieces);
-    mark(m.at, by?.initials ?? null, { says: messageKey(m.id), text, detail: body !== text && body ? body : text.length > 70 ? text : undefined, pieces, who: by?.id, theirs: !m.crewId, ...(about && { about: words(about), branch: strandOf(about) }) });
+    mark(m.at, by?.initials ?? null, { says: messageKey(m.id), text, detail: unmarked(body) !== text && body ? body : text.length > 70 ? text : undefined, pieces, who: by?.id, theirs: !m.crewId, ...(about && { about: words(about), branch: strandOf(about) }) });
   }
   for (const x of progress) {
     const phase = begun.find((b) => b.id === x.phaseId);

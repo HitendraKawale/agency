@@ -1,5 +1,6 @@
 "use client";
 
+import { Words } from "./projects/words";
 import type { ReactNode, Ref } from "react";
 import { Chip } from "./primitives";
 import { StatusGlyph, type GlyphState } from "./status-glyph";
@@ -39,7 +40,7 @@ export function Message({
         <span className="mw">{when}</span>
         <span className="manc">{anchor && <Chip label={anchor} />}</span>
       </div>
-      {body && <p className="mb">{body}</p>}
+      {body && <div className="mb"><Words text={body} /></div>}
       {children}
       {verdict && (
         <p className="mv">

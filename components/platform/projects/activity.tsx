@@ -8,7 +8,7 @@ import { Button } from "@/components/platform/button";
 import { useIsPhone, useKey } from "@/components/platform/use-key";
 import { useViewer } from "@/components/platform/viewer";
 import { SwitchTabs } from "@/components/platform/view-tabs";
-import { daysWord } from "@/lib/platform/desk";
+import { ABOUT_CONTRACT, CONTRACT, daysWord } from "@/lib/platform/desk";
 import { agoLabel, daysBetween, firstName, shortDate } from "@/lib/platform/format";
 import { chapters, isMoment, quiet, stretches, type Branch, type Chapter, type Commit } from "@/lib/platform/project";
 import { rangeLabel } from "@/lib/proposals/content";
@@ -23,6 +23,7 @@ import { usePapers } from "./papers";
 import { StrandHead, strandHref, useStanding } from "./strand";
 import { useProject } from "./project-provider";
 import { Reactions } from "./reactions";
+import { Words } from "./words";
 import { Write } from "./write";
 
 /** Where a line of the history is, in the whole of it. */
@@ -223,7 +224,7 @@ function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Co
     <span className={cn("min-w-0 break-words", moment ? "text-[18px] font-semibold leading-6 tracking-[-0.03em] text-ink max-md:text-[16px]" : "text-[13px] font-medium leading-[18px] text-ink-1")}>
       {c.text}
       {/* the line says whose branch it is on; the words are for who can't see the line */}
-      {(c.about ?? branch?.label) && <span className={cn("ml-2.5 text-[13px] font-normal tracking-normal text-faint", !c.about && "sr-only")}>{c.about ?? branch?.label}</span>}
+      {!c.about && branch && <span className="sr-only">{branch.label}</span>}
       {c.inside && !client && <span className="ml-2.5 text-[13px] font-normal tracking-normal text-ink-3">Only us</span>}
     </span>
   );
@@ -232,6 +233,11 @@ function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Co
       <Face person={who} size={moment ? (phone ? 24 : 30) : phone ? 18 : 20} title={yours(c.who) ? "You" : who.name} />
     </span>
   );
+  /** what it is about, which opens that: a line of the contract, or a piece of work */
+  const on = strands.find((s) => s.title === c.about);
+  const toWhat = on ? strandHref(href("activity"), on.id) : c.about?.startsWith(CONTRACT) ? `${href("contract")}?part=${encodeURIComponent(c.about.slice(ABOUT_CONTRACT.length))}` : null;
+  const aboutCls = "shrink-0 text-[13px] leading-[18px] text-faint max-md:-mt-2.5 max-md:basis-full max-md:pb-2.5 md:py-[13px]";
+  const about = c.about && (toWhat ? <Link href={toWhat} className={cn(aboutCls, "underline decoration-transparent underline-offset-4 transition-colors duration-150 hover:text-ink hover:decoration-ink-3")}>{c.about}</Link> : <span className={aboutCls}>{c.about}</span>);
   /** what can be done to it, and what people felt */
   const beside = (
     <span className="flex min-h-11 shrink-0 items-center gap-2 text-[13px] max-md:min-h-8">
@@ -259,23 +265,26 @@ function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Co
           )}
         </Node>
         <div className="flex min-h-11 items-start gap-x-3">
+          <span className="flex min-w-0 flex-1 flex-wrap items-start gap-x-2.5">
           {folds ? (
-            <button type="button" aria-expanded={open} onClick={onOpen} className={cn("group/open flex min-w-0 flex-1 items-start gap-1.5 text-left", moment ? "py-2.5" : "py-[13px]")}>
+            <button type="button" aria-expanded={open} onClick={onOpen} className={cn("group/open flex min-w-0 items-start gap-1.5 text-left", moment ? "py-2.5" : "py-[13px]")}>
               {title}
               <svg viewBox="0 0 24 24" className={cn("mt-[2px] size-3.5 shrink-0 fill-none stroke-ink-3 stroke-2 transition-[transform,stroke] duration-200 ease-expo group-hover/open:stroke-ink motion-reduce:transition-none", open && "rotate-90")} aria-hidden>
                 <path d="m9 6 6 6-6 6" />
               </svg>
             </button>
           ) : paper ? (
-            <button type="button" onClick={() => show(docs)} aria-label={`Open ${paper.name}. ${c.text}`} className={cn("group/open flex min-w-0 flex-1 items-start gap-2 text-left", moment ? "py-2.5" : "py-[13px]")}>
+            <button type="button" onClick={() => show(docs)} aria-label={`Open ${paper.name}. ${c.text}`} className={cn("group/open flex min-w-0 items-start gap-2 text-left", moment ? "py-2.5" : "py-[13px]")}>
               {title}
               <span className={cn("text-faint transition-colors duration-150 group-hover/open:text-ink", moment ? "pt-1" : "pt-px")}>
                 <Glyph d={glyphs.sheet} />
               </span>
             </button>
           ) : (
-            <span className={cn("flex min-w-0 flex-1", moment ? "py-2.5" : "py-[13px]")}>{title}</span>
+            <span className={cn("flex min-w-0", moment ? "py-2.5" : "py-[13px]")}>{title}</span>
           )}
+          {about}
+          </span>
           {!phone && beside}
           <time dateTime={c.whenIso} title={`${shortDate(c.whenIso)}${c.time ? `, ${c.time}` : ""}`} className="w-16 shrink-0 py-[13px] text-right text-[13px] leading-[18px] tabular-nums text-faint">
             {c.whenIso === todayIso ? (c.time ?? "Today") : agoLabel(c.whenIso, todayIso)}
@@ -283,7 +292,7 @@ function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Co
         </div>
         {(moment || paper) && (words || c.picture) && (
           <div className="-mt-1 max-w-[58ch] pb-1 text-[14px] leading-[21px] text-ink-2">
-            {words && <p className="whitespace-pre-wrap break-words"><Linked text={words} /></p>}
+            {words && <Words text={words} />}
             {/* eslint-disable-next-line @next/next/no-img-element -- a screenshot, shown as it is */}
             {c.picture && <button type="button" onClick={() => show(docs, docs.findIndex((d) => d.id === `${c.id}-p`))} aria-label={`Look at ${c.picture.alt}`} className="mt-4 block w-full max-w-[560px] cursor-zoom-in overflow-hidden rounded-2xl"><img src={c.picture.src} alt={c.picture.alt} width={1200} height={720} className="h-auto w-full" /></button>}
           </div>
@@ -291,9 +300,7 @@ function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Co
         <AnimatePresence initial={false}>
           {folds && open && (
             <motion.div initial={{ height: still ? "auto" : 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: still ? "auto" : 0, opacity: 0 }} transition={spring} className="overflow-hidden">
-              <p className="max-w-[60ch] whitespace-pre-wrap break-words pb-4 text-[13px] leading-5 text-ink-2">
-                <Linked text={words} />
-              </p>
+              <Words text={words} className="max-w-[60ch] pb-4 text-[13px] leading-5 text-ink-2" />
             </motion.div>
           )}
         </AnimatePresence>
@@ -309,18 +316,5 @@ function Row({ commit: c, newer, phone, dim, open, onOpen, onLit }: { commit: Co
         )}
       </div>
     </motion.li>
-  );
-}
-
-/** Words with their web addresses made into links. */
-function Linked({ text }: { text: string }) {
-  return text.split(/(https?:\/\/[^\s<>"]+)/).map((part, i) =>
-    i % 2 ? (
-      <a key={i} href={part} target="_blank" rel="noreferrer" className="text-ink underline decoration-ink-4 underline-offset-4 hover:decoration-ink">
-        {part}
-      </a>
-    ) : (
-      part
-    ),
   );
 }

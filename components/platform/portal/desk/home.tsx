@@ -10,9 +10,10 @@ import { Paid, Recent } from "@/components/platform/projects/overview";
 import { Body } from "@/components/platform/projects/panel";
 import { Road } from "@/components/platform/projects/road";
 import { StatusGlyph } from "@/components/platform/status-glyph";
-import { greeting } from "@/lib/platform/desk";
+import { ABOUT_CONTRACT, CONTRACT, greeting } from "@/lib/platform/desk";
 import { agoLabel, firstName, shortDate } from "@/lib/platform/format";
 import { stepWord } from "@/lib/platform/pipeline";
+import { unmarked } from "@/lib/platform/words";
 import { eveningOf } from "@/lib/requests/promise";
 import { cn } from "@/lib/utils";
 import { NeedsYou } from "./turn";
@@ -51,7 +52,7 @@ function YouAsked() {
   const has = lead ? `${lead.name} has it.` : "We have it.";
   const rows = [
     ...problems.filter((p) => p.from && p.state === "open").map((p) => ({ id: p.id, text: p.title, glyph: p.blocking ? ("failed" as const) : ("atrisk" as const), at: p.answered ? `${lead?.name ?? "We"} ${lead ? "is" : "are"} on it.` : p.byIso ? (p.byIso < todayIso ? `${has} You should have heard from us by now. We're sorry.` : `${has} You'll hear by ${eveningOf(p.byIso)}.`) : has, to: href("site") })),
-    ...open.filter((d) => !d.broken).map((d) => ({ id: d.id, text: d.text.trim() || "What you sent", glyph: "waiting" as const, at: `${has} Asked ${agoLabel(d.iso, todayIso).toLowerCase()}.`, to: href("activity") })),
+    ...open.filter((d) => !d.broken).map((d) => ({ id: d.id, text: unmarked(d.text.trim()) || "What you sent", glyph: "waiting" as const, at: `${has} Asked ${agoLabel(d.iso, todayIso).toLowerCase()}.`, to: d.about?.startsWith(CONTRACT) ? `${href("contract")}?part=${encodeURIComponent(d.about.slice(ABOUT_CONTRACT.length))}` : href("activity") })),
   ];
   if (!rows.length) return null;
   return (

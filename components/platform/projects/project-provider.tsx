@@ -162,7 +162,7 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
   const write = (a: Ask, more?: Pick<Draft, "text" | "pieces">) => {
     if (looking) return onlyThem();
     if (more) addToDraft(a, more);
-    setAsk({ ...a, from: document.activeElement });
+    setAsk({ ...a, from: document.activeElement, part: document.activeElement?.closest("[data-part]") });
   };
   const say = (said: Said, options: Parameters<typeof toast>[1] = {}) => (typeof said === "string" ? toast(said, options) : toast(said.text, { ...options, also: said.also }));
   const onlyThem = () => toast(`This is ${firstName(them.name)}'s page. Only they can do that here.`);
@@ -252,7 +252,7 @@ export function ProjectProvider({ side, me, row: served, facts, overview: given,
     money: all && sum ? { all, sum } : null,
     act,
     write,
-    answer: (said) => write({ title: `Answer ${nameOf(said.who)}`, about: said.about, to: said.id, placeholder: said.text || "What do you say?" }),
+    answer: (said) => write({ title: `Answer ${nameOf(said.who)}`, about: said.about, to: said.id, quote: said.text || undefined, placeholder: "What do you say?" }),
     received: (i) => void act({ kind: "received", invoice: i.id }, `${i.title} paid, ${formatRupees(owed(i))}`),
   };
   return (

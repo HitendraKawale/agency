@@ -10,6 +10,7 @@ import type { ClientMoney } from "@/lib/platform/money";
 import { goLive, moveTask, type Branch, type Commit, type Problem, type ProjectFacts, type Resource, type SiteFacts, type Task } from "@/lib/platform/project";
 import { paymentAmounts, total } from "@/lib/proposals/content";
 import type { ProposalRecord } from "@/lib/proposals/load";
+import { unmarked } from "@/lib/platform/words";
 import { hearBy } from "@/lib/requests/promise";
 
 export type Side = "crew" | "client";
@@ -102,12 +103,30 @@ export type Desk = {
   turns: Turn[];
   /** what they asked that nobody has answered, oldest first */
   open: Said[];
+  /** everything either side wrote, oldest first */
+  said: Said[];
 };
 
 export const CONTRACT = "Contract";
 /** How a message about one line of it starts. */
 export const ABOUT_CONTRACT = `${CONTRACT}, `;
 export const aboutLine = (title: string) => `${ABOUT_CONTRACT}${title}`;
+
+/**
+ * What was written about a part of the contract, oldest first: what names it, and the answers to that. `abouts` is how a
+ * message names the part, by every title it has had, so a line that is renamed keeps its question.
+ */
+export function talkOn(said: readonly Said[], abouts: readonly string[]): Said[] {
+  const about = new Set(abouts);
+  const ids = new Set<string>();
+  return said.filter((m) => {
+    const on = (m.about !== null && about.has(m.about)) || (m.to !== undefined && ids.has(m.to));
+    if (on) ids.add(m.id);
+    return on;
+  });
+}
+/** What line `id` is called in any version, `title` being what it is called in the one that is read. */
+export const titlesOf = (record: Pick<ProposalRecord, "versions">, id: string, title: string) => [...new Set([title, ...record.versions.flatMap((v) => v.content.phases.flatMap((p) => p.lines.filter((l) => l.id === id).map((l) => l.title)))])];
 
 /** How long we ask whether what we mended works. Said nothing, it does. */
 const CHECK_DAYS = 7;
@@ -125,7 +144,7 @@ export const liveWith = (d: Pick<Desk, "agreedIso" | "tasks" | "agreed">, c: Cha
   return d.agreed ? iso : goLive(iso, d.tasks);
 };
 
-const first = (text: string) => text.trim().split("\n")[0] ?? "";
+const first = (text: string) => unmarked(text.trim().split("\n")[0] ?? "");
 const count = (n: number, one: string, many = `${one}s`) => (n === 1 ? `a ${one}` : `${n} ${many}`);
 
 /** "Sent 3 photos and a voice note" */
@@ -264,7 +283,7 @@ export function settle(base: DeskBase, deeds: readonly Deed[]): Desk {
   // while it is paused or closed only money is asked for, and whether what we mended since works
   const turns = facts.stopped ? todo.filter((t) => t.kind === "pay" || (t.kind === "check" && facts.cared)) : todo;
 
-  return { tasks, team, leadId, site: facts.site && { ...facts.site, address: site?.url ?? facts.site.address }, late, agreedIso, liveIso, agreed: Boolean(facts.agreed), branches, strands, history, feelings: feelings(facts.history, deeds), money, claims, record, changes, problems, resources, given, turns, open };
+  return { tasks, team, leadId, site: facts.site && { ...facts.site, address: site?.url ?? facts.site.address }, late, agreedIso, liveIso, agreed: Boolean(facts.agreed), branches, strands, history, feelings: feelings(facts.history, deeds), money, claims, record, changes, problems, resources, given, turns, open, said: deeds.filter((d) => d.kind === "say") };
 }
 
 /** Each act as a line of the history, oldest first. Moving the same work twice is one line: where it ended up. */
@@ -282,7 +301,7 @@ function commits(base: DeskBase, deeds: readonly Deed[], tasks: readonly Task[])
     switch (d.kind) {
       case "say": {
         const text = first(d.text);
-        return line(text || sentLine(d.pieces), { about: d.about ?? undefined, branch: branchOf(d.about), pieces: d.pieces, detail: d.text.trim() !== text || text.length > 70 ? d.text.trim() : undefined });
+        return line(text || sentLine(d.pieces), { about: d.about ?? undefined, branch: branchOf(d.about), pieces: d.pieces, detail: unmarked(d.text.trim()) !== text || text.length > 70 ? d.text.trim() : undefined });
       }
       case "answer": {
         const change = base.changes.find((c) => c.id === d.change);
