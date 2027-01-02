@@ -37,7 +37,7 @@ export function usePick(todayIso: string, live: boolean, served: readonly Pipeli
     set(next);
     const back = () => set(row);
     const kind = drop.kind === "edit" ? drop.change.kind : null;
-    const said = kind === "delete" ? "Deleted" : kind === "restore" ? "Restored, still closed" : stepLabel[next.step];
+    const said = kind === "delete" ? "Deleted" : kind === "restore" ? "Restored, still closed" : kind === "owner" ? "Lead changed" : kind === "ball" ? (next.ball === "us" ? "With us now" : "With the client now") : stepLabel[next.step];
     if (live && drop.kind === "edit") {
       void send({ row, change: drop.change }).then((r) => {
         if (!r.ok) {
@@ -45,7 +45,7 @@ export function usePick(todayIso: string, live: boolean, served: readonly Pipeli
           toast(r.message);
           return;
         }
-        const opposite = kind === "delete" ? ({ kind: "restore" } as const) : null;
+        const opposite = kind === "delete" ? ({ kind: "restore" } as const) : kind === "owner" ? ({ kind: "owner", ownerId: row.ownerId } as const) : kind === "ball" ? ({ kind: "ball", ball: row.ball } as const) : null;
         toast(said, { about: row.name, undo: opposite ? () => void (set(row), send({ row, change: opposite }).then((b) => !b.ok && toast(b.message))) : undefined });
       });
       return;
