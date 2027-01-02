@@ -259,7 +259,7 @@ export function rowMeta(item: InboxItem, nowIso: string): string {
   if (item.answered) return "Answered";
   if (item.unsent) return "Not sent";
   const now = Date.parse(nowIso);
-  const left = (byIso: string) => (Date.parse(byIso) < now ? "Late" : `${duration(Date.parse(byIso) - now)} left`);
+  const left = (byIso: string) => (Date.parse(byIso) < now ? "Late" : `${duration(Date.parse(byIso) - now).replace(/^(\d{2}h) .*/, "$1")} left`);
   // nobody needs the minutes of a wait that is hours long
   const waited = `Waiting ${duration(now - Date.parse(item.receivedIso)).replace(/^(\d+h) .*/, "$1")}`;
   switch (groupOf(item)) {
